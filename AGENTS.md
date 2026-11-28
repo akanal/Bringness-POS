@@ -1,5 +1,15 @@
 # Bringness project continuity
 
+## Verbindlicher Konsolenzugang über das Netcup-Kundenportal — 28.11.2026
+
+- Ausdrückliche Eigentümervorgabe: Bei künftigem Browser-/Konsolenzugriff immer zuerst das Netcup-Kundenportal (Customer Control Panel, CCP) unter https://www.customercontrolpanel.de/ öffnen. Nicht mit einer separaten SCP-Anmeldung beginnen.
+- Nach bestätigter Anmeldung im CCP über „Übersicht“ → „In weiteren Panels anmelden“ → „SCP Auto-Login“ zum Server Control Panel wechseln; dort Server 953802 „Bringness“ → „Bildschirm“/Konsole öffnen. Die tatsächlich sichtbare Navigation prüfen, keine erfolgreiche Anmeldung oder Konsole ohne Beobachtung behaupten.
+- Eine abgelehnte separate SCP-Anmeldung nicht erneut anfordern; der vom Eigentümer beauftragte Weg ist die CCP-Anmeldung mit anschließendem Auto-Login.
+- Vorhandene autorisierte Sitzungen verwenden. Falls das CCP eine Anmeldung verlangt, ausschließlich den sicheren Anmeldeweg anbieten; keine Passwörter oder sonstigen Geheimwerte in Chat, Git oder Protokollen speichern.
+- Diese Vorgabe betrifft den Browser-/Konsoleneinstieg. Bestehende autorisierte GitHub-Actions-/SSH-Automatisierung und deren Funktionsgrenzen bleiben erhalten.
+- Offizielle Netcup-Anleitung zum Auto-Login: https://www.netcup.com/de/helpcenter/dokumentation/general/netcup-scp
+
+
 ## Schnellzugriff Netcup — zuerst lesen
 - Verbindliche Eigentümervorgabe (27.11.2026): Vor jedem Zugriff zuerst diesen Schnellzugriff und die verlinkten aktuellen Projekt-/Zugangshinweise lesen, die für den Auftrag erforderlichen Konfigurationsreferenzen und den aktuellen Stand ermitteln und vorhandene autorisierte Zugänge verwenden. Erst danach weiterarbeiten. Nicht erneut nach bereits hinterlegten Angaben fragen. Geheimwerte bleiben in ihren geschützten Speicherorten; keine pauschale Übernahme oder Ausgabe von Secrets.
 - Repository: `akanal/Bringness-POS`. Vorhandene Zugänge nutzen; nicht aus einem fehlenden Browserzugriff auf einen fehlenden Serverzugang schließen.
