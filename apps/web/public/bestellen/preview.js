@@ -396,7 +396,7 @@ async function search() {
     return;
   }
   status.textContent = matches.length
-    ? delivery ? 'Die Restaurants liefern mit eigenen Fahrern.' : 'Abholung direkt im Restaurant.'
+    ? ''
     : 'Für diese Postleitzahl und Bestellart wurden keine Restaurants gefunden.';
 
   for (const restaurant of matches) {
@@ -485,7 +485,7 @@ function setUpRestaurantControls(delivery) {
     favorite.className = 'restaurant-favorite';
     favorite.setAttribute('aria-label', card.dataset.name + ' als Favorit speichern');
     const render = () => {
-      favorite.textContent = favorites.has(key) ? '♥' : '♡';
+      favorite.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" fill="'+(favorites.has(key) ? 'currentColor' : 'none')+'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
       favorite.setAttribute('aria-pressed', String(favorites.has(key)));
     };
     favorite.onclick = () => {
