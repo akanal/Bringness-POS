@@ -557,3 +557,6 @@ body[data-category]:not([data-category=essen]) #discoveryImage {object-fit:conta
 
 .landing-page .intro {color:#fffdf7}
 .landing-page .intro-content>p {color:#e6e8e5}
+
+.landing-page #landingHeading {color:#fffdf7}
+.landing-page #landingCopy {color:#e6e8e5}
