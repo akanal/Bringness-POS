@@ -554,3 +554,6 @@ body[data-category]:not([data-category=essen]) #discoveryImage {object-fit:conta
 .customer-tools p {font-size:.88rem;line-height:1.7;color:#627168}
 #customerToolsClose {position:absolute;top:10px;right:10px;background:#f3f6ef;color:#486150;width:30px;height:30px;padding:0;font-size:22px;font-weight:400}
 @media(max-width:700px){.search-page #locationEditor #search{width:min(310px,calc(100vw - 32px));box-sizing:border-box}.search-page #restaurantHighlights .highlight-main strong{font-size:1.7rem}}
+
+.landing-page .intro {color:#fffdf7}
+.landing-page .intro-content>p {color:#e6e8e5}
