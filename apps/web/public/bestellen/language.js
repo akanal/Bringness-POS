@@ -25,6 +25,11 @@
     'Zur Kasse':['Open POS','Kasayı aç','فتح الكاشير','Otwórz kasę','Открыть кассу','Відкрити касу','Ouvrir la caisse','Abrir caja','Apri cassa','باز کردن صندوق','Mở POS'],
     'Für diese Kategorie sind derzeit keine Angebote verfügbar.':['No offers are currently available in this category.','Bu kategoride henüz teklif bulunmuyor.','لا توجد عروض في هذه الفئة حاليًا.','Brak ofert w tej kategorii.','В этой категории пока нет предложений.','У цій категорії поки немає пропозицій.','Aucune offre dans cette catégorie pour le moment.','No hay ofertas en esta categoría por ahora.','Nessuna offerta disponibile in questa categoria.','در حال حاضر پیشنهادی در این دسته وجود ندارد.','Hiện chưa có sản phẩm trong danh mục này.']
   };
+  Object.assign(additions, {
+    'Alle Shops':['All shops','Tüm mağazalar','كل المتاجر','Wszystkie sklepy','Все магазины','Усі магазини','Toutes les boutiques','Todas las tiendas','Tutti i negozi','همه فروشگاه‌ها','Tất cả cửa hàng'],
+    'Shop suchen':['Find a shop','Mağaza ara','ابحث عن متجر','Szukaj sklepu','Найти магазин','Знайти магазин','Rechercher une boutique','Buscar tienda','Cerca negozio','جستجوی فروشگاه','Tìm cửa hàng'],
+    'Shopname':['Shop name','Mağaza adı','اسم المتجر','Nazwa sklepu','Название магазина','Назва магазину','Nom de la boutique','Nombre de tienda','Nome negozio','نام فروشگاه','Tên cửa hàng']
+  });
   for (const [source,values] of Object.entries(additions)) {
     sources.push(source);
     codes.slice(1).forEach((code,i)=>rows[code].push(values[i]));
@@ -48,7 +53,7 @@
   try { const saved = localStorage.getItem(key); if (codes.includes(saved)) language = saved; } catch {}
   const originals = new WeakMap();
   const dictionary = new Map(sources.map((s,i)=>[s,i]));
-  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status';
+  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount';
   function translated(source) { return language === 'de' ? source : rows[language]?.[dictionary.get(source)] || source; }
   function update() {
     document.documentElement.lang = language;
@@ -104,3 +109,4 @@
   observer.observe(document.body,{childList:true,subtree:true,characterData:true});
   update();
 })();
+

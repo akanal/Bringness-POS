@@ -514,3 +514,15 @@ body[data-category]:not([data-category=essen]) #discoveryImage {object-fit:conta
 .search-page .discovery-shortcuts button {border-color:var(--line);color:#52625a;background:#fff}
 .search-page .discovery-shortcuts button[aria-pressed=true] {background:var(--sage);color:#fff;border-color:var(--sage)}
 .search-page #restaurantControls {border-color:var(--line);background:#fff}
+
+
+/* Compact shared results header across every marketplace category. */
+.search-page header {padding:12px 18px 12px 28px}
+.search-page .results-header-actions {gap:10px;margin-inline-start:auto}
+.search-page #locationSummary {font-size:.76rem;padding:7px 10px}
+.search-page .ordering-modes a {font-size:.76rem;padding:6px 10px}
+.search-page .language-control {padding:7px 10px;border-radius:10px;gap:8px}
+.search-page .language-control select {font-size:.76rem;max-width:105px}
+.search-page .language-flag {width:21px;height:16px}
+.search-page #orderingMenu summary {width:36px;height:36px;padding:0;display:grid;place-items:center;font-size:20px;border-radius:10px}
+@media(max-width:700px){.search-page header{padding:10px 14px}.search-page .results-header-actions{gap:6px}.search-page .language-control select{max-width:84px}.search-page #locationSummary{max-width:85px}.search-page #restaurantControls{display:flex}}

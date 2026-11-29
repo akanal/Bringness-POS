@@ -10,7 +10,7 @@ const status = document.getElementById('status');
 const initialSearch = new URLSearchParams(location.search);
 const demo = initialSearch.get('demo') === '1';
 const restaurantKey = initialSearch.get('restaurant');
-const category = initialSearch.get('category');
+const category = ['essen','lebensmittel','kiosk','blumen','mode'].includes(initialSearch.get('category')) ? initialSearch.get('category') : 'essen';
 document.body.dataset.category = ['essen','lebensmittel','kiosk','blumen','mode'].includes(category) ? category : 'essen';
 const storefront = document.getElementById('storefront');
 
@@ -528,7 +528,7 @@ function setUpRestaurantControls(delivery) {
       results.append(card);
     }
     updateRestaurantArrows();
-    count.textContent = shown === 0 ? 'Keine Restaurants für diesen Filter.' :
+    count.textContent = marketCategory ? 'Für diese Kategorie sind derzeit keine Angebote verfügbar.' : shown === 0 ? 'Keine Restaurants für diesen Filter.' :
       shown === 1 ? '1 Restaurant' : shown + ' Restaurants';
   }
   query.oninput = update;
@@ -593,7 +593,7 @@ if (marketCategory || (category === 'essen' && !hasSearch)) {
   const image = document.getElementById('discoveryImage');
   if (category !== 'essen') image.src = '/bestellen/categories/' + category + '.png';
   document.title = label + ' · Bringness';
-  document.getElementById('results-heading').textContent = label;
+  document.getElementById('results-heading').firstChild.textContent = label;
   status.textContent = marketCategory ? 'Für diese Kategorie sind derzeit keine Angebote verfügbar.' : '';
   if (!marketCategory) {
     const chooseLocation = document.createElement('a');
@@ -603,9 +603,9 @@ if (marketCategory || (category === 'essen' && !hasSearch)) {
   }
 }
 
-if (hasSearch && !marketCategory) {
+if (hasSearch) {
   document.body.classList.add('search-page');
-  document.title = 'Restaurants · Bringness';
+  document.title = (marketCategory ? activeCategory.querySelector('strong').textContent : 'Restaurants') + ' · Bringness';
   document.getElementById('landingHeading').hidden = true;
   document.getElementById('landingCopy').hidden = true;
   document.getElementById('searchHeading').hidden = false;
@@ -647,7 +647,7 @@ if (hasSearch && !marketCategory) {
   document.getElementById('locationEditor').append(form);
   for (const [mode, id] of [['delivery','headerDelivery'], ['pickup','headerPickup']]) {
     const link = document.getElementById(id);
-    const params = new URLSearchParams({mode, postcode:initialPostcode});
+    const params = new URLSearchParams({category, mode, postcode:initialPostcode});
     if (demo) params.set('demo','1');
     link.href = '/bestellen/?' + params;
     if (mode === initialMode) link.setAttribute('aria-current','page');
@@ -658,7 +658,22 @@ if (hasSearch && !marketCategory) {
     document.getElementById('storefrontBack').href = orderingUrl({mode: initialMode, postcode: initialPostcode});
     document.getElementById('menuFavorites').hidden = true;
   }
-  void search();
+  if (marketCategory) {
+    document.body.classList.remove('category-page');
+    status.textContent = '';
+    setUpRestaurantControls(initialMode === 'delivery');
+    const allLabel = document.getElementById('showAllRestaurants');
+    allLabel.textContent = 'Alle Shops';
+    const query = document.getElementById('restaurantQuery');
+    query.placeholder = 'Shopname';
+    query.setAttribute('aria-label', 'Shop suchen');
+    const queryLabel = query.closest('label');
+    if (queryLabel) {
+      for (const node of queryLabel.childNodes) if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) node.textContent = 'Shop suchen';
+    }
+  } else {
+    void search();
+  }
 }
 
 const scenes = [...document.querySelectorAll('.scene')];
@@ -686,3 +701,4 @@ selectors.forEach((button, index) => button.addEventListener('click', () => {
 }));
 autoplay.addEventListener('click', () => play(!timer));
 if (!hasSearch && !activeCategory) play(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
