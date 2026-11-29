@@ -18,21 +18,57 @@
     fa:['ارسال','تحویل حضوری','یافتن رستوران','امروز وقت','یک غذای خوشمزه است.','غذا را درب منزل تحویل بگیرید یا حضوری دریافت کنید.','آدرس یا کد پستی','خیابان، پلاک، شهر یا کد پستی','استفاده از موقعیت من','غذا','خواربار','کیوسک و روزنامه','گل','پوشاک','همه رستوران‌ها','کوتاه‌ترین زمان انتظار','علاقه‌مندی‌های من','جستجو و فیلترها','ارسال رایگان','ارسال زیر ۱ یورو','تا ۳۰ دقیقه','بازنشانی فیلترها','جستجوی رستوران','نام رستوران','مرتب‌سازی','پیشنهادها','سبد خرید','وضعیت سفارش','Bringness را کشف کنید','مشاهده همه رستوران‌ها ←','انتخاب زبان'],
     vi:['Giao hàng','Tự đến lấy','Tìm nhà hàng','Hôm nay hãy thưởng thức','món ngon.','Đặt giao đồ ăn hoặc tự đến lấy.','Địa chỉ hoặc mã bưu chính','Đường, số nhà, thành phố hoặc mã bưu chính','Dùng vị trí của tôi','Đồ ăn','Thực phẩm','Ki-ốt và báo chí','Hoa','Thời trang','Tất cả nhà hàng','Chờ ngắn nhất','Yêu thích','Tìm kiếm và bộ lọc','Giao hàng miễn phí','Phí giao dưới 1 €','Trong 30 phút','Đặt lại bộ lọc','Tìm nhà hàng','Tên nhà hàng','Sắp xếp','Đề xuất','Giỏ hàng','Trạng thái đơn hàng','Khám phá Bringness','Khám phá tất cả nhà hàng →','Chọn ngôn ngữ']
   };
+  const additions = {
+    'Restaurants':['Restaurants','Restoranlar','المطاعم','Restauracje','Рестораны','Ресторани','Restaurants','Restaurantes','Ristoranti','رستوران‌ها','Nhà hàng'],
+    'Bestellart':['Order type','Sipariş türü','نوع الطلب','Sposób odbioru','Тип заказа','Тип замовлення','Type de commande','Tipo de pedido','Tipo di ordine','نوع سفارش','Hình thức nhận'],
+    'Kassenfunktionen':['POS features','Kasa özellikleri','مميزات الكاشير','Funkcje kasy','Функции кассы','Функції каси','Fonctions de caisse','Funciones de caja','Funzioni cassa','امکانات صندوق','Tính năng POS'],
+    'Zur Kasse':['Open POS','Kasayı aç','فتح الكاشير','Otwórz kasę','Открыть кассу','Відкрити касу','Ouvrir la caisse','Abrir caja','Apri cassa','باز کردن صندوق','Mở POS'],
+    'Für diese Kategorie sind derzeit keine Angebote verfügbar.':['No offers are currently available in this category.','Bu kategoride henüz teklif bulunmuyor.','لا توجد عروض في هذه الفئة حاليًا.','Brak ofert w tej kategorii.','В этой категории пока нет предложений.','У цій категорії поки немає пропозицій.','Aucune offre dans cette catégorie pour le moment.','No hay ofertas en esta categoría por ahora.','Nessuna offerta disponibile in questa categoria.','در حال حاضر پیشنهادی در این دسته وجود ندارد.','Hiện chưa có sản phẩm trong danh mục này.']
+  };
+  for (const [source,values] of Object.entries(additions)) {
+    sources.push(source);
+    codes.slice(1).forEach((code,i)=>rows[code].push(values[i]));
+  }
+  const heroTitles = {
+    de:['Entdecke deinen Geschmack.','Frische für jeden Tag.','Kleine Dinge. Schnell gefunden.','Blumen, die Freude machen.','Dein Stil. Deine Auswahl.'],
+    en:['Find your next favourite.','Fresh essentials, every day.','Everyday essentials, close by.','Flowers that make you smile.','Your style. Your choice.'],
+    tr:['Yeni favorini keşfet.','Her gün taptaze.','Günlük ihtiyaçların, yakınında.','Mutluluk veren çiçekler.','Senin tarzın. Senin seçimin.'],
+    ar:['اكتشف مذاقك المفضل.','طازج لكل يوم.','احتياجاتك اليومية بالقرب منك.','زهور تنشر الفرح.','أسلوبك. اختيارك.'],
+    pl:['Odkryj swój ulubiony smak.','Świeżość na każdy dzień.','Codzienne potrzeby blisko Ciebie.','Kwiaty, które cieszą.','Twój styl. Twój wybór.'],
+    ru:['Откройте любимый вкус.','Свежесть каждый день.','Всё необходимое рядом.','Цветы, которые радуют.','Ваш стиль. Ваш выбор.'],
+    uk:['Відкрийте улюблений смак.','Свіжість щодня.','Усе необхідне поруч.','Квіти, що дарують радість.','Ваш стиль. Ваш вибір.'],
+    fr:['Découvrez votre prochain coup de cœur.','La fraîcheur au quotidien.','Les essentiels, près de chez vous.','Des fleurs qui font sourire.','Votre style. Votre choix.'],
+    es:['Descubre tu próximo favorito.','Frescura para cada día.','Lo esencial, cerca de ti.','Flores que alegran el día.','Tu estilo. Tu elección.'],
+    it:['Scopri il tuo prossimo preferito.','Freschezza ogni giorno.','Le cose di ogni giorno, vicino a te.','Fiori che regalano un sorriso.','Il tuo stile. La tua scelta.'],
+    fa:['طعم محبوبت را پیدا کن.','تازگی برای هر روز.','نیازهای روزمره در نزدیکی شما.','گل‌هایی برای شادی.','سبک تو. انتخاب تو.'],
+    vi:['Khám phá hương vị yêu thích.','Tươi ngon mỗi ngày.','Đồ dùng thiết yếu ngay gần bạn.','Những bông hoa mang niềm vui.','Phong cách của bạn. Lựa chọn của bạn.']
+  };
   const key = 'bringness-delivery-language';
   let language = 'de';
   try { const saved = localStorage.getItem(key); if (codes.includes(saved)) language = saved; } catch {}
   const originals = new WeakMap();
   const dictionary = new Map(sources.map((s,i)=>[s,i]));
-  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights';
+  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status';
   function translated(source) { return language === 'de' ? source : rows[language]?.[dictionary.get(source)] || source; }
   function update() {
     document.documentElement.lang = language;
     document.documentElement.dir = ['ar','fa'].includes(language) ? 'rtl' : 'ltr';
     select.value = language;
+    const categoryKeys = ['essen','lebensmittel','kiosk','blumen','mode'];
+    const currentCategory = categoryKeys.indexOf(document.body.dataset.category || 'essen');
+    const hero = document.getElementById('discoveryTitle');
+    if (hero) {
+      const title = heroTitles[language][Math.max(0,currentCategory)];
+      if (hero.textContent !== title) hero.textContent = title;
+      const link = document.getElementById('discoveryLink');
+      const categoryLabel = ['Essen','Lebensmittel','Kiosk & Presse','Blumen','Mode'][Math.max(0,currentCategory)];
+      const linkText = currentCategory > 0 ? translated(categoryLabel) + ' →' : translated('Alle Restaurants entdecken →');
+      if (link && link.textContent !== linkText) link.textContent = linkText;
+    }
     const flag = document.getElementById('languageFlag');
-    flag.className = 'language-flag' + (language === 'de' ? ' flag-de' : '');
-    const symbol = language === 'de' ? '' : '◎';
-    if (flag.textContent !== symbol) flag.textContent = symbol;
+    flag.className = 'language-flag flag-' + language;
+    const flagPath = '/bestellen/flags/' + language + '.svg';
+    if (flag.getAttribute('src') !== flagPath) flag.setAttribute('src',flagPath);
     document.querySelector('#orderingLanguage').hidden = false;
     for (const root of document.querySelectorAll(scope)) {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);

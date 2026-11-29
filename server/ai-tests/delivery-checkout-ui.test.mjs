@@ -141,7 +141,8 @@ test('a saved coverage link starts the requested search only for valid inputs', 
       assert.equal(doc.getElementById('landingHeading').hidden, valid);
       assert.equal(doc.getElementById('searchHeading').hidden, !valid);
       if (valid) {
-        assert.match(doc.getElementById('searchLabel').textContent, new RegExp(expected.get('postcode')));
+        assert.equal(doc.getElementById('searchLabel').hidden, true);
+        assert.match(doc.getElementById('locationSummary').textContent, new RegExp(expected.get('postcode')));
         const actual = new URL(calls[0], 'https://portal.example').searchParams;
         assert.equal(actual.get('mode'), expected.get('mode'));
         assert.equal(actual.get('postcode'), expected.get('postcode'));

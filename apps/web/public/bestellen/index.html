@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Essen bestellen · Bringness</title>
-  <link rel="stylesheet" href="/bestellen/style.css?v=cream-20261129">
+  <link rel="stylesheet" href="/bestellen/style.css?v=refined-20261129">
 
 </head>
 <body>
@@ -23,7 +23,7 @@
         <a id="headerPickup">Abholung</a>
       </div>
     </div>
-    <label id="orderingLanguage" class="language-control"><span id="languageFlag" class="language-flag flag-de" aria-hidden="true"></span><select id="languageSelect" aria-label="Sprache auswählen"><option value="de">Deutsch</option><option value="en">English</option><option value="tr">Türkçe</option><option value="ar">العربية</option><option value="pl">Polski</option><option value="ru">Русский</option><option value="uk">Українська</option><option value="fr">Français</option><option value="es">Español</option><option value="it">Italiano</option><option value="fa">فارسی</option><option value="vi">Tiếng Việt</option></select></label>
+    <label id="orderingLanguage" class="language-control"><img id="languageFlag" class="language-flag" src="/bestellen/flags/de.svg" alt="" width="24" height="18" aria-hidden="true"><select id="languageSelect" aria-label="Sprache auswählen"><option value="de">Deutsch</option><option value="en">English</option><option value="tr">Türkçe</option><option value="ar">العربية</option><option value="pl">Polski</option><option value="ru">Русский</option><option value="uk">Українська</option><option value="fr">Français</option><option value="es">Español</option><option value="it">Italiano</option><option value="fa">فارسی</option><option value="vi">Tiếng Việt</option></select></label>
     <details id="orderingMenu" hidden>
       <summary aria-label="Mein Bringness"><span aria-hidden="true">☰</span></summary>
       <div class="ordering-menu-panel">
@@ -79,11 +79,11 @@
 </div>
     </section>
     <nav class="shop-categories" aria-label="Kategorien">
-      <a data-category="essen" href="/bestellen/?category=essen"><span aria-hidden="true"><img src="/bestellen/icons/essen.svg" alt="" width="64" height="64"></span><strong>Essen</strong></a>
-      <a data-category="lebensmittel" href="/bestellen/?category=lebensmittel"><span aria-hidden="true"><img src="/bestellen/icons/lebensmittel.svg" alt="" width="64" height="64"></span><strong>Lebensmittel</strong></a>
-      <a data-category="kiosk" href="/bestellen/?category=kiosk"><span aria-hidden="true"><img src="/bestellen/icons/kiosk.svg" alt="" width="64" height="64"></span><strong>Kiosk &amp; Presse</strong></a>
-      <a data-category="blumen" href="/bestellen/?category=blumen"><span aria-hidden="true"><img src="/bestellen/icons/blumen.svg" alt="" width="64" height="64"></span><strong>Blumen</strong></a>
-      <a data-category="mode" href="/bestellen/?category=mode"><span aria-hidden="true"><img src="/bestellen/icons/mode.svg" alt="" width="64" height="64"></span><strong>Mode</strong></a>
+      <a data-category="essen" href="/bestellen/?category=essen"><span aria-hidden="true"><img src="/bestellen/categories/essen.png" alt="" width="64" height="64"></span><strong>Essen</strong></a>
+      <a data-category="lebensmittel" href="/bestellen/?category=lebensmittel"><span aria-hidden="true"><img src="/bestellen/categories/lebensmittel.png" alt="" width="64" height="64"></span><strong>Lebensmittel</strong></a>
+      <a data-category="kiosk" href="/bestellen/?category=kiosk"><span aria-hidden="true"><img src="/bestellen/categories/kiosk.png" alt="" width="64" height="64"></span><strong>Kiosk &amp; Presse</strong></a>
+      <a data-category="blumen" href="/bestellen/?category=blumen"><span aria-hidden="true"><img src="/bestellen/categories/blumen.png" alt="" width="64" height="64"></span><strong>Blumen</strong></a>
+      <a data-category="mode" href="/bestellen/?category=mode"><span aria-hidden="true"><img src="/bestellen/categories/mode.png" alt="" width="64" height="64"></span><strong>Mode</strong></a>
     </nav>
     <section aria-labelledby="results-heading">
       <h2 id="results-heading">Restaurants <small id="searchLabel"></small></h2>
@@ -123,7 +123,7 @@
       </div>
       <section id="restaurantHighlights" hidden aria-label="Restaurants entdecken">
         <button type="button" class="highlight-main" id="highlightAll">
-          <span class="hero-eyebrow">Entdecke Bringness</span><strong>Heute Lust auf<br>etwas Gutes?</strong><span>Alle Restaurants entdecken →</span>
+          <span class="hero-eyebrow">Entdecke Bringness</span><strong id="discoveryTitle">Entdecke deinen Geschmack.</strong><span id="discoveryLink">Alle Restaurants entdecken →</span><img id="discoveryImage" src="/bestellen/pizza.webp" alt="" aria-hidden="true">
         </button>
         <button type="button" class="highlight-fast" id="highlightFast">
           <strong>In bis zu 30 Minuten</strong><span>Schnelle Restaurants anzeigen →</span>
@@ -168,8 +168,8 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=cream-20261129" defer></script>
+<script src="/bestellen/preview.js?v=refined-20261129" defer></script>
 <script src="/bestellen/address-search.js?v=1" defer></script>
-<script src="/bestellen/language.js?v=20261129" defer></script>
+<script src="/bestellen/language.js?v=refined-20261129" defer></script>
 </body>
 </html>

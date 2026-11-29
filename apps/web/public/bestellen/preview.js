@@ -11,6 +11,7 @@ const initialSearch = new URLSearchParams(location.search);
 const demo = initialSearch.get('demo') === '1';
 const restaurantKey = initialSearch.get('restaurant');
 const category = initialSearch.get('category');
+document.body.dataset.category = ['essen','lebensmittel','kiosk','blumen','mode'].includes(category) ? category : 'essen';
 const storefront = document.getElementById('storefront');
 
 function orderingUrl(filters) {
@@ -586,7 +587,11 @@ for (const link of categoryLinks) {
 }
 if (marketCategory || (category === 'essen' && !hasSearch)) {
   document.body.classList.add('category-page');
+  document.getElementById('restaurantHighlights').hidden = false;
+  document.getElementById('highlightAll').onclick = () => { status.tabIndex = -1; status.focus(); };
   const label = activeCategory.querySelector('strong').textContent;
+  const image = document.getElementById('discoveryImage');
+  if (category !== 'essen') image.src = '/bestellen/categories/' + category + '.png';
   document.title = label + ' · Bringness';
   document.getElementById('results-heading').textContent = label;
   status.textContent = marketCategory ? 'Für diese Kategorie sind derzeit keine Angebote verfügbar.' : '';
@@ -606,7 +611,8 @@ if (hasSearch && !marketCategory) {
   document.getElementById('searchHeading').hidden = false;
   const label = document.getElementById('searchLabel');
   const fulfillment = initialMode === 'pickup' ? 'Abholung' : 'Lieferung';
-  label.textContent = `· ${fulfillment} · ${initialPostcode}${demo ? ' · Vorschau mit Testrestaurants' : ''}`;
+  label.textContent = '';
+  label.hidden = true;
   const orderingMenu = document.getElementById('orderingMenu');
   const menuStatus = document.getElementById('orderingMenuStatus');
   orderingMenu.hidden = false;

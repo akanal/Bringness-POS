@@ -29,6 +29,8 @@ try {
   for(const language of ['tr','ar','pl','ru','uk','fr','es','it','fa','vi','de']) {
    await page.selectOption('#languageSelect',language);
    assert.equal(await page.locator('html').getAttribute('lang'),language);
+   assert.equal(await page.locator('#languageFlag').getAttribute('src'),`/bestellen/flags/${language}.svg`);
+   assert.equal(await page.locator('#languageFlag').evaluate(e=>e.complete && e.naturalWidth>0),true);
    assert.equal(await page.locator('html').getAttribute('dir'),['ar','fa'].includes(language)?'rtl':'ltr');
    assert.equal(await page.locator('.restaurant-card h3').textContent(),'Original Restaurant');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`${width} ${language}: page overflow`);
@@ -36,6 +38,16 @@ try {
   assert.equal(await page.locator('.shop-categories img').count(),5);
   await page.locator('.restaurant-favorite').click();
   assert.equal(await page.locator('.restaurant-favorite').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#searchLabel').isVisible(),false);
+  assert.equal(await page.locator('.shop-categories img').evaluateAll(es=>es.every(e=>e.complete && e.naturalWidth>0)),true);
+  await page.screenshot({path:`/tmp/delivery-results-${width}.png`,fullPage:true});
+  await page.goto('https://delivery.test/bestellen/?category=blumen&mode=delivery&postcode=10551');
+  await page.locator('#discoveryTitle').waitFor();
+  assert.equal(await page.locator('#discoveryImage').getAttribute('src'),'/bestellen/categories/blumen.png');
+  await page.selectOption('#languageSelect','tr');
+  assert.equal(await page.locator('#discoveryTitle').textContent(),'Mutluluk veren çiçekler.');
+  assert.equal(await page.locator('#discoveryLink').textContent(),'Çiçek →');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);
   await page.screenshot({path:`/tmp/delivery-design-${width}.png`,fullPage:true});
   console.log(`PASS ${width}px: twelve languages, persistence, RTL, original names, favourites, no overflow/errors`);

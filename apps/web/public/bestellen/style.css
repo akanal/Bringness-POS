@@ -452,3 +452,65 @@ main>section[aria-labelledby="results-heading"],.search-page main>section[aria-l
 @media(prefers-reduced-motion:reduce){.shop-categories span{transition:none}}
 
 .rail-arrows[hidden] { display:none; }
+
+/* Refined neutral palette, photographic categories and category-aware discovery. */
+:root {--cream:#f8f8f5;--paper:#fff;--ink:#26352f;--line:#e5e8e2;--orange:#d8692d;--sage:#31574b;--muted:#738077}
+body,.search-page {background:var(--cream);color:var(--ink)}
+header,.search-page header {padding-block:16px;background:#fff;box-shadow:0 1px 0 #1b332909;border-bottom:1px solid var(--line)}
+.brand {color:#dc762e}
+.language-control {border-radius:12px;border-color:var(--line);padding:9px 12px;box-shadow:0 2px 4px #26352f03}
+.language-flag,.language-flag:not(.flag-de),.language-flag.flag-de {width:24px;height:18px;display:block;object-fit:cover;background:transparent;box-shadow:0 0 0 1px #0000000d;border-radius:3px}
+.language-control select {font-weight:550;font-size:.84rem;max-width:125px}
+#locationSummary,.ordering-modes,.search-page #locationSummary,.search-page .ordering-modes {background:#f1f4ef;color:var(--sage)}
+.ordering-modes a,.search-page .ordering-modes a {color:#66766c;padding:6px 13px;font-weight:550}
+.ordering-modes a[aria-current=page],.search-page .ordering-modes a[aria-current=page] {color:var(--sage);box-shadow:0 1px 5px #1b332911}
+#orderingMenu summary {border-color:var(--line);background:#fff;color:var(--sage);border-radius:12px}
+.shop-categories {background:#fff;max-width:none;padding:22px max(28px,calc((100vw - 1384px)/2));gap:30px;border-bottom:1px solid var(--line);align-items:start}
+.shop-categories a {min-width:90px;gap:10px;font-size:.8rem;font-weight:550;letter-spacing:.01em}
+.shop-categories span {width:88px;height:82px;border-radius:18px;background:linear-gradient(150deg,#fafaf7,#f0f3ed);padding:6px;box-sizing:border-box}
+.shop-categories img {width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 3px #2035290a)}
+.shop-categories a[aria-current=page] {color:#a94923}
+.shop-categories a[aria-current=page] span {outline:1px solid #dfbfa6;outline-offset:0;background:#fff6ec}
+main>section[aria-labelledby="results-heading"],.search-page main>section[aria-labelledby="results-heading"] {padding-top:30px}
+#results-heading {font-size:1.7rem;font-weight:700;letter-spacing:-.035em;margin-bottom:20px}
+#searchLabel {display:none}
+.discovery-shortcuts {gap:9px}
+.discovery-shortcuts button {background:#fff;border-color:var(--line);color:#52625a;padding:10px 17px;font-size:.83rem;font-weight:600;box-shadow:0 1px 2px #26352f03}
+.discovery-shortcuts button[aria-pressed=true] {background:var(--sage);border-color:var(--sage);color:#fff}
+.discovery-shortcuts button:hover {border-color:#b1c4b7}
+#restaurantControls {padding:22px 20px;border-radius:16px;box-shadow:0 5px 20px #26352f03;gap:22px}
+#restaurantControls h3 {font-size:.95rem}
+.restaurant-switch {font-size:.87rem;color:#58675f;line-height:1.55}
+.restaurant-switch input {accent-color:var(--sage)}
+#clearRestaurantFilters {color:var(--sage);font-size:.8rem;text-decoration:none;font-weight:600;padding-top:12px;border-top:1px solid var(--line)}
+#restaurantToolbar {gap:14px;margin-bottom:20px}
+#restaurantToolbar label {font-size:.76rem;font-weight:600;letter-spacing:.015em;color:#65726a;gap:7px}
+#restaurantToolbar input,#restaurantToolbar select {background:#fff;border-color:var(--line);border-radius:11px;padding:12px 14px;color:var(--ink);font-size:.86rem;font-weight:400;box-shadow:0 1px 2px #26352f03}
+#restaurantToolbar input::placeholder {color:#97a198}
+#restaurantHighlights .highlight-main {position:relative;isolation:isolate;overflow:hidden;min-height:236px;padding:32px 36px;border-radius:20px;background:#213e33;gap:12px;box-shadow:0 8px 26px #203e330a}
+#restaurantHighlights .highlight-main strong {position:relative;z-index:1;max-width:48%;font-size:clamp(1.8rem,3.1vw,2.7rem);line-height:1.12;font-weight:650;letter-spacing:-.045em;color:#fffdf7}
+#restaurantHighlights .highlight-main span {position:relative;z-index:1;max-width:47%}
+#restaurantHighlights .hero-eyebrow {color:#d3decc;font-size:.63rem;letter-spacing:.18em;font-weight:600}
+#discoveryLink {font-size:.78rem!important;color:#e8eee5;font-weight:500!important}
+#discoveryImage {position:absolute;inset:0 0 0 auto;width:58%;height:100%;object-fit:cover;z-index:0;opacity:.96;mask-image:linear-gradient(90deg,transparent,#000 22%)}
+body[data-category]:not([data-category=essen]) #restaurantHighlights .highlight-main {background:linear-gradient(110deg,#334f45,#7d9486)}
+body[data-category]:not([data-category=essen]) #discoveryImage {object-fit:contain;padding:10px 24px;box-sizing:border-box;mask-image:none;width:49%;filter:drop-shadow(0 8px 14px #142a2220)}
+.category-page #restaurantHighlights {margin-top:24px}
+.category-page .result-layout {display:block;max-width:1100px}
+.search-page #restaurantCount {font-size:.8rem;color:#738077;font-weight:500;margin-bottom:12px}
+.search-page .restaurant-card {border-radius:16px;box-shadow:0 4px 16px #20352904;transition:box-shadow .18s ease,transform .18s ease}
+.search-page .restaurant-card:hover {box-shadow:0 9px 24px #20352910;transform:translateY(-2px)}
+.restaurant-cover {background:#f1f4ef}
+.search-page .restaurant-cover h3 {background:#fff;font-size:.96rem;font-weight:650;padding-top:16px}
+.restaurant-terms {font-size:.76rem;color:#7c8980;line-height:1.7;padding-bottom:17px}
+.search-page .restaurant-favorite {color:var(--sage);background:#fffffff5;border:0;box-shadow:0 2px 9px #20352912}
+.restaurant-favorite[aria-pressed=true] {color:var(--orange)}
+.rail-arrows button {border-color:var(--line);color:var(--sage)}
+:focus-visible {outline-color:var(--sage)}
+[dir=rtl] #discoveryImage {inset:0 auto 0 0;mask-image:linear-gradient(270deg,transparent,#000 22%)}
+[dir=rtl] body:not([data-category=essen]) #discoveryImage {mask-image:none}
+@media(max-width:700px){.shop-categories{padding:18px 16px;gap:18px}.shop-categories a{min-width:78px;font-size:.74rem}.shop-categories span{width:76px;height:72px}.shop-categories img{width:100%;height:100%}#restaurantHighlights .highlight-main{min-height:205px;padding:24px}#restaurantHighlights .highlight-main strong{max-width:58%;font-size:1.7rem}#restaurantHighlights .highlight-main span{max-width:58%}#discoveryImage{width:63%;opacity:.65}.language-control{padding:7px 9px}.search-page .restaurant-card:hover{transform:none}.search-page #restaurantControls{gap:14px}.category-page #restaurantHighlights .highlight-main strong{font-size:1.6rem}}
+.category-page header nav[aria-label=Kasse] {display:none}
+.search-page .discovery-shortcuts button {border-color:var(--line);color:#52625a;background:#fff}
+.search-page .discovery-shortcuts button[aria-pressed=true] {background:var(--sage);color:#fff;border-color:var(--sage)}
+.search-page #restaurantControls {border-color:var(--line);background:#fff}
