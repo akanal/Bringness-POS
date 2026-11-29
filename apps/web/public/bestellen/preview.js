@@ -579,13 +579,16 @@ if (demo) {
 const categoryLinks = Array.from(document.querySelectorAll('.shop-categories a'));
 const activeCategory = categoryLinks.find(link => link.dataset.category === category);
 const marketCategory = activeCategory && category !== 'essen';
+document.body.classList.toggle('landing-page', !hasSearch);
+document.querySelector('.shop-categories').hidden = !hasSearch;
+document.querySelector('section[aria-labelledby="results-heading"]').hidden = !hasSearch;
 for (const link of categoryLinks) {
   const filters = {category: link.dataset.category};
   if (hasSearch) Object.assign(filters, {mode: initialMode, postcode: initialPostcode});
   link.href = orderingUrl(filters);
   if (link === activeCategory) link.setAttribute('aria-current', 'page');
 }
-if (marketCategory || (category === 'essen' && !hasSearch)) {
+if (marketCategory && hasSearch) {
   document.body.classList.add('category-page');
   document.getElementById('restaurantHighlights').hidden = false;
   document.getElementById('highlightAll').onclick = () => { status.tabIndex = -1; status.focus(); };
@@ -640,6 +643,8 @@ if (hasSearch) {
     }
     openMenuSection(discovery, 'Für diese Suche sind keine Restaurants verfügbar.');
   };
+  const categoryInput = document.createElement('input');
+  categoryInput.type = 'hidden'; categoryInput.name = 'category'; categoryInput.value = category; form.append(categoryInput);
   form.elements.postcode.value = initialPostcode;
   form.elements.mode.value = initialMode;
   document.getElementById('orderingLocation').hidden = false;
@@ -700,5 +705,37 @@ selectors.forEach((button, index) => button.addEventListener('click', () => {
   showSlide(index);
 }));
 autoplay.addEventListener('click', () => play(!timer));
-if (!hasSearch && !activeCategory) play(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+if (!hasSearch) play(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
+
+
+// The landing page keeps its own hero; popovers and customer tools belong to results.
+if (hasSearch) {
+  const popovers = [document.getElementById('locationEditor'),document.getElementById('orderingMenu')];
+  function closePopovers() { popovers.forEach(p => p.open = false); }
+  popovers.forEach(current => {
+    current.querySelector('summary').addEventListener('click', () => {
+      if (!current.open) popovers.forEach(p => {if (p !== current) p.open = false;});
+    });
+  });
+  document.addEventListener('click',event => {if (!popovers.some(p=>p.contains(event.target))) closePopovers();});
+  document.addEventListener('keydown',event => {if (event.key === 'Escape') {closePopovers(); document.getElementById('customerTools').hidden = true;}});
+  const tools = document.getElementById('customerTools');
+  const title = document.getElementById('customerToolsTitle');
+  const copy = document.getElementById('customerToolsCopy');
+  const messages = {
+    rewards:['Prämien','Aktuell sind in dieser Testumgebung keine Prämienprogramme von Shops freigeschaltet.'],
+    stamps:['Stempelkarten','Aktuell sind keine Stempelkarten von Shops freigeschaltet. Es werden noch keine Stempel gesammelt.'],
+    gifts:['Geschenkkarten','Aktuell bietet diese Testumgebung keine Geschenkkarten zum Kauf oder zur Einlösung an.'],
+    help:['So funktioniert Bringness','Wähle zuerst deinen Bestellort und Lieferung oder Abholung. Suche anschließend in der passenden Kategorie. Deine gespeicherten Favoriten findest du im Menü. Warenkorb und Bestellstatus erscheinen, sobald sie in dieser Sitzung verfügbar sind.']
+  };
+  document.querySelectorAll('[data-customer-tool]').forEach(button=>button.onclick=()=>{
+    const message=messages[button.dataset.customerTool]; title.textContent=message[0]; copy.textContent=message[1];
+    closePopovers(); tools.hidden=false; document.getElementById('customerToolsClose').focus();
+  });
+  document.getElementById('customerToolsClose').onclick=()=>{tools.hidden=true;document.querySelector('#orderingMenu summary').focus();};
+  const themeButton=document.getElementById('menuAppearance');
+  function applyAppearance(mode){document.body.classList.toggle('results-soft',mode==='soft');themeButton.setAttribute('aria-pressed',String(mode==='soft'));}
+  try {applyAppearance(localStorage.getItem('bringness-results-appearance'));} catch {}
+  themeButton.onclick=()=>{const mode=document.body.classList.contains('results-soft')?'light':'soft';applyAppearance(mode);try{localStorage.setItem('bringness-results-appearance',mode);}catch{}closePopovers();};
+}

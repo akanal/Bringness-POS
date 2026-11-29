@@ -526,3 +526,31 @@ body[data-category]:not([data-category=essen]) #discoveryImage {object-fit:conta
 .search-page .language-flag {width:21px;height:16px}
 .search-page #orderingMenu summary {width:36px;height:36px;padding:0;display:grid;place-items:center;font-size:20px;border-radius:10px}
 @media(max-width:700px){.search-page header{padding:10px 14px}.search-page .results-header-actions{gap:6px}.search-page .language-control select{max-width:84px}.search-page #locationSummary{max-width:85px}.search-page #restaurantControls{display:flex}}
+
+
+/* Preserve the original image-led landing page; refine results only. */
+.landing-page .shop-categories,.landing-page section[aria-labelledby="results-heading"] {display:none}
+.search-page .ordering-menu-panel {width:230px;padding:8px;border:1px solid #e1e7e0;border-radius:16px;background:#fff;box-shadow:0 14px 42px #20352c16}
+.search-page .ordering-menu-panel button {display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;background:transparent;color:#46594e;border:0;border-radius:9px;text-align:start;font-size:.83rem;font-weight:500;line-height:1.4}
+.search-page .ordering-menu-panel button:hover {background:#f1f5ef;color:#244738}
+.search-page .ordering-menu-panel button span {display:grid;place-items:center;width:20px;font-size:18px;color:#75877a}
+.search-page .menu-divider {height:1px;background:#edf0e9;margin:6px 10px}
+.search-page #orderingMenuStatus {font-size:.78rem;padding:0 12px;color:#67766c}
+.search-page #locationEditor #search {padding:18px;width:310px;border-radius:16px;border:1px solid #e1e7e0;box-shadow:0 14px 42px #20352c16;background:#fff}
+.search-page #locationEditor fieldset {margin:0 0 12px;font-size:.83rem}
+.search-page #locationEditor label {font-size:.76rem;font-weight:500}
+.search-page #locationEditor input {font-size:.88rem;border-radius:9px;border-color:#d8e1d8}
+.search-page #locationEditor button {font-size:.8rem;font-weight:600;border-radius:9px;padding:10px 14px}
+.search-page #restaurantControls {box-shadow:none;border:1px solid #e3e8df;padding:18px}
+.search-page #restaurantControls h3 {font-size:.85rem;font-weight:600}
+.search-page .restaurant-switch {font-size:.8rem}
+.search-page .discovery-shortcuts button {font-size:.77rem;padding:9px 15px;font-weight:500}
+.search-page #restaurantHighlights .highlight-main {border-radius:18px;box-shadow:none}
+.search-page #restaurantHighlights .highlight-main strong {font-size:clamp(1.7rem,2.7vw,2.35rem);font-weight:600;letter-spacing:-.035em}
+.search-page.results-soft {--cream:#f0f3ee;--paper:#fbfcf9;background:var(--cream)}
+.customer-tools {position:fixed;z-index:100;top:95px;right:24px;width:min(380px,calc(100vw - 48px));box-sizing:border-box;background:#fff;color:#263b30;padding:26px;border:1px solid #dde5d9;border-radius:18px;box-shadow:0 15px 55px #223c3326}
+.customer-tools[hidden] {display:none}
+.customer-tools h2 {font-size:1.15rem;margin:0 25px 14px 0}
+.customer-tools p {font-size:.88rem;line-height:1.7;color:#627168}
+#customerToolsClose {position:absolute;top:10px;right:10px;background:#f3f6ef;color:#486150;width:30px;height:30px;padding:0;font-size:22px;font-weight:400}
+@media(max-width:700px){.search-page #locationEditor #search{width:min(310px,calc(100vw - 32px));box-sizing:border-box}.search-page #restaurantHighlights .highlight-main strong{font-size:1.7rem}}
