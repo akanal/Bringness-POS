@@ -46,6 +46,7 @@ jobs:
         env:
           PLATFORM_OWNER_TEST_DATABASE_URL: postgres://device_test:device_test@localhost:5432/bringness_device_test
       - run: node server/ai-tests/pos-ean.mjs
+      - run: node server/ai-tests/pos-delivery-catalog.mjs
       - run: node server/ai-tests/pos-ean-offline.mjs
       - run: node server/ai-tests/pos-ean-licensing.mjs
       - run: node server/ai-tests/transactional-mail.mjs

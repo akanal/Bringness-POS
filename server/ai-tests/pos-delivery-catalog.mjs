@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {Readable} from 'node:stream';
+import {PGlite} from '@electric-sql/pglite';
+import {handlePosDeliveryCatalog, migratePosDeliveryCatalog} from '../pos-delivery-catalog.js';
+
+const db = new PGlite();
+await db.exec(`
+  CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text);
+  CREATE TABLE categories(id uuid PRIMARY KEY,restaurant_id uuid,name text,active boolean,sort_order int);
+  CREATE TABLE products(id uuid PRIMARY KEY,restaurant_id uuid,category_id uuid,name text,description text,
+    price_cents int,tax_rate numeric,active boolean,ai_stock_available boolean,image_url text);
+  CREATE TABLE users(id uuid PRIMARY KEY,company_id uuid,role text,status text,must_change_password boolean);
+  CREATE TABLE sessions(user_id uuid,token_hash text,expires_at timestamptz);
+`);
+await migratePosDeliveryCatalog(db);
+await migratePosDeliveryCatalog(db);
+const [restaurantId, companyId, ownerId, group, first, second, other] = Array.from({length:7},randomUUID);
+await db.query("INSERT INTO restaurants VALUES ($1,$2,'Testbetrieb'),($3,$3,'Anderer Betrieb')",[restaurantId,companyId,other]);
+await db.query("INSERT INTO users VALUES ($1,$2,'owner','active',false)",[ownerId,companyId]);
+await db.query("INSERT INTO sessions VALUES ($1,'test',now()+interval '1 day')",[ownerId]);
+await db.query("INSERT INTO categories VALUES ($1,$2,'Speisen',true,1)",[group,restaurantId]);
+await db.query(`INSERT INTO products VALUES
+  ($1,$3,$4,'Artikel A',NULL,1234,7,true,true,NULL),
+  ($2,$3,$4,'Artikel B',NULL,567,19,true,true,NULL)`,[first,second,restaurantId,group]);
+
+async function call(url, body, signedIn = true) {
+  const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
+  req.method = body ? 'PUT' : 'GET';
+  req.headers = {};
+  let result;
+  function json(res,status,data) { result = {status,...data}; return true; }
+  await handlePosDeliveryCatalog(req,{},new URL(url,'http://test'),db,{
+    json,
+    owner:async () => signedIn ? {id:ownerId,company_id:companyId,sessionHash:'test'} : (json({},401,{}),null)
+  });
+  return result;
+}
+const privateUrl = '/api/v1/pos/delivery-catalog?restaurantId='+restaurantId;
+const publicUrl = '/api/v1/delivery-catalog?category=essen&restaurantId='+restaurantId+'&postcode=10551&mode=';
+const config = {version:0,enabled:true,delivery:true,pickup:true,postcode:'10551',zones:['10551'],category:'essen',
+  minutes:25,feeCents:150,minimumCents:1000,groups:{[group]:'pickup'},items:{[first]:'delivery'}};
+
+assert.equal((await call(privateUrl,undefined,false)).status,401);
+assert.equal((await call(privateUrl.replace(restaurantId,other))).status,404);
+assert.deepEqual((await call(publicUrl+'delivery')).restaurants,[]);
+assert.equal((await call(privateUrl)).settings.enabled,false);
+assert.equal((await call(privateUrl,config)).version,1);
+assert.equal((await call(privateUrl,config)).status,409);
+const delivery = (await call(publicUrl+'delivery')).restaurants[0];
+assert.equal(delivery.delivery,true);
+assert.equal(delivery.pickup,true);
+assert.equal(delivery.feeCents,150);
+assert.deepEqual(delivery.menu.map(item => [item.id,item.cents,item.taxRate]),[[first,1234,7]]);
+assert.deepEqual((await call(publicUrl+'pickup')).restaurants[0].menu.map(item => item.id),[second]);
+await db.query('UPDATE products SET price_cents=1500 WHERE id=$1',[first]);
+assert.equal((await call(publicUrl+'delivery')).restaurants[0].menu[0].cents,1500);
+await db.query('UPDATE products SET ai_stock_available=false WHERE id=$1',[second]);
+assert.equal((await call(publicUrl+'delivery')).restaurants[0].pickup,false);
+await db.query("UPDATE sessions SET expires_at=now()-interval '1 second'");
+assert.equal((await call(privateUrl,{...config,version:1,enabled:false})).status,409);
+await db.close();
+console.log('POS delivery catalogue: defaults, tenant, revision, mode rules, live prices and stock passed.');
+
+const {readFileSync} = await import('node:fs');
+const {JSDOM} = await import('jsdom');
+const storefront = path => readFileSync(new URL('../../apps/web/public/bestellen/'+path,import.meta.url),'utf8');
+const {window} = new JSDOM(storefront('index.html'),{
+  url:'https://bringness.de/bestellen/?mode=delivery&postcode=10551&restaurant='+restaurantId,
+  runScripts:'outside-only'
+});
+window.fetch = async path => {
+  assert.match(path,/delivery-catalog/);
+  return {ok:true,json:async()=>({restaurants:[{...delivery,pickup:false}]})};
+};
+window.eval(storefront('preview.js'));
+await new Promise(resolve => setTimeout(resolve,0));
+const document = window.document;
+assert.equal(document.querySelector('#storefrontName').textContent,'Testbetrieb');
+assert.equal(document.querySelector('.shop-fulfillment a[data-mode=pickup]').hidden,true);
+document.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').click();
+assert.match(document.querySelector('#basketTotal').textContent,/13,84/);
+assert.match(document.querySelector('#shopBasketSummary').textContent,/MwSt.*7 %.*0,81/);
+document.querySelector('.shop-quantity button:last-child').click();
+assert.match(document.querySelector('#basketTotal').textContent,/26,18/);
+assert.equal(document.querySelector('#finishDemo').hidden,true);
+window.close();

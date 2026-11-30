@@ -1,0 +1,11 @@
+.pos-delivery-dialog { width:min(42rem,calc(100vw - 2rem)); max-height:85vh; padding:1.25rem; border:1px solid #d6ded9; border-radius:1rem; background:#fff; color:#182923; }
+.pos-delivery-dialog::backdrop { background:#15292080; }
+.pos-delivery-dialog header { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.pos-delivery-dialog h2 { margin:0; }
+.pos-delivery-dialog fieldset { display:grid; gap:.8rem; min-width:0; padding:1rem; }
+.pos-delivery-dialog label { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
+.pos-delivery-dialog label :is(select,input:not([type=checkbox])) { margin-inline-start:auto; max-width:100%; }
+.pos-delivery-dialog textarea { width:100%; }
+.pos-delivery-dialog details { border-top:1px solid #d6ded9; padding-block:.5rem; }
+.pos-delivery-dialog details label { padding-block:.4rem; }
+.pos-delivery-dialog summary { cursor:pointer; }
