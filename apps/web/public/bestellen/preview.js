@@ -578,11 +578,6 @@ async function search() {
     shopLink.href = orderingUrl({category, mode, postcode, restaurant: restaurant.id ?? restaurant.name, ...(isTestShop ? {demo:'1'} : {})});
     shopLink.setAttribute('aria-label', restaurant.name + ' · Shop öffnen');
     shopLink.append(...card.children, terms);
-    if (isTestShop) {
-      const notice = document.createElement('p');
-      notice.textContent = 'Testshop · Keine Bestellungen möglich';
-      shopLink.append(notice);
-    }
     card.append(shopLink);
     results.append(card);
   }
