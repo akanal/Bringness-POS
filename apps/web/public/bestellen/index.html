@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=pos-domain-fix-20261130">
+  <link rel="stylesheet" href="/bestellen/style.css?v=results-empty-layout-20261130">
 
 </head>
 <body>
@@ -167,6 +167,10 @@
           <button type="button" id="restaurantNext" aria-label="Weitere Restaurants">›</button>
         </div>
       </div>
+      <div id="restaurantEmptyActions" class="discovery-shortcuts" hidden>
+        <button type="button" id="emptyChangeLocation">Bestellort ändern</button>
+        <button type="button" id="emptySwitchMode"></button>
+      </div>
       <div id="restaurants" class="results"></div>
       </div></div>
       <section id="testTracking" hidden>
@@ -196,7 +200,7 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=pos-delivery-catalog-20261130" defer></script>
+<script src="/bestellen/preview.js?v=results-empty-layout-20261130" defer></script>
 <script src="/bestellen/address-search.js?v=pos-domain-fix-20261130" defer></script>
 <script src="/bestellen/language.js?v=pos-domain-fix-20261130" defer></script>
 </body>

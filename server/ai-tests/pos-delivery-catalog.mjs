@@ -85,3 +85,34 @@ document.querySelector('.shop-quantity button:last-child').click();
 assert.match(document.querySelector('#basketTotal').textContent,/26,18/);
 assert.equal(document.querySelector('#finishDemo').hidden,true);
 window.close();
+
+for (const category of ['essen','lebensmittel','kiosk','blumen','mode']) {
+  for (const scenario of ['empty','found','offline']) {
+    const {window} = new JSDOM(storefront('index.html'),{
+      url:'https://bringness.de/bestellen/?mode=delivery&postcode=10551&category='+category,
+      runScripts:'outside-only'
+    });
+    window.fetch = async path => {
+      assert.equal(new URL(path,'https://bringness.de').searchParams.get('category'),category);
+      if (scenario === 'offline') throw Error('offline');
+      return {ok:true,json:async()=>({restaurants:scenario === 'found' ? [delivery] : []})};
+    };
+    window.eval(storefront('preview.js'));
+    await new Promise(resolve => setTimeout(resolve,0));
+    const document = window.document;
+    for (const id of ['restaurantDiscovery','restaurantControls','restaurantToolbar','restaurantHighlights']) {
+      assert.equal(document.getElementById(id).hidden,false,category+' '+scenario+' '+id);
+    }
+    assert.equal(document.getElementById('restaurantEmptyActions').hidden,scenario !== 'empty');
+    assert.equal(document.querySelectorAll('#restaurants article').length,scenario === 'found' ? 1 : 0);
+    if (scenario === 'found') {
+      assert.equal(new URL(document.querySelector('.restaurant-shop-link').href).searchParams.get('category'),category);
+    }
+    if (scenario === 'empty') {
+      document.getElementById('emptyChangeLocation').click();
+      assert.equal(document.getElementById('locationEditor').open,true);
+      assert.equal(document.activeElement.name,'postcode');
+    }
+    window.close();
+  }
+}

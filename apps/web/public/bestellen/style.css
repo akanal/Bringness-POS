@@ -597,3 +597,5 @@ body[data-category]:not([data-category=essen]) #discoveryImage {
 [dir=rtl] body[data-category]:not([data-category=essen]) #discoveryImage {
   mask-image:linear-gradient(270deg,transparent,#000 25%);
 }
+
+#restaurantEmptyActions[hidden] { display:none; }

@@ -516,7 +516,7 @@ async function search() {
   let matches;
   try {
     if (demo) {
-      matches = samples.filter(restaurant => delivery
+      matches = (category === 'essen' ? samples : []).filter(restaurant => delivery
         ? restaurant.delivery.includes(postcode)
         : restaurant.pickup && restaurant.postcode === postcode);
     } else {
@@ -529,6 +529,7 @@ async function search() {
     }
   } catch {
     status.textContent = 'Suche derzeit nicht verfügbar. Bitte erneut versuchen.';
+    if (!restaurantKey) setUpRestaurantControls(delivery, true);
     return;
   }
   if (restaurantKey) {
@@ -536,9 +537,7 @@ async function search() {
     await renderStorefront(restaurant, mode, postcode);
     return;
   }
-  status.textContent = matches.length
-    ? ''
-    : 'Für diese Postleitzahl und Bestellart wurden keine Restaurants gefunden.';
+  status.textContent = '';
 
   for (const restaurant of matches) {
     const card = document.createElement('article');
@@ -577,7 +576,7 @@ async function search() {
     card.append(shopLink);
     results.append(card);
   }
-  if (hasSearch && matches.length) setUpRestaurantControls(delivery);
+  setUpRestaurantControls(delivery);
 }
 
 function setUpRailNavigation(track, prefix) {
@@ -598,7 +597,7 @@ function setUpRailNavigation(track, prefix) {
   return updateArrows;
 }
 
-function setUpRestaurantControls(delivery) {
+function setUpRestaurantControls(delivery, searchFailed = false) {
   const controls = document.getElementById('restaurantControls');
   const query = document.getElementById('restaurantQuery');
   const sort = document.getElementById('restaurantSort');
@@ -607,6 +606,7 @@ function setUpRestaurantControls(delivery) {
   const quick = document.getElementById('quickSwitch');
   const favoriteSwitch = document.getElementById('favoriteSwitch');
   const count = document.getElementById('restaurantCount');
+  const emptyActions = document.getElementById('restaurantEmptyActions');
   const cards = [...results.children];
   const all = document.getElementById('showAllRestaurants');
   const fast = document.getElementById('showFastRestaurants');
@@ -669,8 +669,12 @@ function setUpRestaurantControls(delivery) {
       results.append(card);
     }
     updateRestaurantArrows();
-    count.textContent = marketCategory ? 'Für diese Kategorie sind derzeit keine Angebote verfügbar.' : shown === 0 ? 'Keine Restaurants für diesen Filter.' :
-      shown === 1 ? '1 Restaurant' : shown + ' Restaurants';
+    emptyActions.hidden = cards.length !== 0 || searchFailed;
+    count.textContent = searchFailed ? '' : cards.length === 0
+      ? (marketCategory ? 'Für diese Kategorie sind derzeit keine Angebote verfügbar.' : 'Für diese Postleitzahl und Bestellart wurden keine Restaurants gefunden.')
+      : shown === 0 ? 'Keine Restaurants für diesen Filter.'
+      : marketCategory ? (shown === 1 ? '1 Shop' : shown + ' Shops')
+      : (shown === 1 ? '1 Restaurant' : shown + ' Restaurants');
   }
   query.oninput = update;
   sort.onchange = update;
@@ -730,21 +734,8 @@ for (const link of categoryLinks) {
   if (link === activeCategory) link.setAttribute('aria-current', 'page');
 }
 if (marketCategory && hasSearch) {
-  document.body.classList.add('category-page');
-  document.getElementById('restaurantHighlights').hidden = false;
-  document.getElementById('highlightAll').onclick = () => { status.tabIndex = -1; status.focus(); };
-  const label = activeCategory.querySelector('strong').textContent;
-  const image = document.getElementById('discoveryImage');
-  if (category !== 'essen') image.src = '/bestellen/categories/' + category + '.png';
-  document.title = label + ' · Bringness';
-  document.getElementById('results-heading').firstChild.textContent = label;
-  status.textContent = marketCategory ? 'Für diese Kategorie sind derzeit keine Angebote verfügbar.' : '';
-  if (!marketCategory) {
-    const chooseLocation = document.createElement('a');
-    chooseLocation.href = orderingUrl({}) + '#search';
-    chooseLocation.textContent = 'Bestellort auswählen';
-    status.append(chooseLocation);
-  }
+  document.getElementById('discoveryImage').src = '/bestellen/categories/' + category + '.png';
+  document.getElementById('results-heading').firstChild.textContent = activeCategory.querySelector('strong').textContent;
 }
 
 if (hasSearch) {
@@ -803,13 +794,10 @@ if (hasSearch) {
     document.body.classList.add('storefront-page');
     storefront.hidden = false;
     setupStorefrontUI();
-    document.getElementById('storefrontBack').href = orderingUrl({mode: initialMode, postcode: initialPostcode});
+    document.getElementById('storefrontBack').href = orderingUrl({category, mode: initialMode, postcode: initialPostcode});
     document.getElementById('menuFavorites').hidden = true;
   }
   if (marketCategory) {
-    document.body.classList.remove('category-page');
-    status.textContent = '';
-    setUpRestaurantControls(initialMode === 'delivery');
     const allLabel = document.getElementById('showAllRestaurants');
     allLabel.textContent = 'Alle Shops';
     const query = document.getElementById('restaurantQuery');
@@ -819,9 +807,26 @@ if (hasSearch) {
     if (queryLabel) {
       for (const node of queryLabel.childNodes) if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) node.textContent = 'Shop suchen';
     }
-  } else {
-    void search();
   }
+  if (!restaurantKey) {
+    const locationButton = document.getElementById('emptyChangeLocation');
+    locationButton.onclick = event => {
+      event.stopPropagation();
+      orderingMenu.open = false;
+      const editor = document.getElementById('locationEditor');
+      editor.open = true;
+      editor.scrollIntoView?.({block:'nearest'});
+      form.elements.postcode.focus({preventScroll:true});
+    };
+    const alternateMode = document.getElementById('emptySwitchMode');
+    const pickup = initialMode === 'delivery';
+    alternateMode.onclick = () => document.getElementById(pickup ? 'headerPickup' : 'headerDelivery').click();
+    alternateMode.textContent = pickup ? 'Abholung' : 'Lieferung';
+    for (const id of ['restaurantDiscovery','restaurantControls','restaurantToolbar','restaurantHighlights']) {
+      document.getElementById(id).hidden = false;
+    }
+  }
+  void search();
 }
 
 const scenes = [...document.querySelectorAll('.scene')];
