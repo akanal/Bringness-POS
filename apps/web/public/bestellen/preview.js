@@ -513,19 +513,23 @@ async function search() {
   const delivery = mode === 'delivery';
   results.replaceChildren();
   status.textContent = 'Restaurants werden gesucht …';
+  const testShops = (category === 'essen' ? samples : []).filter(restaurant => delivery
+    ? restaurant.delivery.includes(postcode)
+    : restaurant.pickup && restaurant.postcode === postcode);
   let matches;
   try {
     if (demo) {
-      matches = (category === 'essen' ? samples : []).filter(restaurant => delivery
-        ? restaurant.delivery.includes(postcode)
-        : restaurant.pickup && restaurant.postcode === postcode);
+      matches = testShops;
+    } else if (restaurantKey && testShops.some(shop => shop.name === restaurantKey)) {
+      location.replace(orderingUrl({category,mode,postcode,restaurant:restaurantKey,demo:'1'}));
+      return;
     } else {
       const query = new URLSearchParams({postcode,mode,category});
       if (restaurantKey) query.set('restaurantId',restaurantKey);
       const response = await fetch('/api/v1/delivery-catalog?' + query);
       const data = await response.json();
       if (!response.ok || !Array.isArray(data.restaurants)) throw Error(data.error);
-      matches = data.restaurants;
+      matches = restaurantKey ? data.restaurants : [...data.restaurants, ...testShops.filter(shop => !data.restaurants.some(real => real.name === shop.name))];
     }
   } catch {
     status.textContent = 'Suche derzeit nicht verfügbar. Bitte erneut versuchen.';
@@ -556,7 +560,8 @@ async function search() {
       ? restaurant.minutes + ' Min. · ' + (demo ? restaurant.fee : money.format(restaurant.feeCents / 100)) +
         ' Lieferung · Mindestbestellwert ' + (demo ? restaurant.minimum : money.format(restaurant.minimumCents / 100))
       : 'Abholung in ' + restaurant.minutes + ' Min.';
-    if (demo || (location.hostname === 'sandbox-bestellen.bringness.de' && restaurant.name === 'Bringness Sandbox Restaurant')) {
+    const isTestShop = samples.includes(restaurant);
+    if (isTestShop || (location.hostname === 'sandbox-bestellen.bringness.de' && restaurant.name === 'Bringness Sandbox Restaurant')) {
       const photo = document.createElement('img');
       photo.src = '/bestellen/pizza.webp';
       photo.alt = '';
@@ -570,9 +575,14 @@ async function search() {
     terms.className = 'restaurant-terms';
     const shopLink = document.createElement('a');
     shopLink.className = 'restaurant-shop-link';
-    shopLink.href = orderingUrl({category, mode, postcode, restaurant: restaurant.id ?? restaurant.name});
+    shopLink.href = orderingUrl({category, mode, postcode, restaurant: restaurant.id ?? restaurant.name, ...(isTestShop ? {demo:'1'} : {})});
     shopLink.setAttribute('aria-label', restaurant.name + ' · Shop öffnen');
     shopLink.append(...card.children, terms);
+    if (isTestShop) {
+      const notice = document.createElement('p');
+      notice.textContent = 'Testshop · Keine Bestellungen möglich';
+      shopLink.append(notice);
+    }
     card.append(shopLink);
     results.append(card);
   }

@@ -26,6 +26,25 @@
     'Für diese Kategorie sind derzeit keine Angebote verfügbar.':['No offers are currently available in this category.','Bu kategoride henüz teklif bulunmuyor.','لا توجد عروض في هذه الفئة حاليًا.','Brak ofert w tej kategorii.','В этой категории пока нет предложений.','У цій категорії поки немає пропозицій.','Aucune offre dans cette catégorie pour le moment.','No hay ofertas en esta categoría por ahora.','Nessuna offerta disponibile in questa categoria.','در حال حاضر پیشنهادی در این دسته وجود ندارد.','Hiện chưa có sản phẩm trong danh mục này.']
   };
   Object.assign(additions, {
+    'Bestellort ändern':['Change location','Sipariş konumunu değiştir','تغيير موقع الطلب','Zmień lokalizację','Изменить адрес','Змінити адресу','Changer le lieu','Cambiar ubicación','Cambia posizione','تغییر محل سفارش','Đổi địa điểm'],
+    'Testshop · Keine Bestellungen möglich':['Test shop · Ordering unavailable','Test mağazası · Sipariş verilemez','متجر تجريبي · الطلب غير متاح','Sklep testowy · Zamówienia niedostępne','Тестовый магазин · Заказы недоступны','Тестовий магазин · Замовлення недоступні','Boutique de test · Commandes indisponibles','Tienda de prueba · Pedidos no disponibles','Negozio di prova · Ordini non disponibili','فروشگاه آزمایشی · سفارش غیرفعال است','Cửa hàng thử nghiệm · Không thể đặt hàng'],
+    'Für diese Postleitzahl und Bestellart wurden keine Restaurants gefunden.':['No restaurants found for this postcode and order type.','Bu posta kodu ve sipariş türü için restoran bulunamadı.','لم يتم العثور على مطاعم لهذا الرمز البريدي ونوع الطلب.','Brak restauracji dla tego kodu i sposobu odbioru.','Для этого индекса и типа заказа рестораны не найдены.','Для цього індексу й типу замовлення ресторанів не знайдено.','Aucun restaurant pour ce code postal et ce type de commande.','No se encontraron restaurantes para este código postal y tipo de pedido.','Nessun ristorante per questo CAP e tipo di ordine.','برای این کد پستی و نوع سفارش رستورانی پیدا نشد.','Không tìm thấy nhà hàng cho mã bưu chính và hình thức nhận này.'],
+    'Keine Restaurants für diesen Filter.':['No results match this filter.','Bu filtreye uygun sonuç yok.','لا توجد نتائج تطابق هذا الفلتر.','Brak wyników dla tego filtra.','Нет результатов для этого фильтра.','Немає результатів для цього фільтра.','Aucun résultat pour ce filtre.','No hay resultados para este filtro.','Nessun risultato per questo filtro.','نتیجه‌ای برای این فیلتر وجود ندارد.','Không có kết quả phù hợp với bộ lọc.'],
+    'Angebote & Vorteile':['Offers & benefits','Teklifler ve avantajlar','العروض والمزايا','Oferty i korzyści','Предложения и преимущества','Пропозиції та переваги','Offres et avantages','Ofertas y ventajas','Offerte e vantaggi','پیشنهادها و مزایا','Ưu đãi và quyền lợi'],
+    'Angebote & Rabatte':['Offers & discounts','Teklifler ve indirimler','العروض والخصومات','Oferty i rabaty','Предложения и скидки','Пропозиції та знижки','Offres et réductions','Ofertas y descuentos','Offerte e sconti','پیشنهادها و تخفیف‌ها','Ưu đãi và giảm giá'],
+    'Stempelkarten':['Stamp cards','Damga kartları','بطاقات الأختام','Karty pieczątek','Карты со штампами','Картки зі штампами','Cartes à tampons','Tarjetas de sellos','Tessere a timbri','کارت‌های مهر','Thẻ tích dấu'],
+    'Noch keine Shopangaben verfügbar.':['Shop details are not available yet.','Mağaza bilgileri henüz mevcut değil.','لا تتوفر معلومات المتاجر بعد.','Brak danych sklepów.','Сведения о магазинах пока отсутствуют.','Дані магазинів поки відсутні.','Les informations des boutiques ne sont pas encore disponibles.','Aún no hay información de las tiendas.','I dati dei negozi non sono ancora disponibili.','اطلاعات فروشگاه‌ها هنوز در دسترس نیست.','Chưa có thông tin cửa hàng.'],
+    'Ernährung':['Dietary preferences','Beslenme tercihleri','التفضيلات الغذائية','Preferencje żywieniowe','Тип питания','Тип харчування','Préférences alimentaires','Preferencias alimentarias','Preferenze alimentari','ترجیحات غذایی','Chế độ ăn'],
+    'Vegetarisch':['Vegetarian','Vejetaryen','نباتي','Wegetariańskie','Вегетарианское','Вегетаріанське','Végétarien','Vegetariano','Vegetariano','گیاه‌خواری','Ăn chay'],
+    'Vegan':['Vegan','Vegan','نباتي صرف','Wegańskie','Веганское','Веганське','Végane','Vegano','Vegano','وگان','Thuần chay'],
+    'Glutenfreie Optionen':['Gluten-free options','Glütensiz seçenekler','خيارات خالية من الغلوتين','Opcje bezglutenowe','Безглютеновые варианты','Безглютенові варіанти','Options sans gluten','Opciones sin gluten','Opzioni senza glutine','گزینه‌های بدون گلوتن','Lựa chọn không gluten'],
+    'Halal':['Halal','Helal','حلال','Halal','Халяль','Халяль','Halal','Halal','Halal','حلال','Halal'],
+    'Filter verfügbar, sobald Shops passende Angaben hinterlegt haben.':['Filters become available when shops provide the relevant information.','Mağazalar ilgili bilgileri eklediğinde filtreler kullanılabilir.','تتوفر الفلاتر عندما تضيف المتاجر المعلومات اللازمة.','Filtry będą dostępne po uzupełnieniu danych przez sklepy.','Фильтры появятся, когда магазины добавят нужные данные.','Фільтри з’являться, коли магазини додадуть потрібні дані.','Les filtres seront disponibles lorsque les boutiques auront fourni ces informations.','Los filtros estarán disponibles cuando las tiendas faciliten esos datos.','I filtri saranno disponibili quando i negozi forniranno le informazioni.','پس از ثبت اطلاعات مربوطه توسط فروشگاه‌ها، فیلترها فعال می‌شوند.','Bộ lọc sẽ dùng được khi cửa hàng cung cấp thông tin phù hợp.'],
+    'Prämien':['Rewards','Ödüller','المكافآت','Nagrody','Награды','Винагороди','Récompenses','Recompensas','Premi','پاداش‌ها','Phần thưởng'],
+    'Geschenkkarten':['Gift cards','Hediye kartları','بطاقات الهدايا','Karty podarunkowe','Подарочные карты','Подарункові картки','Cartes cadeaux','Tarjetas regalo','Carte regalo','کارت هدیه','Thẻ quà tặng'],
+    'Hilfe':['Help','Yardım','المساعدة','Pomoc','Помощь','Допомога','Aide','Ayuda','Aiuto','راهنما','Trợ giúp'],
+    'Mindestbestellwert':['Minimum order','Minimum sipariş','الحد الأدنى للطلب','Minimalne zamówienie','Минимальный заказ','Мінімальне замовлення','Commande minimale','Pedido mínimo','Ordine minimo','حداقل سفارش','Đơn tối thiểu'],
+
     'Alle Shops':['All shops','Tüm mağazalar','كل المتاجر','Wszystkie sklepy','Все магазины','Усі магазини','Toutes les boutiques','Todas las tiendas','Tutti i negozi','همه فروشگاه‌ها','Tất cả cửa hàng'],
     'Shop suchen':['Find a shop','Mağaza ara','ابحث عن متجر','Szukaj sklepu','Найти магазин','Знайти магазин','Rechercher une boutique','Buscar tienda','Cerca negozio','جستجوی فروشگاه','Tìm cửa hàng'],
     'Shopname':['Shop name','Mağaza adı','اسم المتجر','Nazwa sklepu','Название магазина','Назва магазину','Nom de la boutique','Nombre de tienda','Nome negozio','نام فروشگاه','Tên cửa hàng']
@@ -53,25 +72,25 @@
   try { const saved = localStorage.getItem(key); if (codes.includes(saved)) language = saved; } catch {}
   const originals = new WeakMap();
   const dictionary = new Map(sources.map((s,i)=>[s,i]));
-  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount,#restaurants .restaurant-shop-link p';
-  const arabic = {
-    'Angebote & Vorteile':'العروض والمزايا', 'Angebote & Rabatte':'العروض والخصومات',
-    'Stempelkarten':'بطاقات الأختام', 'Noch keine Shopangaben verfügbar.':'لا تتوفر معلومات من المتاجر حتى الآن.',
-    'Ernährung':'النظام الغذائي', 'Vegetarisch':'نباتي', 'Vegan':'نباتي صرف',
-    'Glutenfreie Optionen':'خيارات خالية من الغلوتين', 'Halal':'حلال',
-    'Filter verfügbar, sobald Shops passende Angaben hinterlegt haben.':'تتوفر هذه الفلاتر عندما تضيف المتاجر المعلومات اللازمة.',
-    'Keine Restaurants für diesen Filter.':'لا توجد مطاعم مطابقة لهذا الفلتر.',
-    'Für diese Kategorie sind derzeit keine Angebote verfügbar.':'لا توجد عروض متاحة في هذه الفئة حاليًا.'
+  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount,#restaurantEmptyActions,#restaurants .restaurant-shop-link p';
+  const resultLabels = {
+    en:['restaurant','restaurants','shop','shops','min'], tr:['restoran','restoran','mağaza','mağaza','dk'],
+    ar:['مطعم','مطاعم','متجر','متاجر','دقيقة'], pl:['restauracja','restauracje','sklep','sklepy','min'],
+    ru:['ресторан','рестораны','магазин','магазины','мин'], uk:['ресторан','ресторани','магазин','магазини','хв'],
+    fr:['restaurant','restaurants','boutique','boutiques','min'], es:['restaurante','restaurantes','tienda','tiendas','min'],
+    it:['ristorante','ristoranti','negozio','negozi','min'], fa:['رستوران','رستوران','فروشگاه','فروشگاه','دقیقه'],
+    vi:['nhà hàng','nhà hàng','cửa hàng','cửa hàng','phút']
   };
   function translated(source) {
-    if (language === 'ar') {
-      if (arabic[source]) return arabic[source];
-      const count = /^(\d+) Restaurants?$/.exec(source);
-      if (count) return count[1] === '1' ? 'مطعم واحد' : 'عدد المطاعم: ' + count[1];
+    const labels = resultLabels[language];
+    if (labels) {
+      const isolate = value => ['ar','fa'].includes(language) ? `\u2066${value}\u2069` : value;
+      const count = /^(\d+) (Restaurants?|Shops?)$/.exec(source);
+      if (count) return isolate(count[1]) + ' ' + labels[(count[2].startsWith('Shop') ? 2 : 0) + (count[1] === '1' ? 0 : 1)];
       const delivery = /^(.+) Min\. · (.+) Lieferung · Mindestbestellwert (.+)$/.exec(source);
-      if (delivery) return `\u2066${delivery[1]}\u2069 دقيقة · التوصيل \u2066${delivery[2]}\u2069 · الحد الأدنى للطلب \u2066${delivery[3]}\u2069`;
+      if (delivery) return `${isolate(delivery[1])} ${labels[4]} · ${translated('Lieferung')} ${isolate(delivery[2])} · ${translated('Mindestbestellwert')} ${isolate(delivery[3])}`;
       const pickup = /^Abholung in (.+) Min\.$/.exec(source);
-      if (pickup) return `الاستلام خلال \u2066${pickup[1]}\u2069 دقيقة`;
+      if (pickup) return `${translated('Abholung')} · ${isolate(pickup[1])} ${labels[4]}`;
     }
     return language === 'de' ? source : rows[language]?.[dictionary.get(source)] || source;
   }
