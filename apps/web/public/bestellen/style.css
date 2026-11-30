@@ -201,7 +201,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .search-page .results { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
 .search-page .restaurant-photo { height: clamp(135px, 18vw, 210px); }
 .search-page .restaurant-card { box-shadow: 0 4px 18px #75452212; }
-.search-page .restaurant-card h3 { font-size: 1.2rem; }
+.search-page #restaurants .restaurant-card h3 { font-size: 1.2rem; }
 .search-page .discovery-shortcuts button { color: #6f341b; border-color: #e9c4a4; background: #fffaf4; }
 .search-page .discovery-shortcuts [aria-pressed=true] { background: #8c3c20; color: white; border-color: #8c3c20; }
 #orderingMenu { position: relative; z-index: 4; }
@@ -621,3 +621,28 @@ body[data-category]:not([data-category=essen]) #restaurantHighlights .highlight-
   .landing-page header nav[aria-label=Kasse] {display:flex;flex-wrap:wrap;gap:8px}
 }
 #restaurantEmptyActions[hidden] { display:none; }
+
+
+.search-page .restaurant-card { position:relative; }
+.search-page #restaurants .restaurant-card h3 {
+  padding:5px 12px;
+  margin:0;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  background:#fff;
+}
+.restaurant-closed-badge {
+  position:absolute;
+  z-index:1;
+  inset-block-start:8px;
+  inset-inline-start:8px;
+  border-radius:999px;
+  background:#fff4e9;
+  color:#57321e;
+  padding:4px 8px;
+  font-size:.72rem;
+  font-weight:700;
+}
+
+.closed-storefront :is(.shop-search,.shop-menu-tools) { display:none; }

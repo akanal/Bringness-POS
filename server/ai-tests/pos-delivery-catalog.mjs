@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {PGlite} from '@electric-sql/pglite';
-import {handlePosDeliveryCatalog, migratePosDeliveryCatalog} from '../pos-delivery-catalog.js';
+import {deliveryOpeningStatus, handlePosDeliveryCatalog, migratePosDeliveryCatalog} from '../pos-delivery-catalog.js';
 
 const db = new PGlite();
 await db.exec(`
@@ -128,7 +128,7 @@ await new Promise(resolve => setTimeout(resolve,0));
 const testShopDocument = testShopPage.window.document;
 const sampleLink = testShopDocument.querySelector('.restaurant-shop-link');
 assert.match(sampleLink.textContent,/Bringness-Testbetrieb/);
-assert.equal(sampleLink.querySelectorAll('p').length,1);
+assert.equal(sampleLink.querySelectorAll('p').length,0);
 assert.equal(new URL(sampleLink.href).searchParams.get('demo'),'1');
 const languages = testShopDocument.querySelector('#languageSelect');
 for (const code of ['en','tr','ar','pl','ru','uk','fr','es','it','fa','vi']) {
@@ -138,3 +138,34 @@ for (const code of ['en','tr','ar','pl','ru','uk','fr','es','it','fa','vi']) {
   assert.doesNotMatch(sampleLink.textContent,/Mindestbestellwert/);
 }
 testShopPage.window.close();
+
+const weeklyHours = ['18:00-02:00','','','','','',''];
+assert.equal(deliveryOpeningStatus(weeklyHours,new Date('2026-11-30T17:00:00Z')).isOpen,true);
+assert.equal(deliveryOpeningStatus(weeklyHours,new Date('2026-12-01T00:30:00Z')).isOpen,true);
+assert.equal(deliveryOpeningStatus(weeklyHours,new Date('2026-12-01T01:00:00Z')).isOpen,false);
+assert.equal(deliveryOpeningStatus(null),null);
+
+const aliasUrl = 'https://bringness.de/bestellen/?mode=delivery&postcode=10551&category=essen&restaurant=Bringness-Testbetrieb&demo=1';
+const aliasPage = new JSDOM(storefront('index.html'),{url:aliasUrl,runScripts:'outside-only'});
+const catalogRequests = [];
+aliasPage.window.fetch = async path => {
+  const requestedId = new URL(path,aliasUrl).searchParams.get('restaurantId');
+  catalogRequests.push(requestedId);
+  return {ok:true,json:async()=>({restaurants:[{...delivery,name:'Bringness-Testbetrieb'}]})};
+};
+aliasPage.window.eval(storefront('preview.js'));
+await new Promise(resolve => setTimeout(resolve,0));
+assert.deepEqual(catalogRequests,[null,restaurantId]);
+assert.match(aliasPage.window.document.querySelector('#storefrontMenu').textContent,/Artikel A/);
+aliasPage.window.close();
+
+const closedPage = new JSDOM(storefront('index.html'),{
+  url:'https://bringness.de/bestellen/?mode=delivery&postcode=10115&category=essen',
+  runScripts:'outside-only'
+});
+closedPage.window.fetch = async () => ({ok:true,json:async()=>({restaurants:[{...delivery,openingStatus:{isOpen:false}}]})});
+closedPage.window.eval(storefront('preview.js'));
+await new Promise(resolve => setTimeout(resolve,0));
+assert.equal(closedPage.window.document.querySelector('.restaurant-closed-badge').textContent,'Geschlossen');
+assert.equal(closedPage.window.document.querySelector('.restaurant-shop-link'),null);
+closedPage.window.close();

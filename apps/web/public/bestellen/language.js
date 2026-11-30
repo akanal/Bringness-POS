@@ -26,6 +26,7 @@
     'Für diese Kategorie sind derzeit keine Angebote verfügbar.':['No offers are currently available in this category.','Bu kategoride henüz teklif bulunmuyor.','لا توجد عروض في هذه الفئة حاليًا.','Brak ofert w tej kategorii.','В этой категории пока нет предложений.','У цій категорії поки немає пропозицій.','Aucune offre dans cette catégorie pour le moment.','No hay ofertas en esta categoría por ahora.','Nessuna offerta disponibile in questa categoria.','در حال حاضر پیشنهادی در این دسته وجود ندارد.','Hiện chưa có sản phẩm trong danh mục này.']
   };
   Object.assign(additions, {
+    'Geschlossen':['Closed','Kapalı','مغلق','Zamknięte','Закрыто','Зачинено','Fermé','Cerrado','Chiuso','بسته','Đã đóng cửa'],
     'Bestellort ändern':['Change location','Sipariş konumunu değiştir','تغيير موقع الطلب','Zmień lokalizację','Изменить адрес','Змінити адресу','Changer le lieu','Cambiar ubicación','Cambia posizione','تغییر محل سفارش','Đổi địa điểm'],
     'Für diese Postleitzahl und Bestellart wurden keine Restaurants gefunden.':['No restaurants found for this postcode and order type.','Bu posta kodu ve sipariş türü için restoran bulunamadı.','لم يتم العثور على مطاعم لهذا الرمز البريدي ونوع الطلب.','Brak restauracji dla tego kodu i sposobu odbioru.','Для этого индекса и типа заказа рестораны не найдены.','Для цього індексу й типу замовлення ресторанів не знайдено.','Aucun restaurant pour ce code postal et ce type de commande.','No se encontraron restaurantes para este código postal y tipo de pedido.','Nessun ristorante per questo CAP e tipo di ordine.','برای این کد پستی و نوع سفارش رستورانی پیدا نشد.','Không tìm thấy nhà hàng cho mã bưu chính và hình thức nhận này.'],
     'Keine Restaurants für diesen Filter.':['No results match this filter.','Bu filtreye uygun sonuç yok.','لا توجد نتائج تطابق هذا الفلتر.','Brak wyników dla tego filtra.','Нет результатов для этого фильтра.','Немає результатів для цього фільтра.','Aucun résultat pour ce filtre.','No hay resultados para este filtro.','Nessun risultato per questo filtro.','نتیجه‌ای برای این فیلتر وجود ندارد.','Không có kết quả phù hợp với bộ lọc.'],
@@ -71,7 +72,7 @@
   try { const saved = localStorage.getItem(key); if (codes.includes(saved)) language = saved; } catch {}
   const originals = new WeakMap();
   const dictionary = new Map(sources.map((s,i)=>[s,i]));
-  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount,#restaurantEmptyActions,#restaurants .restaurant-shop-link p';
+  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount,#restaurantEmptyActions,.restaurant-closed-badge,#restaurants .restaurant-shop-link p';
   const resultLabels = {
     en:['restaurant','restaurants','shop','shops','min'], tr:['restoran','restoran','mağaza','mağaza','dk'],
     ar:['مطعم','مطاعم','متجر','متاجر','دقيقة'], pl:['restauracja','restauracje','sklep','sklepy','min'],

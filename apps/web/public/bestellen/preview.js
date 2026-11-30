@@ -1,7 +1,7 @@
 const samples = [{
   name: 'Bringness-Testbetrieb', postcode: '10551', delivery: ['10551'], pickup: true,
   minutes: '30', fee: '0,00 €', minimum: '0,00 €', feeCents: 0, minimumCents: 0,
-  menu: [{id:'testartikel',name:'Sandbox Testartikel',cents:100}]
+  menu: []
 }];
 
 const form = document.getElementById('search');
@@ -44,6 +44,14 @@ async function renderStorefront(restaurant, mode, postcode) {
     return;
   }
 
+  if (restaurant.openingStatus?.isOpen === false) {
+    heading.textContent = restaurant.name;
+    storefront.classList.add('closed-storefront');
+    updateStorefrontAvailability(restaurant.openingStatus);
+    basket.hidden = true;
+    return;
+  }
+
   const favoriteButton = document.getElementById('storefrontFavorite');
   const favoriteKey = String(restaurant.id ?? restaurant.name);
   let savedFavorites = new Set();
@@ -74,7 +82,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     const menu = restaurant.menu;
     const checkout = {basketPreview:true};
     const profile = checkout.shopProfile ?? {};
-    updateStorefrontAvailability(checkout.openingStatus);
+    updateStorefrontAvailability(restaurant.openingStatus);
     document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Dieser Shop hat noch keine Bestellung oder Zahlung freigeschaltet.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
     for (const link of document.querySelectorAll('.shop-fulfillment a')) {
       link.setAttribute('aria-current', String(link.dataset.mode === mode));
@@ -84,7 +92,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
     const cover = document.getElementById('storefrontCover');
-    const coverSource = profile.cover || (demo || (location.hostname === 'sandbox-bestellen.bringness.de' &&
+    const coverSource = profile.cover || (restaurant.name === samples[0].name || demo || (location.hostname === 'sandbox-bestellen.bringness.de' &&
       restaurant.name === 'Bringness Sandbox Restaurant') ? '/bestellen/pizza.webp' : '');
     if (coverSource) {
       cover.src = coverSource;
@@ -101,7 +109,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     document.getElementById('storefrontOperator').hidden = !contact.childElementCount;
 
     if (!Array.isArray(menu)) throw Error('menu');
-    status.textContent = menu.length ? '' : 'Derzeit sind keine Gerichte verfügbar.';
+    status.textContent = menu.length ? '' : samples.includes(restaurant) ? 'Für den Testbetrieb ist noch keine Speisekarte im POS-Lieferdienst veröffentlicht.' : 'Derzeit sind keine Gerichte verfügbar.';
     document.getElementById('storefrontMenuHeading').hidden = !menu.length;
     const groups = new Map();
     for (const dish of menu) {
@@ -516,20 +524,23 @@ async function search() {
   const testShops = (category === 'essen' ? samples : []).filter(restaurant => delivery
     ? restaurant.delivery.includes(postcode)
     : restaurant.pickup && restaurant.postcode === postcode);
+  const testAlias = testShops.find(shop => shop.name === restaurantKey);
+  async function loadCatalog(restaurantId) {
+    const query = new URLSearchParams({postcode,mode,category});
+    if (restaurantId) query.set('restaurantId',restaurantId);
+    const response = await fetch('/api/v1/delivery-catalog?' + query);
+    const data = await response.json();
+    if (!response.ok || !Array.isArray(data.restaurants)) throw Error(data.error);
+    return data.restaurants;
+  }
   let matches;
   try {
-    if (demo) {
-      matches = testShops;
-    } else if (restaurantKey && testShops.some(shop => shop.name === restaurantKey)) {
-      location.replace(orderingUrl({category,mode,postcode,restaurant:restaurantKey,demo:'1'}));
-      return;
+    if (testAlias) {
+      const named = (await loadCatalog()).filter(shop => shop.name === testAlias.name);
+      matches = named.length === 1 ? await loadCatalog(named[0].id) : [testAlias];
     } else {
-      const query = new URLSearchParams({postcode,mode,category});
-      if (restaurantKey) query.set('restaurantId',restaurantKey);
-      const response = await fetch('/api/v1/delivery-catalog?' + query);
-      const data = await response.json();
-      if (!response.ok || !Array.isArray(data.restaurants)) throw Error(data.error);
-      matches = restaurantKey ? data.restaurants : [...data.restaurants, ...testShops.filter(shop => !data.restaurants.some(real => real.name === shop.name))];
+      const shops = await loadCatalog(restaurantKey);
+      matches = restaurantKey ? shops : [...shops, ...testShops.filter(shop => !shops.some(real => real.name === shop.name))];
     }
   } catch {
     status.textContent = 'Suche derzeit nicht verfügbar. Bitte erneut versuchen.';
@@ -537,7 +548,7 @@ async function search() {
     return;
   }
   if (restaurantKey) {
-    const restaurant = matches.find(entry => String(entry.id ?? entry.name) === restaurantKey);
+    const restaurant = matches.find(entry => String(entry.id ?? entry.name) === restaurantKey || (testAlias && entry.name === testAlias.name));
     await renderStorefront(restaurant, mode, postcode);
     return;
   }
@@ -554,14 +565,9 @@ async function search() {
     card.dataset.maxMinutes = String(String(restaurant.minutes).match(/\d+$/)?.[0] ?? 'Infinity');
     card.dataset.freeDelivery = String(restaurant.feeCents === 0);
     const title = document.createElement('h3');
-    const terms = document.createElement('p');
     title.textContent = restaurant.name;
-    terms.textContent = delivery
-      ? restaurant.minutes + ' Min. · ' + (demo ? restaurant.fee : money.format(restaurant.feeCents / 100)) +
-        ' Lieferung · Mindestbestellwert ' + (demo ? restaurant.minimum : money.format(restaurant.minimumCents / 100))
-      : 'Abholung in ' + restaurant.minutes + ' Min.';
     const isTestShop = samples.includes(restaurant);
-    if (isTestShop || (location.hostname === 'sandbox-bestellen.bringness.de' && restaurant.name === 'Bringness Sandbox Restaurant')) {
+    if (restaurant.name === samples[0].name || (location.hostname === 'sandbox-bestellen.bringness.de' && restaurant.name === 'Bringness Sandbox Restaurant')) {
       const photo = document.createElement('img');
       photo.src = '/bestellen/pizza.webp';
       photo.alt = '';
@@ -572,13 +578,19 @@ async function search() {
       card.append(cover);
     }
     if (!title.parentNode) card.append(title);
-    terms.className = 'restaurant-terms';
-    const shopLink = document.createElement('a');
-    shopLink.className = 'restaurant-shop-link';
-    shopLink.href = orderingUrl({category, mode, postcode, restaurant: restaurant.id ?? restaurant.name, ...(isTestShop ? {demo:'1'} : {})});
-    shopLink.setAttribute('aria-label', restaurant.name + ' · Shop öffnen');
-    shopLink.append(...card.children, terms);
-    card.append(shopLink);
+    if (restaurant.openingStatus?.isOpen === false) {
+      const badge = document.createElement('span');
+      badge.className = 'restaurant-closed-badge';
+      badge.textContent = 'Geschlossen';
+      card.prepend(badge);
+    } else {
+      const shopLink = document.createElement('a');
+      shopLink.className = 'restaurant-shop-link';
+      shopLink.href = orderingUrl({category, mode, postcode, restaurant: restaurant.id ?? restaurant.name, ...(isTestShop ? {demo:'1'} : {})});
+      shopLink.setAttribute('aria-label', restaurant.name + ' · Shop öffnen');
+      shopLink.append(...card.children);
+      card.append(shopLink);
+    }
     results.append(card);
   }
   setUpRestaurantControls(delivery);
@@ -948,13 +960,9 @@ function updateStorefrontAvailability(opening) {
   notice.className=shopClosed?'shop-opening closed':'shop-opening';
   if (shopClosed) {
     notice.textContent='Dieser Shop ist derzeit geschlossen.';
-    if (typeof opening.nextOpeningLabel==='string') notice.textContent+=' '+opening.nextOpeningLabel;
-    const dialog=document.createElement('dialog');dialog.className='shop-closed-dialog';
-    const title=document.createElement('h2');title.textContent='Der Shop ist derzeit geschlossen';
-    const text=document.createElement('p');text.textContent=notice.textContent+' Du kannst das Sortiment ansehen, aber derzeit nicht bestellen.';
-    const close=document.createElement('button');close.type='button';close.textContent='Sortiment ansehen';close.onclick=()=>dialog.close();
-    const back=document.createElement('a');back.href=document.getElementById('storefrontBack').href;back.textContent='Andere Shops finden';dialog.append(title,text,close,back);document.body.append(dialog);dialog.showModal?.();
-  } else notice.textContent=opening?.isOpen===true?'Der Shop nimmt derzeit Bestellungen an.':'Öffnungszeiten sind noch nicht hinterlegt. Bitte die Verfügbarkeit beim Shop prüfen.';
+  } else {
+    notice.textContent=opening?.isOpen===true ? 'Der Shop ist geöffnet.' : 'Öffnungszeiten sind noch nicht hinterlegt. Bitte die Verfügbarkeit beim Shop prüfen.';
+  }
 }
 function shopBasketKey(){return 'bringness-shop-basket:'+restaurantKey+':'+initialMode+':'+initialPostcode;}
 function saveShopBasket(){
