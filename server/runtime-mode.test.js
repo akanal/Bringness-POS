@@ -61,7 +61,7 @@ test('production POS moves legacy public links to bringness.de and preserves oth
 const { redirectLegacyPosDomain } = await import("./runtime-mode.js");
 test('POS domain homepage is never redirected to the marketplace, including www, HEAD and query strings', () => {
   for (const host of ['bringness-pos.de','www.bringness-pos.de','BRINGNESS-POS.DE:443']) {
-    for (const method of ['GET','HEAD']) for (const url of ['/','/?campaign=pos','/index.html','/index.html?lang=tr','/vorfuehrung/','/vorfuehrung/?utm_source=flyer','/vorfuehrung/style.css?v=20261104','/vorfuehrung/app.js?v=20261104','/bestellen','/bestellen/?mode=delivery&postcode=10551','/bestellen/categories/blumen.png']) {
+    for (const method of ['GET','HEAD']) for (const url of ['/','/?campaign=pos','/index.html','/index.html?lang=tr','/vorfuehrung/','/vorfuehrung/?utm_source=flyer','/vorfuehrung/style.css?v=20261104','/vorfuehrung/app.js?v=20261104']) {
       const req={method,headers:{host},url};
       assert.equal(redirectLegacyPosDomain(req,{writeHead(){throw Error('POS homepage must stay on POS domain');}},'pos',{NODE_ENV:'production'}),false);
       assert.equal(req.url,url);
@@ -101,4 +101,11 @@ test('POS product pages and assets stay on-domain without changing operational r
       assert.equal(location,'https://bringness.de'+url);
     }
   }
+});
+
+test('ordering links on the POS domain preserve the full path on the consumer domain',()=>{
+  const url='/bestellen/?demo=1&mode=delivery&postcode=10551';
+  let location;
+  assert.equal(redirectLegacyPosDomain({method:'GET',url,headers:{host:'bringness-pos.de'}},{writeHead(status,headers){assert.equal(status,308);location=headers.location;},end(){}},'pos',{NODE_ENV:'production'}),true);
+  assert.equal(location,'https://bringness.de'+url);
 });

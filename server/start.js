@@ -150,7 +150,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handleOwnerMfa(req,res)) return;
       if (servePublicSearch(req,res,appMode)) return;
       if (redirectLegacyPosDomain(req,res,appMode)) return;
-      if (serveMarketplaceHome(req,res,appMode,()=>fs.readFileSync(new URL('../apps/web/public/shop/index.html',import.meta.url),'utf8'))) return;
+      if (serveMarketplaceHome(req,res,appMode)) return;
       if(appMode!=='ai' && req.method==='GET' && new URL(req.url,'http://local').pathname==='/health/fiskaly-test'){
         const row=(await platformGatewayPool.query('SELECT state,phase,last_error FROM fiskaly_test_setup WHERE request_id=$1',[onboardingRequest.requestId])).rows[0];
         res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
