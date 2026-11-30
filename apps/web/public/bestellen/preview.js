@@ -21,6 +21,8 @@ function orderingUrl(filters) {
 }
 
 let storefrontRequestVersion = 0;
+let shopClosed = false;
+let shopBasketRestored = false;
 async function renderStorefront(restaurant, mode, postcode) {
   const requestVersion = ++storefrontRequestVersion;
   const heading = document.getElementById('storefrontName');
@@ -45,7 +47,10 @@ async function renderStorefront(restaurant, mode, postcode) {
   try { const saved = JSON.parse(localStorage.getItem('bringness-ordering-favorites') ?? '[]'); if (Array.isArray(saved)) savedFavorites = new Set(saved); } catch {}
   function updateShopFavorite() {
     favoriteButton.setAttribute('aria-pressed', String(savedFavorites.has(favoriteKey)));
-    favoriteButton.textContent = savedFavorites.has(favoriteKey) ? 'Als Favorit gespeichert' : 'Shop als Favorit speichern';
+    const saved = savedFavorites.has(favoriteKey);
+    favoriteButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" fill="'+(saved?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.7"/></svg>';
+    favoriteButton.setAttribute('aria-label',saved ? 'Shop aus Favoriten entfernen' : 'Shop als Favorit speichern');
+    favoriteButton.title = saved ? 'Als Favorit gespeichert' : 'Shop als Favorit speichern';
   }
   favoriteButton.hidden = false;
   favoriteButton.onclick = () => {
@@ -74,6 +79,11 @@ async function renderStorefront(restaurant, mode, postcode) {
       if (requestVersion !== storefrontRequestVersion) return;
     }
     const profile = checkout.shopProfile ?? {};
+    updateStorefrontAvailability(checkout.openingStatus);
+    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Dieser Shop hat noch keine Bestellung oder Zahlung freigeschaltet.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
+    document.getElementById('shopBasketMode').textContent = delivery ? 'Lieferung' : 'Abholung';
+    document.getElementById('shopBasketPostcode').textContent = postcode;
+    renderBasket();
     const cover = document.getElementById('storefrontCover');
     const coverSource = profile.cover || (demo || (location.hostname === 'sandbox-bestellen.bringness.de' &&
       restaurant.name === 'Bringness Sandbox Restaurant') ? '/bestellen/pizza.webp' : '');
@@ -117,6 +127,8 @@ async function renderStorefront(restaurant, mode, postcode) {
       title.textContent = dish.name;
       const price = document.createElement('span');
       price.textContent = money.format(dish.cents / 100);
+      item.className = 'shop-product';
+      item.dataset.search = (dish.name + ' ' + (dish.description || '')).toLocaleLowerCase('de');
       item.append(title, price);
       if (dish.description) {
         const description = document.createElement('p');
@@ -126,8 +138,10 @@ async function renderStorefront(restaurant, mode, postcode) {
       if (demo || checkout.testOrders || checkout.onlinePickup || checkout.basketPreview) {
         const add = document.createElement('button');
         add.type = 'button';
-        add.textContent = demo || !checkout.onlinePickup ? 'Zum Testwarenkorb' : 'Zum Warenkorb';
-        add.setAttribute('aria-label', dish.name + ' · ' + add.textContent);
+        add.textContent = '+';
+        add.title = 'Zum Warenkorb hinzufügen';
+        add.setAttribute('aria-label', dish.name + ' · Zum Warenkorb hinzufügen');
+        add.disabled = checkout.openingStatus?.isOpen === false;
         add.onclick = () => addDish(restaurant, delivery, dish, postcode,
           checkout.mollieTestCheckout, checkout.onlinePickup, Boolean(checkout.basketPreview));
         item.append(add);
@@ -135,6 +149,19 @@ async function renderStorefront(restaurant, mode, postcode) {
       list.append(item);
     }
     categories.hidden = !groups.size;
+    const searchInput = document.getElementById('shopProductQuery');
+    searchInput.oninput = () => {
+      const query = searchInput.value.trim().toLocaleLowerCase('de');
+      let visible = 0;
+      for (const section of menuContent.children) {
+        let count = 0;
+        for (const item of section.querySelectorAll('.shop-product')) { item.hidden = !item.dataset.search.includes(query); if (!item.hidden) count++; }
+        section.hidden = count === 0; visible += count;
+      }
+      document.getElementById('shopSearchEmpty').hidden = visible > 0 || !query;
+    };
+    restoreShopBasket(restaurant, delivery, postcode, menu, checkout);
+    renderBasket();
   } catch {
     if (requestVersion !== storefrontRequestVersion) return;
     status.textContent = 'Speisekarte konnte nicht geladen werden. Bitte lade die Seite erneut.';
@@ -253,8 +280,15 @@ if (paymentReturn) {
 const quantities = new Map();
 
 function renderBasket() {
-  basket.hidden = !selection || quantities.size === 0;
+  const empty = !selection || quantities.size === 0;
+  basket.hidden = restaurantKey ? false : empty;
   basketItems.replaceChildren();
+  if (restaurantKey) {
+    document.getElementById('shopBasketEmpty').hidden = !empty;
+    document.getElementById('basketHeading').textContent = 'Warenkorb';
+    finish.hidden = empty; finish.disabled = empty || shopClosed;
+    if (empty) { basketTotal.textContent = ''; document.getElementById('basketMinimum').textContent = ''; addressFields.hidden = true; document.getElementById('basketPreviewNotice').hidden = true; document.getElementById('basketRestaurant').textContent = ''; if (shopBasketRestored) saveShopBasket(); return; }
+  }
   if (basket.hidden) return;
   const {restaurant, delivery} = selection;
   addressFields.hidden = !delivery || !selection.mollieTestCheckout;
@@ -285,15 +319,16 @@ function renderBasket() {
     (fee ? ' · inkl. ' + money.format(fee / 100) + ' Lieferung' : '');
   document.getElementById('basketMinimum').textContent = missing
     ? 'Zum Mindestbestellwert fehlen ' + money.format(missing / 100) + '.' : '';
-  document.getElementById('basketHeading').textContent = selection.onlinePickup ? 'Warenkorb' : 'Testwarenkorb';
+  document.getElementById('basketHeading').textContent = restaurantKey || selection.onlinePickup ? 'Warenkorb' : 'Testwarenkorb';
   finish.textContent = selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
   finish.hidden = selection.basketPreview;
-  finish.disabled = selection.basketPreview || sending || Boolean(missing);
+  finish.disabled = selection.basketPreview || sending || Boolean(missing) || (Boolean(restaurantKey) && shopClosed);
+  if (restaurantKey) saveShopBasket();
   document.getElementById('basketPreviewNotice').hidden = !selection.basketPreview;
 }
 
 finish.addEventListener('click', async () => {
-  if (basket.hidden || finish.disabled || sending || selection.basketPreview) return;
+  if (basket.hidden || finish.disabled || sending || selection.basketPreview || (restaurantKey && shopClosed)) return;
   if (demo) {
     basketMessage.textContent = 'Testbestellung abgeschlossen. Es wird nichts bezahlt oder an das Restaurant gesendet.';
     finish.disabled = true;
@@ -357,7 +392,7 @@ finish.addEventListener('click', async () => {
 });
 
 function addDish(restaurant, delivery, dish, postcode = '', mollieTestCheckout = false, onlinePickup = false, basketPreview = false) {
-  if (pendingOrder || sending) return;
+  if (pendingOrder || sending || (restaurantKey && shopClosed)) return;
   const sameRestaurant = demo ? selection?.restaurant === restaurant : selection?.restaurant.id === restaurant.id;
   if (!sameRestaurant || selection.delivery !== delivery || selection.postcode !== postcode || selection.onlinePickup !== onlinePickup ||
       selection.mollieTestCheckout !== mollieTestCheckout || selection.basketPreview !== basketPreview) {
@@ -669,6 +704,7 @@ if (hasSearch) {
   for (const [mode, id] of [['delivery','headerDelivery'], ['pickup','headerPickup']]) {
     const link = document.getElementById(id);
     const params = new URLSearchParams({category, mode, postcode:initialPostcode});
+    if (restaurantKey) params.set('restaurant',restaurantKey);
     if (demo) params.set('demo','1');
     link.href = '/bestellen/?' + params;
     if (mode === initialMode) link.setAttribute('aria-current','page');
@@ -676,6 +712,7 @@ if (hasSearch) {
   if (restaurantKey) {
     document.body.classList.add('storefront-page');
     storefront.hidden = false;
+    setupStorefrontUI();
     document.getElementById('storefrontBack').href = orderingUrl({mode: initialMode, postcode: initialPostcode});
     document.getElementById('menuFavorites').hidden = true;
   }
@@ -765,4 +802,57 @@ if (!hasSearch) {
   form.addEventListener('focusout', event => {
     if (!form.contains(event.relatedTarget) && resumeAfterAddress) { resumeAfterAddress = false; play(true); }
   });
+}
+
+
+function setupStorefrontUI() {
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-20261130'; document.head.append(stylesheet);
+  const layout = document.createElement('div'); layout.className='shop-layout';
+  const content = document.createElement('div'); content.className='shop-content';
+  const parent=storefront.parentElement;
+  parent.insertBefore(layout,storefront); layout.append(content,basket); content.append(storefront);
+  const header=document.createElement('div'); header.className='shop-heading';
+  const name=document.getElementById('storefrontName');name.before(header);header.append(name,document.getElementById('storefrontFavorite'));
+  const notice=document.createElement('p');notice.id='shopOpeningNotice';notice.setAttribute('role','status');notice.textContent='Öffnungszeiten werden geprüft …';
+  document.getElementById('storefrontTerms').after(notice);
+  const searchLabel=document.createElement('label');searchLabel.className='shop-search';searchLabel.textContent='Im Shop suchen';
+  const input=document.createElement('input');input.id='shopProductQuery';input.type='search';input.placeholder='Gericht oder Artikel suchen';searchLabel.append(input);
+  document.getElementById('storefrontCategories').before(searchLabel);
+  const noMatches=document.createElement('p');noMatches.id='shopSearchEmpty';noMatches.hidden=true;noMatches.textContent='Keine passenden Artikel gefunden.';document.getElementById('storefrontMenu').after(noMatches);
+  const empty=document.createElement('div');empty.id='shopBasketEmpty';empty.innerHTML='<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 8h18l-2 13H5ZM8 8l4-6 4 6M9 12v5m6-5v5"/></svg><h3>Dein Warenkorb ist noch leer</h3><p>Wähle etwas aus dem Shop aus.</p>';
+  const mode=document.createElement('p');mode.className='shop-basket-mode';mode.innerHTML='<strong id="shopBasketMode"></strong><span>PLZ <span id="shopBasketPostcode"></span></span>';
+  document.getElementById('basketHeading').after(mode,empty);
+  basket.hidden=false;finish.hidden=true;document.getElementById('basketHeading').textContent='Warenkorb';
+  const disclaimer=document.createElement('p');disclaimer.className='shop-checkout-note';disclaimer.textContent='Verfügbare Bestell- und Zahlungsarten werden vom Shop bereitgestellt.';basket.append(disclaimer);
+  const back=document.getElementById('storefrontBack');back.textContent='← Zurück zur Übersicht';back.href=orderingUrl({category,mode:initialMode,postcode:initialPostcode});
+}
+function updateStorefrontAvailability(opening) {
+  const notice=document.getElementById('shopOpeningNotice');
+  shopClosed = opening?.isOpen === false;
+  notice.className=shopClosed?'shop-opening closed':'shop-opening';
+  if (shopClosed) {
+    notice.textContent='Dieser Shop ist derzeit geschlossen.';
+    if (typeof opening.nextOpeningLabel==='string') notice.textContent+=' '+opening.nextOpeningLabel;
+    const dialog=document.createElement('dialog');dialog.className='shop-closed-dialog';
+    const title=document.createElement('h2');title.textContent='Der Shop ist derzeit geschlossen';
+    const text=document.createElement('p');text.textContent=notice.textContent+' Du kannst das Sortiment ansehen, aber derzeit nicht bestellen.';
+    const close=document.createElement('button');close.type='button';close.textContent='Sortiment ansehen';close.onclick=()=>dialog.close();
+    const back=document.createElement('a');back.href=document.getElementById('storefrontBack').href;back.textContent='Andere Shops finden';dialog.append(title,text,close,back);document.body.append(dialog);dialog.showModal?.();
+  } else notice.textContent=opening?.isOpen===true?'Der Shop nimmt derzeit Bestellungen an.':'Öffnungszeiten sind noch nicht hinterlegt. Bitte die Verfügbarkeit beim Shop prüfen.';
+}
+function shopBasketKey(){return 'bringness-shop-basket:'+restaurantKey+':'+initialMode+':'+initialPostcode;}
+function saveShopBasket(){
+  if (!restaurantKey || pendingOrder || sending) return;
+  try {sessionStorage.setItem(shopBasketKey(),JSON.stringify([...quantities].map(([dish,qty])=>({id:String(dish.id??dish.name),qty}))));}catch{}
+}
+function restoreShopBasket(restaurant,delivery,postcode,menu,checkout){
+  if(shopBasketRestored || pendingOrder || quantities.size) return; shopBasketRestored=true;
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(shopBasketKey()) || '[]');if(!Array.isArray(saved))return;
+    for(const row of saved.slice(0,250)){
+      const dish=menu.find(d=>String(d.id??d.name)===row.id);
+      if(dish && Number.isInteger(row.qty) && row.qty>0 && row.qty<=99) quantities.set(dish,row.qty);
+    }
+    if(quantities.size) {selection={restaurant,delivery,postcode,mollieTestCheckout:checkout.mollieTestCheckout,onlinePickup:checkout.onlinePickup,basketPreview:Boolean(checkout.basketPreview)};basketMessage.textContent='Warenkorb mit aktuellen Preisen wiederhergestellt. Bitte prüfe die Auswahl.';}
+  }catch{}
 }

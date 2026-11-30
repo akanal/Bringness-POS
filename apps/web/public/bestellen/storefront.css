@@ -1,0 +1,54 @@
+/* Shop-only layout. Loaded exclusively for a selected restaurant. */
+.storefront-page main>section[aria-labelledby="results-heading"]{max-width:1500px;padding:24px 28px 64px;background:#f8f8f5}
+.storefront-page .shop-layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:28px;align-items:start}
+.storefront-page .shop-content{min-width:0}
+.storefront-page #storefront{max-width:none}
+.storefront-page #storefrontBack{display:inline-flex;color:#526b5b;font-size:.8rem;text-decoration:none;margin-bottom:18px}
+.storefront-page #storefrontCover{margin:0 0 22px;height:270px;border-radius:20px;width:100%;object-fit:cover}
+.storefront-page .shop-heading{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.storefront-page #storefrontName{font-size:clamp(1.7rem,3vw,2.4rem);font-weight:650;letter-spacing:-.04em;max-width:none;margin:0;line-height:1.2}
+.storefront-page #storefrontFavorite{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid #dfe6db;background:#fff;color:#31574b;flex-shrink:0;border-radius:50%}
+.storefront-page #storefrontFavorite[hidden]{display:none}
+.storefront-page #storefrontFavorite[aria-pressed=true]{color:#ce682d;background:#fff5ec;border-color:#eac6aa}
+.storefront-page #storefrontTerms{font-size:.83rem;color:#6f7c72;margin:14px 0}
+.storefront-page .shop-opening{border:1px solid #e4e8dd;border-radius:12px;padding:12px 15px;font-size:.8rem;color:#68775f;background:#f2f5ed;line-height:1.55}
+.storefront-page .shop-opening.closed{background:#fff2e4;color:#874b28;border-color:#eed3b2}
+.storefront-page .shop-search{display:grid;gap:7px;margin:26px 0 18px;font-size:.75rem;font-weight:600;color:#68796d}
+.storefront-page .shop-search input{box-sizing:border-box;width:100%;font:inherit;font-size:.88rem;font-weight:400;background:#fff;color:#26352f;border:1px solid #dce5d8;border-radius:24px;padding:13px 18px}
+.storefront-page #storefrontCategories:not([hidden]){position:sticky;top:0;z-index:2;padding:13px 0;margin:0 0 22px;overflow-x:auto;flex-wrap:nowrap;background:#f8f8f5;border-bottom:1px solid #e1e7dc;scrollbar-width:thin}
+.storefront-page #storefrontCategories a{white-space:nowrap;padding:9px 15px;background:#fff;color:#42614d;border:1px solid #dce6d6;font-size:.78rem;text-decoration:none}
+.storefront-page #storefrontCategories a:hover,.storefront-page #storefrontCategories a:focus{background:#31574b;color:#fff}
+.storefront-page #storefrontMenu section{scroll-margin-top:80px;margin-bottom:30px}
+.storefront-page #storefrontMenu h3{font-size:1.13rem;letter-spacing:-.025em;margin:0 0 14px}
+.storefront-page #storefrontMenu ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.storefront-page #storefrontMenu li{position:relative;padding:20px 58px 20px 20px;border:1px solid #e1e7dc;border-radius:15px;box-shadow:0 3px 12px #304f3204;display:flex;flex-direction:column;align-items:start;gap:8px;min-height:105px;box-sizing:border-box}
+.storefront-page #storefrontMenu li[hidden],.storefront-page #storefrontMenu section[hidden]{display:none}
+.storefront-page #storefrontMenu li>strong{font-size:.94rem;line-height:1.4}
+.storefront-page #storefrontMenu li>span{font-size:.88rem;color:#31574b;font-weight:600;order:2}
+.storefront-page #storefrontMenu li>p{font-size:.79rem;color:#7b877d;line-height:1.6}
+.storefront-page #storefrontMenu li>button{position:absolute;top:15px;right:14px;width:31px;height:31px;padding:0;display:grid;place-items:center;font-size:23px;font-weight:400;border-radius:50%;background:#fff6ed;color:#bf5d25;border:1px solid #eed2b5}
+.storefront-page #demoBasket{position:sticky;top:20px;display:block;margin:0;border:1px solid #e0e7dc;background:#fff;padding:24px;border-radius:18px;box-shadow:0 8px 30px #254a2d05}
+.storefront-page #basketHeading{font-size:1.3rem;letter-spacing:-.03em;margin:0 0 20px}
+.storefront-page .shop-basket-mode{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 13px;margin:0;border-radius:12px;background:#f1f5ed;font-size:.8rem;color:#4b6952}
+.storefront-page .shop-basket-mode>span{font-size:.72rem;color:#7a8a79}
+.storefront-page #shopBasketEmpty{text-align:center;color:#9ba997;padding:40px 0 28px}
+.storefront-page #shopBasketEmpty[hidden]{display:none}
+.storefront-page #shopBasketEmpty h3{font-size:.98rem;color:#3d5745;line-height:1.4;margin:20px 0 10px}
+.storefront-page #shopBasketEmpty p{font-size:.8rem;color:#8a9887;line-height:1.7}
+.storefront-page #basketRestaurant{font-size:.78rem;color:#7a8778}
+.storefront-page #basketItems{padding:0;list-style:none}
+.storefront-page #basketItems li{padding:12px 0;border-bottom:1px solid #edf0e8;font-size:.82rem;line-height:1.6}
+.storefront-page #basketItems button{display:block;padding:4px 0;margin-top:5px;font-size:.7rem;background:transparent;color:#69835f;font-weight:500}
+.storefront-page #basketTotal{font-size:1.05rem;color:#304f39}
+.storefront-page #basketMinimum,.storefront-page #basketMessage,.storefront-page #basketPreviewNotice{font-size:.77rem;line-height:1.6;color:#897052}
+.storefront-page #finishDemo{width:100%;background:#db732e;color:#fff;font-size:.85rem;font-weight:600;padding:13px 12px;border-radius:11px}
+.storefront-page #finishDemo[hidden]{display:none}
+.storefront-page .shop-checkout-note{font-size:.7rem;line-height:1.6;color:#8b9787;border-top:1px solid #edf0e8;padding-top:15px;margin-top:20px}
+.storefront-page .shop-closed-dialog{max-width:440px;width:calc(100vw - 64px);padding:28px;border:1px solid #e2e7dc;border-radius:20px;color:#304e39;box-shadow:0 20px 70px #1d3c3040}
+.storefront-page .shop-closed-dialog::backdrop{background:#132b235f}
+.storefront-page .shop-closed-dialog h2{font-size:1.4rem;line-height:1.3}
+.storefront-page .shop-closed-dialog p{font-size:.9rem;line-height:1.7;color:#6c7d6c}
+.storefront-page .shop-closed-dialog button{background:#31574b;color:#fff;border-radius:22px;font-size:.83rem}
+.storefront-page .shop-closed-dialog a{display:inline-block;margin:16px;color:#517148;font-size:.8rem}
+@media(max-width:1000px){.storefront-page .shop-layout{grid-template-columns:minmax(0,1fr) 285px;gap:20px}.storefront-page #storefrontMenu ul{grid-template-columns:1fr}.storefront-page #demoBasket{padding:20px}}
+@media(max-width:700px){.storefront-page main>section[aria-labelledby="results-heading"]{padding:18px 16px 40px}.storefront-page .shop-layout{grid-template-columns:1fr}.storefront-page #demoBasket{position:static;grid-row:2}.storefront-page #storefrontCover{height:185px}.storefront-page #storefrontName{font-size:1.7rem}.storefront-page #storefrontCategories:not([hidden]){top:0}}
