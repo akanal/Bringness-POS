@@ -19,6 +19,23 @@ export async function migratePosDeliveryCatalog(db) {
   )`);
 }
 
+const berlinClock = new Intl.DateTimeFormat('en-GB',{
+  timeZone:'Europe/Berlin',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+});
+const weekdays = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const hoursPattern = /^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+export function deliveryOpeningStatus(hours, now = new Date()) {
+  if (!Array.isArray(hours) || hours.length !== 7) return null;
+  const parts = Object.fromEntries(berlinClock.formatToParts(now).map(({type,value}) => [type,value]));
+  const day = weekdays.indexOf(parts.weekday);
+  const time = parts.hour + ':' + parts.minute;
+  const [start,end] = (hours[day] || '').split('-');
+  const [previousStart,previousEnd] = (hours[(day + 6) % 7] || '').split('-');
+  return {isOpen:Boolean(start && time >= start && (end < start || time < end) ||
+    previousStart && previousEnd < previousStart && time < previousEnd)};
+}
+
 export function validateDeliveryCatalog(input) {
   const settings = {...defaults};
   for (const key of ['enabled','pickup','delivery']) {
@@ -40,6 +57,12 @@ export function validateDeliveryCatalog(input) {
   }
   if (settings.enabled && ((!settings.delivery && !settings.pickup) ||
       (settings.pickup && !input.postcode) || (settings.delivery && !input.zones.length))) return null;
+  if (input.hours !== undefined) {
+    if (input.hours !== null && (!Array.isArray(input.hours) || input.hours.length !== 7 ||
+        input.hours.some(range => typeof range !== 'string' ||
+          (range !== '' && (!hoursPattern.test(range) || range.slice(0,5) === range.slice(6)))))) return null;
+    settings.hours = input.hours;
+  }
   return {...settings, postcode:input.postcode, zones:[...new Set(input.zones)], category:input.category};
 }
 
@@ -70,7 +93,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         WHERE r.id=$1 AND u.id=$2 AND s.token_hash=$3 AND s.expires_at>now()
           AND u.status='active' AND NOT coalesce(u.must_change_password,false) AND u.role IN ('owner','admin')
       ), updated AS (
-        UPDATE pos_delivery_catalog catalog SET settings=$4::jsonb,version=version+1 FROM allowed
+        UPDATE pos_delivery_catalog catalog SET settings=catalog.settings || $4::jsonb,version=version+1 FROM allowed
         WHERE catalog.restaurant_id=allowed.id AND catalog.version=$5 RETURNING catalog.version
       ), inserted AS (
         INSERT INTO pos_delivery_catalog(restaurant_id,settings)
@@ -95,7 +118,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       (s.settings->>'feeCents')::int AS "feeCents", (s.settings->>'minimumCents')::int AS "minimumCents",
       (s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1 AND menu.delivery) AS delivery,
       (s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 AND menu.pickup) AS pickup,
-      CASE WHEN $4::uuid IS NOT NULL THEN menu.items END AS menu
+      s.settings->'hours' AS hours, CASE WHEN $4::uuid IS NOT NULL THEN menu.items END AS menu
     FROM pos_delivery_catalog s JOIN restaurants r ON r.id=s.restaurant_id
     JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,
@@ -114,5 +137,6 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       AND CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1
         ELSE s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 END
     ORDER BY r.name,r.id`,[zip,mode,category,restaurantId]);
-  return json(res,200,{restaurants:rows});
+  const now = new Date();
+  return json(res,200,{restaurants:rows.map(({hours,...row}) => ({...row,openingStatus:deliveryOpeningStatus(hours,now)}))});
 }

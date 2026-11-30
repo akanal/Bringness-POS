@@ -35,6 +35,10 @@
         <label>Voraussichtliche Dauer (Min.) <input name="minutes" type="number" min="1" max="1440" required></label>
         <label>Liefergebühr (€) <input name="feeCents" type="number" min="0" max="1000" step="0.01" required></label>
         <label>Mindestbestellwert für Lieferung (€) <input name="minimumCents" type="number" min="0" max="10000" step="0.01" required></label>
+        <details><summary>Öffnungszeiten</summary>
+          <p>Berliner Ortszeit. Ein leeres Feld bedeutet Ruhetag. Ohne Einträge wird kein Öffnungsstatus angezeigt.</p>
+          <div data-opening-hours></div>
+        </details>
         <details><summary>Kategorien</summary><div data-rules="groups"></div></details>
         <details><summary>Einzelne Artikel</summary><div data-rules="items"></div></details>
         <button type="submit">Speichern</button>
@@ -68,6 +72,18 @@
       for (const key of ['enabled','delivery','pickup']) fields[key].checked = settings[key];
       for (const key of ['category','postcode','minutes']) fields[key].value = settings[key];
       for (const key of ['feeCents','minimumCents']) fields[key].value = (settings[key]/100).toFixed(2);
+      const weekdays = ['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
+      const hours = weekdays.map((day,index) => {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.placeholder = '09:00-22:00';
+        input.pattern = '(?:[01][0-9]|2[0-3]):[0-5][0-9]\\-(?:[01][0-9]|2[0-3]):[0-5][0-9]';
+        input.value = settings.hours?.[index] ?? '';
+        label.append(day,input);
+        form.querySelector('[data-opening-hours]').append(label);
+        return input;
+      });
       fields.zones.value = settings.zones.join(', ');
       const containers = Object.fromEntries(['groups','items'].map(key => [key,form.querySelector('[data-rules="'+key+'"]')]));
       const groupNames = new Map(groups.map(group => [group.id,group.name]));
@@ -84,6 +100,8 @@
         for (const key of ['enabled','delivery','pickup']) draft[key] = fields[key].checked;
         for (const key of ['category','postcode']) draft[key] = fields[key].value;
         draft.zones = fields.zones.value.split(/[\s,;]+/).filter(Boolean);
+        const openingHours = hours.map(input => input.value);
+        draft.hours = openingHours.some(Boolean) ? openingHours : null;
         draft.minutes = fields.minutes.valueAsNumber;
         for (const key of ['feeCents','minimumCents']) draft[key] = Math.round(fields[key].valueAsNumber*100);
         for (const key of ['items','groups']) draft[key] = Object.fromEntries(
