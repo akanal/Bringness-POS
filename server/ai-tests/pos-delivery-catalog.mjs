@@ -89,7 +89,7 @@ window.close();
 for (const category of ['essen','lebensmittel','kiosk','blumen','mode']) {
   for (const scenario of ['empty','found','offline']) {
     const {window} = new JSDOM(storefront('index.html'),{
-      url:'https://bringness.de/bestellen/?mode=delivery&postcode=10551&category='+category,
+      url:'https://bringness.de/bestellen/?mode=delivery&postcode=10115&category='+category,
       runScripts:'outside-only'
     });
     window.fetch = async path => {
@@ -116,3 +116,24 @@ for (const category of ['essen','lebensmittel','kiosk','blumen','mode']) {
     window.close();
   }
 }
+
+const testShopPage = new JSDOM(storefront('index.html'),{
+  url:'https://bringness.de/bestellen/?mode=delivery&postcode=10551&category=essen',
+  runScripts:'outside-only'
+});
+testShopPage.window.fetch = async () => ({ok:true,json:async()=>({restaurants:[]})});
+testShopPage.window.eval(storefront('preview.js'));
+testShopPage.window.eval(storefront('language.js'));
+await new Promise(resolve => setTimeout(resolve,0));
+const testShopDocument = testShopPage.window.document;
+const sampleLink = testShopDocument.querySelector('.restaurant-shop-link');
+assert.match(sampleLink.textContent,/Bringness-Testbetrieb/);
+assert.equal(new URL(sampleLink.href).searchParams.get('demo'),'1');
+const languages = testShopDocument.querySelector('#languageSelect');
+for (const code of ['en','tr','ar','pl','ru','uk','fr','es','it','fa','vi']) {
+  languages.value = code;
+  languages.dispatchEvent(new testShopPage.window.Event('change'));
+  assert.doesNotMatch(testShopDocument.querySelector('#restaurantControls').textContent,/Angebote & Vorteile|Ernährung/);
+  assert.doesNotMatch(sampleLink.textContent,/Mindestbestellwert|Keine Bestellungen möglich/);
+}
+testShopPage.window.close();
