@@ -95,6 +95,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       }
       if (requestVersion !== storefrontRequestVersion) return;
     }
+    if (importedCatalog) document.getElementById('basketPreviewNotice').textContent = 'Speisekarten-Vorschau: Es wird nichts an den Shop gesendet oder bezahlt.';
     const profile = checkout.shopProfile ?? {};
     updateStorefrontAvailability(checkout.openingStatus);
     document.querySelector('.shop-checkout-note').textContent = importedCatalog ? 'Speisekarten-Vorschau · Keine Bestellung oder Zahlung. Preise aus der bestehenden Bringness-Seite.' : checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Dieser Shop hat noch keine Bestellung oder Zahlung freigeschaltet.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
