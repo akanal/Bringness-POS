@@ -9,3 +9,6 @@
 .pos-delivery-dialog details { border-top:1px solid #d6ded9; padding-block:.5rem; }
 .pos-delivery-dialog details label { padding-block:.4rem; }
 .pos-delivery-dialog summary { cursor:pointer; }
+
+.pos-delivery-dialog [aria-invalid=true] { outline:2px solid #b42318; outline-offset:2px; }
+.pos-delivery-field-error { flex-basis:100%; color:#b42318; font-size:.85rem; }
