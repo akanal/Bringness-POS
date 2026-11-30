@@ -97,3 +97,7 @@
 @media(max-width:500px){.storefront-page .shop-menu-tools{gap:8px}.storefront-page .shop-menu-tools label{font-size:0}.storefront-page .shop-menu-tools select{font-size:.75rem;max-width:160px}.storefront-page .shop-product-dialog{padding:22px;width:calc(100% - 28px)}}
 .storefront-page .shop-description-origin{font-size:.68rem;color:#91998f;line-height:1.5}
 .storefront-page .shop-description-origin[hidden]{display:none}
+
+.storefront-page #shopBasketSummary > span { display:flex; justify-content:space-between; gap:.5rem; }
+.storefront-page .shop-fulfillment a[hidden] { display:none; }
+.storefront-page #basketItems small { font-weight:400; }

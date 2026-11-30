@@ -1,3 +1,4 @@
+import { handlePosDeliveryCatalog, migratePosDeliveryCatalog } from './pos-delivery-catalog.js';
 import {depositQuote} from './pos-deposit.js';
 import {orderNumber} from './order-number.js';
 import {orderingModuleAccess} from './module-catalog.js';
@@ -35,6 +36,7 @@ async function owner(req,res,db=pool){
 }
 
 export async function migrateRestaurantOwnerFeatures(){
+  await migratePosDeliveryCatalog(pool);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS product_extras(
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -83,6 +85,14 @@ async function ensureProductOwner(productId,companyId,db=pool){
 export async function handleRestaurantOwnerFeature(req,res,{db=pool}={}){
   const pool=db;
   const url=new URL(req.url,"http://local"),p=url.pathname;
+
+  if (await handlePosDeliveryCatalog(req,res,url,db,{
+    json,
+    owner:async (req,res,db)=>{
+      const actor=await owner(req,res,db);
+      return actor && {...actor,sessionHash:crypto.createHash('sha256').update(bearer(req)).digest('hex')};
+    }
+  })) return true;
 
   const receiptQr=p.match(/^\/api\/v1\/receipts\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/number-qr$/i);
   if(receiptQr && req.method==="GET"){

@@ -9,7 +9,7 @@ const results = document.getElementById('restaurants');
 const status = document.getElementById('status');
 
 const initialSearch = new URLSearchParams(location.search);
-const demo = true;
+const demo = initialSearch.get('demo') === '1';
 const restaurantKey = initialSearch.get('restaurant');
 const category = ['essen','lebensmittel','kiosk','blumen','mode'].includes(initialSearch.get('category')) ? initialSearch.get('category') : 'essen';
 document.body.dataset.category = ['essen','lebensmittel','kiosk','blumen','mode'].includes(category) ? category : 'essen';
@@ -40,6 +40,7 @@ async function renderStorefront(restaurant, mode, postcode) {
   if (!restaurant) {
     heading.textContent = 'Shop nicht verfügbar';
     status.textContent = 'Für diesen Bestellort und diese Bestellart ist der Shop nicht verfügbar.';
+    basket.hidden = true;
     return;
   }
 
@@ -70,22 +71,15 @@ async function renderStorefront(restaurant, mode, postcode) {
   status.textContent = 'Speisekarte wird geladen …';
 
   try {
-    let menu = restaurant.menu;
-    let checkout = {basketPreview:true};
-    if (!demo) {
-      const params = new URLSearchParams({postcode, mode, restaurantId: restaurant.id});
-      const response = await fetch('/api/v1/delivery-portal/menu?' + params);
-      if (!response.ok) throw Error('menu');
-      checkout = await response.json();
-      menu = checkout.menu;
-      if (requestVersion !== storefrontRequestVersion) return;
-    }
+    const menu = restaurant.menu;
+    const checkout = {basketPreview:true};
     const profile = checkout.shopProfile ?? {};
     updateStorefrontAvailability(checkout.openingStatus);
     document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Dieser Shop hat noch keine Bestellung oder Zahlung freigeschaltet.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
     for (const link of document.querySelectorAll('.shop-fulfillment a')) {
       link.setAttribute('aria-current', String(link.dataset.mode === mode));
       link.classList.toggle('active', link.dataset.mode === mode);
+      link.hidden = !demo && restaurant[link.dataset.mode] !== true;
     }
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
@@ -357,6 +351,9 @@ function renderBasket() {
       row.textContent = '';
       const label=document.createElement('strong');label.textContent=dish.name;
       const amount=document.createElement('span');amount.className='shop-line-price';amount.textContent=money.format(dish.cents*quantity/100);
+      const unit = document.createElement('small');
+      unit.textContent = money.format(dish.cents / 100) + ' je Stück';
+      label.append(document.createElement('br'),unit);
       row.append(label,amount);
     }
     remove.type = 'button';
@@ -384,12 +381,31 @@ function renderBasket() {
   const missing = delivery ? Math.max(0,restaurant.minimumCents - subtotal) : 0;
   if(restaurantKey){
     const count=[...quantities.values()].reduce((a,b)=>a+b,0);
-    document.getElementById('shopBasketSummary').textContent=count+' Artikel · Warenwert '+money.format(subtotal/100)+(delivery?' · Lieferung '+money.format(fee/100):' · Abholung');
+    const summary = document.getElementById('shopBasketSummary');
+    const values = [[count + ' Artikel', money.format(subtotal / 100)], [delivery ? 'Liefergebühr' : 'Abholung', money.format(fee / 100)]];
+    const taxes = new Map();
+    for (const [dish, quantity] of quantities) {
+      if (dish.taxRate == null) continue;
+      const gross = dish.cents * quantity;
+      const rate = Number(dish.taxRate);
+      const tax = gross - Math.round(gross / (1 + rate / 100));
+      taxes.set(rate, (taxes.get(rate) ?? 0) + tax);
+    }
+    for (const [rate,tax] of [...taxes].sort(([a],[b]) => a-b)) {
+      values.push(['Davon MwSt. auf Artikel (' + rate.toLocaleString('de-DE') + ' %)',money.format(tax / 100)]);
+    }
+    summary.replaceChildren(...values.map(([label,amount]) => {
+      const row = document.createElement('span');
+      const value = document.createElement('strong');
+      value.textContent = amount;
+      row.append(label,value);
+      return row;
+    }));
     const progress=document.getElementById('shopBasketProgress');progress.hidden=!delivery||!restaurant.minimumCents;
     progress.max=Math.max(1,restaurant.minimumCents||1);progress.value=Math.min(subtotal,progress.max);progress.setAttribute('aria-label','Mindestbestellwert erreicht zu '+Math.min(100,Math.round(subtotal/progress.max*100))+' Prozent');
   }
   basketTotal.textContent = 'Gesamt ' + money.format((subtotal + fee) / 100) +
-    (fee ? ' · inkl. ' + money.format(fee / 100) + ' Lieferung' : '');
+    (fee && !restaurantKey ? ' · inkl. ' + money.format(fee / 100) + ' Lieferung' : '');
   document.getElementById('basketMinimum').textContent = missing
     ? 'Zum Mindestbestellwert fehlen ' + money.format(missing / 100) + '.' : '';
   document.getElementById('basketHeading').textContent = restaurantKey || selection.onlinePickup ? 'Warenkorb' : 'Testwarenkorb';
@@ -504,8 +520,9 @@ async function search() {
         ? restaurant.delivery.includes(postcode)
         : restaurant.pickup && restaurant.postcode === postcode);
     } else {
-      const query = new URLSearchParams({postcode,mode});
-      const response = await fetch('/api/v1/delivery-portal/restaurants?' + query);
+      const query = new URLSearchParams({postcode,mode,category});
+      if (restaurantKey) query.set('restaurantId',restaurantKey);
+      const response = await fetch('/api/v1/delivery-catalog?' + query);
       const data = await response.json();
       if (!response.ok || !Array.isArray(data.restaurants)) throw Error(data.error);
       matches = data.restaurants;
@@ -554,7 +571,7 @@ async function search() {
     terms.className = 'restaurant-terms';
     const shopLink = document.createElement('a');
     shopLink.className = 'restaurant-shop-link';
-    shopLink.href = orderingUrl({mode, postcode, restaurant: restaurant.id ?? restaurant.name});
+    shopLink.href = orderingUrl({category, mode, postcode, restaurant: restaurant.id ?? restaurant.name});
     shopLink.setAttribute('aria-label', restaurant.name + ' · Shop öffnen');
     shopLink.append(...card.children, terms);
     card.append(shopLink);
@@ -879,7 +896,7 @@ if (!hasSearch) {
 
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=bringness-smart-shop-20261130'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=pos-delivery-catalog-20261130'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
