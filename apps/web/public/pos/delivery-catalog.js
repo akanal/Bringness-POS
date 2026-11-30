@@ -124,16 +124,15 @@
   }
   window.bnRenderPosDeliveryCatalog = area => {
     if (!area || area.querySelector('[data-pos-delivery-catalog]')) return;
-    const entry = document.createElement('section');
     const card = document.createElement('div');
     card.className = 'modulecard';
-    entry.append(card);
+    card.dataset.settingsGroup = 'business';
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.posDeliveryCatalog = '';
     button.textContent = 'Lieferdienst';
     button.onclick = open;
     card.append(button);
-    area.prepend(entry);
+    area.prepend(card);
   };
 })();
