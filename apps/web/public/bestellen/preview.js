@@ -78,27 +78,9 @@ async function renderStorefront(restaurant, mode, postcode) {
       menu = checkout.menu;
       if (requestVersion !== storefrontRequestVersion) return;
     }
-    // Owner-authorized catalog copy: isolated sandbox preview, never a payable menu.
-    let importedCatalog = null;
-    if (location.hostname === 'sandbox-bestellen.bringness.de' && restaurant.id === '13234f54-1411-423a-9deb-f34b644d6981' && checkout.basketPreview === true) {
-      const source = await fetch('/bestellen/menu-pizza-de-lux.json?v=20261130');
-      if (!source.ok) throw Error('catalog');
-      const data = await source.json();
-      if (Array.isArray(data.menu) && data.previewOnly === true && data.menu.every(d => typeof d.id === 'string' && d.id.startsWith('bringness28:') && typeof d.name === 'string' && Number.isSafeInteger(d.cents) && d.cents >= 0)) {
-        importedCatalog = data;
-        menu = data.menu;
-        checkout = {...checkout, testOrders:false, mollieTestCheckout:false, onlinePickup:false, basketPreview:true};
-        restaurant = {...restaurant, name:data.name + ' · Vorschau'};
-        heading.textContent = restaurant.name;
-        document.title = restaurant.name + ' · Bringness';
-        document.getElementById('storefrontTerms').textContent = 'Speisekarte von bringness.com · Kategorien, Preise und Bilder übernommen';
-      }
-      if (requestVersion !== storefrontRequestVersion) return;
-    }
-    if (importedCatalog) document.getElementById('basketPreviewNotice').textContent = 'Speisekarten-Vorschau: Es wird nichts an den Shop gesendet oder bezahlt.';
     const profile = checkout.shopProfile ?? {};
     updateStorefrontAvailability(checkout.openingStatus);
-    document.querySelector('.shop-checkout-note').textContent = importedCatalog ? 'Speisekarten-Vorschau · Keine Bestellung oder Zahlung. Preise aus der bestehenden Bringness-Seite.' : checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Dieser Shop hat noch keine Bestellung oder Zahlung freigeschaltet.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
+    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Dieser Shop hat noch keine Bestellung oder Zahlung freigeschaltet.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
     for (const link of document.querySelectorAll('.shop-fulfillment a')) {
       link.setAttribute('aria-current', String(link.dataset.mode === mode));
       link.classList.toggle('active', link.dataset.mode === mode);
@@ -106,7 +88,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
     const cover = document.getElementById('storefrontCover');
-    const coverSource = importedCatalog ? 'https://bringness.com/admin/public/restaurantPhoto/restaurant/Restaurant_63de690c91996_41.jpg' : profile.cover || (demo || (location.hostname === 'sandbox-bestellen.bringness.de' &&
+    const coverSource = profile.cover || (demo || (location.hostname === 'sandbox-bestellen.bringness.de' &&
       restaurant.name === 'Bringness Sandbox Restaurant') ? '/bestellen/pizza.webp' : '');
     if (coverSource) {
       cover.src = coverSource;
@@ -151,7 +133,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       item.className = 'shop-product';
       item.dataset.search = (dish.name + ' ' + (dish.description || '')).toLocaleLowerCase('de');
       item.append(title, price);
-      if (dish.image && typeof dish.image === 'string' && dish.image.startsWith('https://bringness.com/')) {
+      if (dish.image && typeof dish.image === 'string' && (/^(https:\/\/|\/(?!\/))/.test(dish.image))) {
         const image = document.createElement('img'); image.src = dish.image; image.alt = dish.name; image.loading = 'lazy'; image.decoding = 'async';
         item.append(image); item.classList.add('has-image');
       }
@@ -855,7 +837,7 @@ if (!hasSearch) {
 
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-reference-20261130'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=bringness-shop-20261130'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;

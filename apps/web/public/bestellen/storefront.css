@@ -65,3 +65,8 @@
 .storefront-page .shop-closed-dialog a{display:inline-block;margin:16px;color:#555;font-size:.8rem}
 @media(max-width:1000px){.storefront-page .shop-layout{grid-template-columns:minmax(0,1fr) 270px;gap:20px}.storefront-page #demoBasket{padding-left:16px}.storefront-page #storefrontMenu li.has-image{padding-right:145px}.storefront-page #storefrontMenu li>img{width:110px;height:115px}}
 @media(max-width:700px){.storefront-page main>section[aria-labelledby="results-heading"]{padding:18px 16px 40px}.storefront-page .shop-layout{grid-template-columns:1fr}.storefront-page #demoBasket{position:static;grid-row:2;min-height:0;border:1px solid #eee;padding:24px 18px;border-radius:14px}.storefront-page #storefrontCover{height:185px}.storefront-page #storefrontName{font-size:1.65rem}.storefront-page #storefrontCategories a{font-size:.82rem;padding:9px 16px}.storefront-page #storefrontMenu li.has-image{padding:16px 120px 16px 16px;min-height:165px}.storefront-page #storefrontMenu li>img{width:88px;height:105px}.storefront-page #storefrontMenu li>p{font-size:.8rem}.storefront-page #storefrontMenu li>strong{font-size:.91rem}}
+
+/* Bringness accents; the existing basket and article layout stays intact. */
+.storefront-page #storefrontCategories a.active,.storefront-page #storefrontCategories a:hover{background:#31574b;color:#fff}
+.storefront-page #storefrontCategories a:focus-visible,.storefront-page .shop-fulfillment a:focus-visible{outline:2px solid #ff7900;outline-offset:3px}
+.storefront-page #storefrontFavorite{color:#31574b}
