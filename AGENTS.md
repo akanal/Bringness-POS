@@ -1,5 +1,10 @@
 # Bringness project continuity
 
+## Verbindliche Gestaltungssperre Bestell-Startseite — 30.11.2026
+- Ausdrückliche Eigentümervorgabe: Die erste Bestellseite mit PLZ-/Adresssuche und den zwei großen Pizza-/Burgerbildern bleibt im akzeptierten Zustand. Keine Gestaltung, Inhalte, Navigation oder Bilder ohne neue ausdrückliche Beauftragung ändern; Kategorie-Icons ausschließlich auf Seite 2.
+- Einzige aktuell autorisierte Startseitenänderung: markierten Hinweis „Anzeige · Beispiel / Smashburger & knusprige Pommes“ entfernen. Weitere Verfeinerungen nur auf Seite 2 und mit entsprechend eingegrenzten Styles umsetzen.
+
+
 ## Vorbereitung und Bestandsabgleich — 19.11.2026
 - Fortsetzung des Eigentümerplans bei AI: gemeinsame Zutaten je Tag aus Vorbereitungsmengen gegen Bestand abzüglich Reservierungen und bestätigte datierte Lieferungen rechnen. Nur einmal über Folgetage anrechnen; kein fiktiver Nachschub bei Fehlmengen. Ganze Tage, keine verbleibende Tagesnachfrage oder bestätigte Lieferuhrzeit behaupten.
 - Lesende gemeinsame Bestands-/Liefertransaktion; Einstellungen während Berechnung erneut prüfen. Unbekannte Nachfrage blockiert Folgetage, bekannte Ruhetage nicht. Hinweise ohne Lager-/Bestellwirkung; Beschaffungsübernahme folgt separat. Details/Prüfgrenzen `docs/ai-preparation-stock-20261119.md`. Windows/Offline weiter gesperrt.

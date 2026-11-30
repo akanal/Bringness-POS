@@ -39,6 +39,21 @@ async function renderStorefront(restaurant, mode, postcode) {
     return;
   }
 
+  const favoriteButton = document.getElementById('storefrontFavorite');
+  const favoriteKey = String(restaurant.id ?? restaurant.name);
+  let savedFavorites = new Set();
+  try { const saved = JSON.parse(localStorage.getItem('bringness-ordering-favorites') ?? '[]'); if (Array.isArray(saved)) savedFavorites = new Set(saved); } catch {}
+  function updateShopFavorite() {
+    favoriteButton.setAttribute('aria-pressed', String(savedFavorites.has(favoriteKey)));
+    favoriteButton.textContent = savedFavorites.has(favoriteKey) ? 'Als Favorit gespeichert' : 'Shop als Favorit speichern';
+  }
+  favoriteButton.hidden = false;
+  favoriteButton.onclick = () => {
+    if (savedFavorites.has(favoriteKey)) savedFavorites.delete(favoriteKey); else savedFavorites.add(favoriteKey);
+    try { localStorage.setItem('bringness-ordering-favorites', JSON.stringify([...savedFavorites])); } catch {}
+    updateShopFavorite();
+  };
+  updateShopFavorite();
   heading.textContent = restaurant.name;
   document.title = restaurant.name + ' · Bringness';
   const delivery = mode === 'delivery';
@@ -497,7 +512,7 @@ function setUpRestaurantControls(delivery) {
       update();
     };
     render();
-    card.append(favorite);
+    // Favorites are edited inside the shop, not on overview cards.
   }
   controls.hidden = false;
   document.getElementById('restaurantToolbar').hidden = false;
@@ -739,3 +754,4 @@ if (hasSearch) {
   try {applyAppearance(localStorage.getItem('bringness-results-appearance'));} catch {}
   themeButton.onclick=()=>{const mode=document.body.classList.contains('results-soft')?'light':'soft';applyAppearance(mode);try{localStorage.setItem('bringness-results-appearance',mode);}catch{}closePopovers();};
 }
+

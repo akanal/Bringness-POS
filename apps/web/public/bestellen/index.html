@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Essen bestellen · Bringness</title>
-  <link rel="stylesheet" href="/bestellen/style.css?v=polished-20261130b">
+  <link rel="stylesheet" href="/bestellen/style.css?v=detail-20261130">
 
 </head>
 <body>
@@ -80,9 +80,7 @@
           <small id="addressSource">Adresssuche über Photon · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></small>
         </div>
       </form></div>
-<aside class="campaign" id="campaign" hidden>
-  <span>Anzeige · Beispiel</span><strong>Smashburger &amp; knusprige Pommes</strong>
-</aside>
+<aside id="campaign" hidden></aside>
 <div class="slide-controls" aria-label="Hintergrundmotive">
   <button type="button" data-slide="0" aria-pressed="true">Pizza</button>
   <button type="button" data-slide="1" aria-pressed="false">Burger</button>
@@ -103,6 +101,7 @@
         <a id="storefrontBack">← Zurück zu den Restaurants</a>
         <img id="storefrontCover" alt="" hidden>
         <h1 id="storefrontName"></h1>
+        <button id="storefrontFavorite" type="button" aria-pressed="false" hidden>Shop als Favorit speichern</button>
         <p id="storefrontTerms"></p>
         <h2 id="storefrontMenuHeading" hidden>Speisekarte</h2>
         <nav id="storefrontCategories" aria-label="Speisekategorien" hidden></nav>
@@ -123,6 +122,21 @@
         <label class="restaurant-switch">Meine Favoriten <input id="favoriteSwitch" type="checkbox" role="switch"></label>
         <label class="restaurant-switch">Bis 30 Minuten <input id="quickSwitch" type="checkbox" role="switch"></label>
         <button type="button" id="clearRestaurantFilters">Filter zurücksetzen</button>
+        <fieldset class="detail-filter-group" disabled aria-describedby="offerFilterHint">
+          <legend>Angebote &amp; Vorteile</legend>
+          <label><input type="checkbox"> Angebote &amp; Rabatte</label>
+          <label><input type="checkbox"> Stempelkarten</label>
+          <small id="offerFilterHint">Noch keine Shopangaben verfügbar.</small>
+        </fieldset>
+        <fieldset class="detail-filter-group food-filter-group" disabled aria-describedby="dietFilterHint">
+          <legend>Ernährung</legend>
+          <label><input type="checkbox"> Vegetarisch</label>
+          <label><input type="checkbox"> Vegan</label>
+          <label><input type="checkbox"> Glutenfreie Optionen</label>
+          <label><input type="checkbox"> Halal</label>
+          <small id="dietFilterHint">Filter verfügbar, sobald Shops passende Angaben hinterlegt haben.</small>
+        </fieldset>
+
       </aside>
       <div class="restaurant-list">
       <div id="restaurantToolbar" hidden>        <label>Restaurant suchen <input id="restaurantQuery" type="search" placeholder="Restaurantname"></label>
@@ -179,10 +193,11 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=polished-20261130b" defer></script>
+<script src="/bestellen/preview.js?v=detail-20261130" defer></script>
 <script src="/bestellen/address-search.js?v=1" defer></script>
-<script src="/bestellen/language.js?v=polished-20261130b" defer></script>
+<script src="/bestellen/language.js?v=detail-20261130" defer></script>
 </body>
 </html>
+
 
 

@@ -560,3 +560,19 @@ body[data-category]:not([data-category=essen]) #discoveryImage {object-fit:conta
 
 .landing-page #landingHeading {color:#fffdf7}
 .landing-page #landingCopy {color:#e6e8e5}
+
+
+/* Detailed results filters; the accepted landing design remains locked. */
+#campaign {display:none!important}
+.search-page #restaurantControls {gap:16px;background:#fff;border-color:#e2e7df}
+.search-page .detail-filter-group {min-width:0;width:100%;box-sizing:border-box;margin:4px 0 0;padding:18px 0 0;border-top:1px solid #e9ede5;display:grid;gap:11px}
+.search-page .detail-filter-group legend {float:left;width:100%;font-size:.77rem;font-weight:650;color:#4b6052;letter-spacing:.02em;padding:0 0 10px}
+.search-page #restaurantControls .detail-filter-group label {display:flex;align-items:center;gap:9px;font-size:.78rem;font-weight:400;color:#89948b}
+.search-page .detail-filter-group input {width:15px;height:15px;margin:0;accent-color:#31574b}
+.search-page .detail-filter-group small {font-size:.67rem;line-height:1.6;color:#879387;display:block}
+.search-page:not([data-category=essen]) .food-filter-group {display:none}
+.search-page .restaurant-card {border-color:#e1e7dc;box-shadow:0 3px 14px #29453208}
+.search-page .restaurant-cover h3 {font-size:.92rem;letter-spacing:-.01em}
+.search-page #storefrontFavorite {background:#fff;border:1px solid #dce5d8;border-radius:22px;padding:9px 14px;color:#31574b;font-weight:500;font-size:.8rem}
+.search-page #storefrontFavorite[aria-pressed=true] {background:#edf4e9;border-color:#a7bda0}
+@media(max-width:700px){.search-page #restaurantControls .detail-filter-group{flex:1 1 100%}.search-page .detail-filter-group{grid-template-columns:1fr 1fr}.search-page .detail-filter-group legend,.search-page .detail-filter-group small{grid-column:1/-1}}
