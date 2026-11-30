@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Essen bestellen · Bringness</title>
+  <script>
+    (() => {
+      const query = new URLSearchParams(location.search);
+      if (/^\d{5}$/.test(query.get('postcode') || '') && ['delivery','pickup'].includes(query.get('mode'))) document.documentElement.classList.add('results-entry');
+    })();
+  </script>
+  <style>html.results-entry .intro{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
+  <link rel="stylesheet" href="/bestellen/style.css?v=stable-20261130">
+
+</head>
+<body>
+  <header>
+    <a class="brand" href="/bestellen/">Bringness</a>
+    <nav aria-label="Kasse">
+      <a href="https://bringness-pos.de/">Kassenfunktionen</a>
+      <a href="https://bringness.de/pos/">Zur Kasse</a>
+    </nav>
+    <div class="results-header-actions">
+    <div id="orderingLocation" hidden>
+      <details id="locationEditor"><summary aria-label="Bestellort ändern" id="locationSummary"></summary></details>
+      <div class="ordering-modes" role="group" aria-label="Bestellart">
+        <a id="headerDelivery">Lieferung</a>
+        <a id="headerPickup">Abholung</a>
+      </div>
+    </div>
+    <label id="orderingLanguage" class="language-control"><img id="languageFlag" class="language-flag" src="/bestellen/flags/de.svg" alt="" width="24" height="18" aria-hidden="true"><select id="languageSelect" aria-label="Sprache auswählen"><option value="de">Deutsch</option><option value="en">English</option><option value="tr">Türkçe</option><option value="ar">العربية</option><option value="pl">Polski</option><option value="ru">Русский</option><option value="uk">Українська</option><option value="fr">Français</option><option value="es">Español</option><option value="it">Italiano</option><option value="fa">فارسی</option><option value="vi">Tiếng Việt</option></select></label>
+    <details id="orderingMenu" hidden>
+      <summary aria-label="Mein Bringness"><span aria-hidden="true">☰</span></summary>
+      <div class="ordering-menu-panel">
+        <button type="button" id="menuFavorites"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20 4 12a5 5 0 0 1 8-6 5 5 0 0 1 8 6Z"/></svg> Meine Favoriten</button>
+        <button type="button" id="menuBasket"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6ZM9 8V6a3 3 0 0 1 6 0v2"/></svg> Warenkorb</button>
+        <button type="button" id="menuTracking"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg> Bestellstatus</button>
+        <div class="menu-divider"></div>
+        <button type="button" data-customer-tool="rewards"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 12 12 21 3 12Z"/></svg> Prämien</button>
+        <button type="button" data-customer-tool="stamps"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4ZM8 8h1m6 0h1m-8 7h1m6 0h1"/></svg> Stempelkarten</button>
+        <button type="button" data-customer-tool="gifts"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18v4H3ZM5 12v9h14v-9M12 8v13M12 8C4 8 5 1 9 4l3 4c8 0 7-7 3-4Z"/></svg> Geschenkkarten</button>
+        <div class="menu-divider"></div>
+        <button type="button" data-customer-tool="help"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8a3 3 0 0 1 6 0c0 2-3 2-3 5m0 3h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg> Hilfe</button>
+        <button type="button" id="menuAppearance" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18V3Z"/></svg> Sanfte Ansicht</button>
+        <p id="orderingMenuStatus" role="status"></p>
+      </div>
+    </details>
+    </div>
+  </header>
+  <section id="customerTools" class="customer-tools" role="dialog" aria-labelledby="customerToolsTitle" hidden>
+    <button type="button" id="customerToolsClose" aria-label="Schließen">×</button>
+    <h2 id="customerToolsTitle"></h2><p id="customerToolsCopy"></p>
+  </section>
+  <main>
+    <section class="intro" aria-label="Essen bestellen">
+<div class="scenes" aria-hidden="true">
+<div class="scene active" style="background-image:url(/bestellen/pizza.webp)"></div>
+<div class="scene" style="background-image:url(/bestellen/burger.webp)"></div>
+</div>
+<div class="intro-content">
+
+      <h1 id="landingHeading">Heute gibt’s <em>was Gutes.</em></h1>
+      <p id="landingCopy">Lass dir dein Essen liefern oder hol’s selbst ab.</p>
+      <h1 id="searchHeading" hidden>Restaurants finden</h1>
+      <form id="search" action="/bestellen/" method="get">
+        <input type="hidden" name="demo" value="1" disabled>
+        <fieldset>
+          <legend>Bestellart</legend>
+          <label><input type="radio" name="mode" value="delivery" checked> Lieferung</label>
+          <label><input type="radio" name="mode" value="pickup"> Abholung</label>
+        </fieldset>
+        <div class="search-row">
+          <label id="postcodeField">Postleitzahl <input id="postcode" name="postcode" autocomplete="off" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="5 Ziffern" required></label>
+          <div id="addressField" hidden>
+            <label for="addressSearch">Adresse oder Postleitzahl</label>
+            <input id="addressSearch" type="search" maxlength="120" autocomplete="off"
+              placeholder="Straße, Hausnummer, Ort oder PLZ" aria-describedby="addressSource">
+            <ul id="addressSuggestions" aria-label="Adressvorschläge" hidden></ul>
+          </div>
+          <button>Restaurants finden</button>
+        </div>
+        <div id="addressTools" hidden>
+          <button type="button" id="useLocation">Meinen Standort verwenden</button>
+          <p id="addressMessage" role="status"></p>
+          <small id="addressSource">Adresssuche über Photon · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></small>
+        </div>
+      </form></div>
+<aside id="campaign" hidden></aside>
+<div class="slide-controls" aria-label="Hintergrundmotive">
+  <button type="button" data-slide="0" aria-pressed="true">Pizza</button>
+  <button type="button" data-slide="1" aria-pressed="false">Burger</button>
+  <button type="button" id="autoplay">Pause</button>
+</div>
+    </section>
+    <nav class="shop-categories" aria-label="Kategorien">
+      <a data-category="essen" href="/bestellen/?category=essen"><span aria-hidden="true"><img src="/bestellen/categories/essen.png" alt="" width="64" height="64"></span><strong>Essen</strong></a>
+      <a data-category="lebensmittel" href="/bestellen/?category=lebensmittel"><span aria-hidden="true"><img src="/bestellen/categories/lebensmittel.png" alt="" width="64" height="64"></span><strong>Lebensmittel</strong></a>
+      <a data-category="kiosk" href="/bestellen/?category=kiosk"><span aria-hidden="true"><img src="/bestellen/categories/kiosk.png" alt="" width="64" height="64"></span><strong>Kiosk &amp; Presse</strong></a>
+      <a data-category="blumen" href="/bestellen/?category=blumen"><span aria-hidden="true"><img src="/bestellen/categories/blumen.png" alt="" width="64" height="64"></span><strong>Blumen</strong></a>
+      <a data-category="mode" href="/bestellen/?category=mode"><span aria-hidden="true"><img src="/bestellen/categories/mode.png" alt="" width="64" height="64"></span><strong>Mode</strong></a>
+    </nav>
+    <section aria-labelledby="results-heading">
+      <h2 id="results-heading">Restaurants <small id="searchLabel"></small></h2>
+      <p id="status" role="status">Gib eine Postleitzahl ein, um Restaurants zu finden.</p>
+      <section id="storefront" hidden aria-labelledby="storefrontName">
+        <a id="storefrontBack">← Zurück zu den Restaurants</a>
+        <img id="storefrontCover" alt="" hidden>
+        <h1 id="storefrontName"></h1>
+        <button id="storefrontFavorite" type="button" aria-pressed="false" hidden>Shop als Favorit speichern</button>
+        <p id="storefrontTerms"></p>
+        <h2 id="storefrontMenuHeading" hidden>Speisekarte</h2>
+        <nav id="storefrontCategories" aria-label="Speisekategorien" hidden></nav>
+        <div id="storefrontMenu"></div>
+      </section>
+      <div id="restaurantDiscovery" hidden>
+        <div class="discovery-shortcuts" aria-label="Schnellauswahl">
+          <button type="button" id="showAllRestaurants" aria-pressed="true">Alle Restaurants</button>
+          <button type="button" id="showFastRestaurants" aria-pressed="false">Kürzeste Wartezeit</button>
+          <button type="button" id="showFavorites" aria-pressed="false">Meine Favoriten</button>
+        </div>
+      </div>
+      <div class="result-layout">
+      <aside id="restaurantControls" hidden aria-label="Restaurants filtern">
+        <h3>Suche und Filter</h3>
+        <label class="restaurant-switch" id="freeDeliveryField" hidden>Kostenlose Lieferung <input id="freeDelivery" type="checkbox" role="switch"></label>
+        <label class="restaurant-switch" id="lowFeeField" hidden>Lieferung unter 1 € <input id="lowFee" type="checkbox" role="switch"></label>
+        <label class="restaurant-switch">Meine Favoriten <input id="favoriteSwitch" type="checkbox" role="switch"></label>
+        <label class="restaurant-switch">Bis 30 Minuten <input id="quickSwitch" type="checkbox" role="switch"></label>
+        <button type="button" id="clearRestaurantFilters">Filter zurücksetzen</button>
+        <fieldset class="detail-filter-group" disabled aria-describedby="offerFilterHint">
+          <legend>Angebote &amp; Vorteile</legend>
+          <label><input type="checkbox"> Angebote &amp; Rabatte</label>
+          <label><input type="checkbox"> Stempelkarten</label>
+          <small id="offerFilterHint">Noch keine Shopangaben verfügbar.</small>
+        </fieldset>
+        <fieldset class="detail-filter-group food-filter-group" disabled aria-describedby="dietFilterHint">
+          <legend>Ernährung</legend>
+          <label><input type="checkbox"> Vegetarisch</label>
+          <label><input type="checkbox"> Vegan</label>
+          <label><input type="checkbox"> Glutenfreie Optionen</label>
+          <label><input type="checkbox"> Halal</label>
+          <small id="dietFilterHint">Filter verfügbar, sobald Shops passende Angaben hinterlegt haben.</small>
+        </fieldset>
+
+      </aside>
+      <div class="restaurant-list">
+      <div id="restaurantToolbar" hidden>        <label>Restaurant suchen <input id="restaurantQuery" type="search" placeholder="Restaurantname"></label>
+        <label>Sortieren <select id="restaurantSort">
+          <option value="default">Empfohlen</option>
+          <option value="time">Kürzeste Wartezeit</option>
+          <option value="name">Name A–Z</option>
+        </select></label>
+      </div>
+      <section id="restaurantHighlights" hidden aria-label="Restaurants entdecken">
+        <button type="button" class="highlight-main" id="highlightAll">
+          <span class="hero-eyebrow">Entdecke Bringness</span><strong id="discoveryTitle">Entdecke deinen Geschmack.</strong><span id="discoveryLink">Alle Restaurants entdecken →</span><img id="discoveryImage" src="/bestellen/pizza.webp" alt="" aria-hidden="true">
+        </button>
+        <button type="button" class="highlight-fast" id="highlightFast">
+          <strong>In bis zu 30 Minuten</strong><span>Schnelle Restaurants anzeigen →</span>
+        </button>
+        <button type="button" class="highlight-favorites" id="highlightFavorites">
+          <strong>Meine Favoriten</strong><span>Gespeicherte Restaurants anzeigen →</span>
+        </button>
+      </section>
+      <div class="fee-rail-heading">
+        <p id="restaurantCount" role="status" hidden></p>
+        <div id="restaurantArrows" class="rail-arrows" hidden>
+          <button type="button" id="restaurantPrevious" aria-label="Vorherige Restaurants">‹</button>
+          <button type="button" id="restaurantNext" aria-label="Weitere Restaurants">›</button>
+        </div>
+      </div>
+      <div id="restaurants" class="results"></div>
+      </div></div>
+      <section id="testTracking" hidden>
+        <h2 id="orderTrackingHeading">Status der letzten Testbestellung</h2>
+        <p id="testTrackingStatus" role="status"></p>
+      </section>
+      <aside id="demoBasket" hidden aria-labelledby="basketHeading">
+        <h2 id="basketHeading">Testwarenkorb</h2>
+        <p id="basketRestaurant"></p>
+        <ul id="basketItems"></ul>
+        <p id="basketTotal"></p>
+        <p id="basketMinimum"></p>
+        <fieldset id="deliveryAddress" hidden>
+          <legend>Lieferadresse für den Test</legend>
+          <p>Bitte Beispieldaten verwenden.</p>
+          <label>Name <input id="deliveryRecipient" maxlength="100" required></label>
+          <label>Straße und Hausnummer <input id="deliveryStreet" maxlength="140" required></label>
+          <label>Ort <input id="deliveryCity" maxlength="100" required></label>
+        </fieldset>
+        <button id="finishDemo" type="button">Testbestellung abschließen</button>
+        <p id="basketPreviewNotice" hidden>Testwarenkorb zur Vorschau. Testbestellungen sind verfügbar, sobald die Mollie-Testzahlung freigegeben ist.</p>
+        <p id="basketMessage" role="status"></p>
+      </aside>
+      <footer id="storefrontOperator" hidden>
+        <h2>Betreiberinformationen</h2>
+        <address id="storefrontContact"></address>
+      </footer>
+    </section>
+  </main>
+<script src="/bestellen/preview.js?v=bringness-smart-shop-20261130" defer></script>
+<script src="/bestellen/address-search.js?v=stable-20261130" defer></script>
+<script src="/bestellen/language.js?v=stable-20261130" defer></script>
+</body>
+</html>
