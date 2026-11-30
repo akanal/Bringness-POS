@@ -53,8 +53,28 @@
   try { const saved = localStorage.getItem(key); if (codes.includes(saved)) language = saved; } catch {}
   const originals = new WeakMap();
   const dictionary = new Map(sources.map((s,i)=>[s,i]));
-  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount';
-  function translated(source) { return language === 'de' ? source : rows[language]?.[dictionary.get(source)] || source; }
+  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount,#restaurants .restaurant-shop-link p';
+  const arabic = {
+    'Angebote & Vorteile':'العروض والمزايا', 'Angebote & Rabatte':'العروض والخصومات',
+    'Stempelkarten':'بطاقات الأختام', 'Noch keine Shopangaben verfügbar.':'لا تتوفر معلومات من المتاجر حتى الآن.',
+    'Ernährung':'النظام الغذائي', 'Vegetarisch':'نباتي', 'Vegan':'نباتي صرف',
+    'Glutenfreie Optionen':'خيارات خالية من الغلوتين', 'Halal':'حلال',
+    'Filter verfügbar, sobald Shops passende Angaben hinterlegt haben.':'تتوفر هذه الفلاتر عندما تضيف المتاجر المعلومات اللازمة.',
+    'Keine Restaurants für diesen Filter.':'لا توجد مطاعم مطابقة لهذا الفلتر.',
+    'Für diese Kategorie sind derzeit keine Angebote verfügbar.':'لا توجد عروض متاحة في هذه الفئة حاليًا.'
+  };
+  function translated(source) {
+    if (language === 'ar') {
+      if (arabic[source]) return arabic[source];
+      const count = /^(\d+) Restaurants?$/.exec(source);
+      if (count) return count[1] === '1' ? 'مطعم واحد' : 'عدد المطاعم: ' + count[1];
+      const delivery = /^(.+) Min\. · (.+) Lieferung · Mindestbestellwert (.+)$/.exec(source);
+      if (delivery) return `\u2066${delivery[1]}\u2069 دقيقة · التوصيل \u2066${delivery[2]}\u2069 · الحد الأدنى للطلب \u2066${delivery[3]}\u2069`;
+      const pickup = /^Abholung in (.+) Min\.$/.exec(source);
+      if (pickup) return `الاستلام خلال \u2066${pickup[1]}\u2069 دقيقة`;
+    }
+    return language === 'de' ? source : rows[language]?.[dictionary.get(source)] || source;
+  }
   function update() {
     if (document.documentElement.lang !== language) document.documentElement.lang = language;
     const direction = ['ar','fa'].includes(language) ? 'rtl' : 'ltr';
@@ -84,7 +104,7 @@
         const current = node.textContent.trim();
         const prior = originals.get(node);
         let source = prior && current === prior.rendered ? prior.source : current;
-        if (!dictionary.has(source)) continue;
+        if (!prior && translated(source) === source) continue;
         const target = translated(source);
         if (current !== target) node.textContent = node.textContent.replace(current,target);
         originals.set(node,{source,rendered:target});
