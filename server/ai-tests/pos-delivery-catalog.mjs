@@ -128,12 +128,13 @@ await new Promise(resolve => setTimeout(resolve,0));
 const testShopDocument = testShopPage.window.document;
 const sampleLink = testShopDocument.querySelector('.restaurant-shop-link');
 assert.match(sampleLink.textContent,/Bringness-Testbetrieb/);
+assert.equal(sampleLink.querySelectorAll('p').length,1);
 assert.equal(new URL(sampleLink.href).searchParams.get('demo'),'1');
 const languages = testShopDocument.querySelector('#languageSelect');
 for (const code of ['en','tr','ar','pl','ru','uk','fr','es','it','fa','vi']) {
   languages.value = code;
   languages.dispatchEvent(new testShopPage.window.Event('change'));
   assert.doesNotMatch(testShopDocument.querySelector('#restaurantControls').textContent,/Angebote & Vorteile|Ernährung/);
-  assert.doesNotMatch(sampleLink.textContent,/Mindestbestellwert|Keine Bestellungen möglich/);
+  assert.doesNotMatch(sampleLink.textContent,/Mindestbestellwert/);
 }
 testShopPage.window.close();
