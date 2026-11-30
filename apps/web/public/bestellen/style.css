@@ -210,7 +210,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   border: 1px solid #efc9a6; border-radius: 10px; padding: 8px 12px;
 }
 .ordering-menu-panel {
-  position: absolute; right: 0; top: calc(100% + 6px); min-width: 14rem; max-width: 80vw;
+  position: absolute; inset-inline-end: 0; top: calc(100% + 6px); min-width: 14rem; max-width: 80vw;
   background: #fffdf7; color: #30241c; border: 1px solid #e8cdb5; border-radius: 12px;
   padding: 6px; box-shadow: 0 10px 26px #52321b26;
 }

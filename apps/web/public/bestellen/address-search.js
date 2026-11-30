@@ -1,5 +1,5 @@
 (() => {
-  if (location.hostname !== 'sandbox-bestellen.bringness.de') return;
+  if (!['sandbox-bestellen.bringness.de', 'bringness-pos.de', 'www.bringness-pos.de', 'bringness.de', 'www.bringness.de'].includes(location.hostname)) return;
 
   const form = document.getElementById('search');
   const postcode = form.elements.postcode;
