@@ -119,3 +119,20 @@ test('merchant diagnostics distinguish pending Mollie checks and only save a ver
   assert.equal((await request('PUT')).ready,true);
   assert.equal(writes,2);
 });
+
+
+test('public menu reads owner-maintained images, labels and translations only for released active products',async()=>{
+  const rid='00000000-0000-0000-0000-000000000001';
+  const product={id:'00000000-0000-0000-0000-000000000002',name:'Artikel',cents:1200,category:'Speisen',image:'/photo.jpg',allergens:[{code:'milk',name:'Milch'}],additives:[],translations:[{languageCode:'en',description:'Saved description'}]};
+  let menuReads=0;
+  const db={async query(sql,args){
+    if(sql.includes("settings->'shopProfile'"))return {rows:[{profile:{}}]};
+    menuReads++;
+    assert.deepEqual(args,['10551','pickup',rid]);
+    for(const fragment of ['p.image_url AS image','FROM product_translations pt WHERE pt.product_id=p.id','FROM product_allergens pa JOIN allergen_catalog','FROM product_additives px JOIN additive_catalog',"s.settings->'productIds' ? p.id::text",'AND p.active','c.active','ai_stock_available','LIMIT 250'])assert(sql.includes(fragment),fragment);
+    return {rows:[product]};
+  }};
+  let result;
+  await createDeliveryPortal(db)({method:'GET',url:'/api/v1/delivery-portal/menu?postcode=10551&mode=pickup&restaurantId='+rid},{writeHead(code){assert.equal(code,200)},end(body){result=JSON.parse(body)}});
+  assert.equal(menuReads,1);assert.deepEqual(result.menu,[product]);assert.equal(result.onlinePickup,false);assert.equal(result.testOrders,false);
+});

@@ -96,7 +96,16 @@ export function createDeliveryPortal(db,{testOrders=false,sandbox,liveCheckoutOr
       if (menu) {
         const rid = url.searchParams.get('restaurantId');
         if (!idPattern.test(rid ?? '')) return send(400,{error:'Bitte ein Restaurant auswählen.'});
-        const {rows} = await db.query(`SELECT p.id,p.name,p.description,p.price_cents AS cents,c.name AS category
+        const {rows} = await db.query(`SELECT p.id,p.name,p.description,p.price_cents AS cents,c.name AS category,
+          p.image_url AS image,
+          coalesce((SELECT json_agg(json_build_object('languageCode',pt.language_code,
+            'description',pt.description,'ingredients',pt.ingredients,'allergens',pt.allergens) ORDER BY pt.language_code)
+            FROM product_translations pt WHERE pt.product_id=p.id
+              AND pt.language_code IN ('de','en','tr','ar','pl','ru','uk','fr','es','it','fa','vi')),'[]'::json) AS translations,
+          coalesce((SELECT json_agg(json_build_object('code',ac.code,'name',ac.name_de) ORDER BY ac.name_de)
+            FROM product_allergens pa JOIN allergen_catalog ac ON ac.code=pa.code WHERE pa.product_id=p.id),'[]'::json) AS allergens,
+          coalesce((SELECT json_agg(json_build_object('code',ad.code,'name',ad.name_de) ORDER BY ad.name_de)
+            FROM product_additives px JOIN additive_catalog ad ON ad.code=px.code WHERE px.product_id=p.id),'[]'::json) AS additives
           FROM pos_delivery_locations s JOIN products p ON p.restaurant_id=s.restaurant_id
           LEFT JOIN categories c ON c.id=p.category_id AND c.restaurant_id=p.restaurant_id
           WHERE s.restaurant_id=$3 AND ${eligible} AND s.settings->'productIds' ? p.id::text
@@ -185,3 +194,4 @@ export function createDeliveryPortal(db,{testOrders=false,sandbox,liveCheckoutOr
     return rows.length ? send(200,{settings:rows[0].settings}) : send(403,{error:'Kein Zugriff auf diesen Standort.'});
   };
 }
+

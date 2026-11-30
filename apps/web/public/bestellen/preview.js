@@ -23,6 +23,7 @@ function orderingUrl(filters) {
 let storefrontRequestVersion = 0;
 let shopClosed = false;
 let shopBasketRestored = false;
+let shopLanguageRefresh = null;
 async function renderStorefront(restaurant, mode, postcode) {
   const requestVersion = ++storefrontRequestVersion;
   const heading = document.getElementById('storefrontName');
@@ -128,17 +129,21 @@ async function renderStorefront(restaurant, mode, postcode) {
       const item = document.createElement('li');
       const title = document.createElement('strong');
       title.textContent = dish.name;
+      const info=document.createElement('button');info.type='button';info.className='shop-product-info';info.textContent='i';info.setAttribute('aria-label','Artikelinfo: '+dish.name);info.title='Zutaten, Allergene und Zusatzstoffe';
+      info.onclick=()=>showShopProductInfo(dish,info);title.append(info);
       const price = document.createElement('span');
       price.textContent = money.format(dish.cents / 100);
       item.className = 'shop-product';
+      item.shopDish = dish;
       item.dataset.search = (dish.name + ' ' + (dish.description || '')).toLocaleLowerCase('de');
       item.append(title, price);
-      if (dish.image && typeof dish.image === 'string' && (/^(https:\/\/|\/(?!\/))/.test(dish.image))) {
+      if (dish.image && typeof dish.image === 'string' && (/^(https:\/\/|\/(?!\/)|data:image\/(?:jpeg|png|webp);base64,)/.test(dish.image))) {
         const image = document.createElement('img'); image.src = dish.image; image.alt = dish.name; image.loading = 'lazy'; image.decoding = 'async';
         item.append(image); item.classList.add('has-image');
       }
-      if (dish.description) {
+      if (dish.description || dish.translations?.some(t=>t.description)) {
         const description = document.createElement('p');
+        description.className = 'shop-product-description';
         description.textContent = dish.description;
         item.append(description);
       }
@@ -158,26 +163,55 @@ async function renderStorefront(restaurant, mode, postcode) {
     categories.hidden = !groups.size;
     const searchInput = document.getElementById('shopProductQuery');
     let activeSection = menuContent.firstElementChild?.id;
+    const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('de');
     function filterMenu() {
-      const query = searchInput.value.trim().toLocaleLowerCase('de');
+      const query = normalize(searchInput.value.trim());
+      const terms=query.split(/\s+/).filter(Boolean);
       let visible = 0;
       for (const section of menuContent.children) {
         let count = 0;
-        for (const item of section.querySelectorAll('.shop-product')) { item.hidden = !item.dataset.search.includes(query); if (!item.hidden) count++; }
+        for (const item of section.querySelectorAll('.shop-product')) { item.hidden = !terms.every(term=>item.dataset.search.includes(term)); if (!item.hidden) count++; }
         section.hidden = count === 0 || (!query && section.id !== activeSection);
         if (!section.hidden) visible += count;
+        const link=categories.querySelector('a[href="#'+section.id+'"]');
+        if(link) link.querySelector('.shop-category-count').textContent=String(count);
+        const sorted=[...section.querySelectorAll('.shop-product')];
+        const direction=document.getElementById('shopProductSort').value;
+        sorted.sort((a,b)=>direction==='original'?Number(a.dataset.position)-Number(b.dataset.position):(Number(a.dataset.cents)-Number(b.dataset.cents))*(direction==='priceDown'?-1:1));
+        section.querySelector('ul').append(...sorted);
       }
       for (const link of categories.querySelectorAll('a')) {
         const active = !query && link.hash === '#' + activeSection;
         link.classList.toggle('active', active); link.setAttribute('aria-current', active ? 'true' : 'false');
       }
       document.getElementById('shopSearchEmpty').hidden = visible > 0 || !query;
+      document.getElementById('shopSearchCount').textContent=visible+' '+shopText('articles');
     }
-    for (const link of categories.querySelectorAll('a')) link.onclick = event => {
-      event.preventDefault(); activeSection = link.hash.slice(1); searchInput.value = ''; filterMenu();
-    };
-    searchInput.oninput = filterMenu;
-    filterMenu();
+    for (const [index,item] of [...menuContent.querySelectorAll('.shop-product')].entries()) {
+      item.dataset.position=index;item.dataset.cents=item.shopDish.cents;
+    }
+    for (const link of categories.querySelectorAll('a')) {
+      const count=document.createElement('span');count.className='shop-category-count';link.append(count);
+      link.onclick=event=>{event.preventDefault();activeSection=link.hash.slice(1);searchInput.value='';filterMenu()};
+    }
+    function refreshShopLanguage() {
+      for(const item of menuContent.querySelectorAll('.shop-product')) {
+        const dish=item.shopDish,description=shopProductField(dish,'description'),ingredients=shopProductField(dish,'ingredients');
+        const text=item.querySelector('.shop-product-description');if(text){text.textContent=description.value;let original=item.querySelector('.shop-description-origin');if(!original){original=document.createElement('small');original.className='shop-description-origin';text.after(original)}original.hidden=!description.fallback;original.textContent=description.fallback?shopText('originalText'):'';}
+        item.dataset.search=normalize([dish.name,dish.category,description.value,ingredients.value].join(' '));
+      }
+      const sort=document.getElementById('shopProductSort');sort.options[0].textContent=shopText('original');sort.options[1].textContent=shopText('priceUp');sort.options[2].textContent=shopText('priceDown');
+      document.getElementById('shopSortLabel').firstChild.textContent=shopText('sort');
+      document.getElementById('shopClearSearch').textContent=shopText('clear');
+      filterMenu();
+    }
+    searchInput.oninput=filterMenu;
+    document.getElementById('shopProductSort').onchange=filterMenu;
+    document.getElementById('shopClearSearch').onclick=()=>{searchInput.value='';filterMenu();searchInput.focus()};
+    const languagePicker=document.getElementById('languageSelect');
+    if(shopLanguageRefresh)languagePicker.removeEventListener('change',shopLanguageRefresh);
+    shopLanguageRefresh=refreshShopLanguage;languagePicker.addEventListener('change',shopLanguageRefresh);
+    refreshShopLanguage();
     restoreShopBasket(restaurant, delivery, postcode, menu, checkout);
     renderBasket();
   } catch {
@@ -303,9 +337,10 @@ function renderBasket() {
   basketItems.replaceChildren();
   if (restaurantKey) {
     document.getElementById('shopBasketEmpty').hidden = !empty;
+    document.getElementById('shopBasketSummary').hidden=empty;
     document.getElementById('basketHeading').textContent = 'Warenkorb';
     finish.hidden = empty; finish.disabled = empty || shopClosed;
-    if (empty) { basketTotal.textContent = ''; document.getElementById('basketMinimum').textContent = ''; addressFields.hidden = true; document.getElementById('basketPreviewNotice').hidden = true; document.getElementById('basketRestaurant').textContent = ''; if (shopBasketRestored) saveShopBasket(); return; }
+    if (empty) { document.getElementById('shopBasketProgress').hidden=true; basketTotal.textContent = ''; document.getElementById('basketMinimum').textContent = ''; addressFields.hidden = true; document.getElementById('basketPreviewNotice').hidden = true; document.getElementById('basketRestaurant').textContent = ''; if (shopBasketRestored) saveShopBasket(); return; }
   }
   if (basket.hidden) return;
   const {restaurant, delivery} = selection;
@@ -346,6 +381,12 @@ function renderBasket() {
   }
   const fee = delivery ? restaurant.feeCents : 0;
   const missing = delivery ? Math.max(0,restaurant.minimumCents - subtotal) : 0;
+  if(restaurantKey){
+    const count=[...quantities.values()].reduce((a,b)=>a+b,0);
+    document.getElementById('shopBasketSummary').textContent=count+' Artikel · Warenwert '+money.format(subtotal/100)+(delivery?' · Lieferung '+money.format(fee/100):' · Abholung');
+    const progress=document.getElementById('shopBasketProgress');progress.hidden=!delivery||!restaurant.minimumCents;
+    progress.max=Math.max(1,restaurant.minimumCents||1);progress.value=Math.min(subtotal,progress.max);progress.setAttribute('aria-label','Mindestbestellwert erreicht zu '+Math.min(100,Math.round(subtotal/progress.max*100))+' Prozent');
+  }
   basketTotal.textContent = 'Gesamt ' + money.format((subtotal + fee) / 100) +
     (fee ? ' · inkl. ' + money.format(fee / 100) + ' Lieferung' : '');
   document.getElementById('basketMinimum').textContent = missing
@@ -837,7 +878,7 @@ if (!hasSearch) {
 
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=bringness-shop-20261130'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=bringness-smart-shop-20261130'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
@@ -849,7 +890,13 @@ function setupStorefrontUI() {
   const searchLabel=document.createElement('label');searchLabel.className='shop-search';searchLabel.textContent='Im Shop suchen';
   const input=document.createElement('input');input.id='shopProductQuery';input.type='search';input.placeholder='Gericht oder Artikel suchen';searchLabel.append(input);
   document.getElementById('storefrontCategories').before(searchLabel);
-  const noMatches=document.createElement('p');noMatches.id='shopSearchEmpty';noMatches.hidden=true;noMatches.textContent='Keine passenden Artikel gefunden.';document.getElementById('storefrontMenu').after(noMatches);
+  const toolbar=document.createElement('div');toolbar.className='shop-menu-tools';
+  const counter=document.createElement('span');counter.id='shopSearchCount';counter.setAttribute('role','status');counter.setAttribute('aria-live','polite');
+  const sorting=document.createElement('label');sorting.id='shopSortLabel';sorting.textContent='Sortieren';
+  const sorter=document.createElement('select');sorter.id='shopProductSort';
+  for(const [value,label] of [['original','Shop-Reihenfolge'],['priceUp','Preis aufsteigend'],['priceDown','Preis absteigend']]){const option=document.createElement('option');option.value=value;option.textContent=label;sorter.append(option)}
+  sorting.append(sorter);toolbar.append(counter,sorting);searchLabel.after(toolbar);
+  const noMatches=document.createElement('p');noMatches.id='shopSearchEmpty';noMatches.hidden=true;noMatches.textContent='Keine passenden Artikel gefunden.';const reset=document.createElement('button');reset.type='button';reset.id='shopClearSearch';reset.textContent='Suche zurücksetzen';noMatches.append(document.createTextNode(' '),reset);document.getElementById('storefrontMenu').after(noMatches);
   const empty=document.createElement('div');empty.id='shopBasketEmpty';empty.innerHTML='<svg aria-hidden="true" width="42" height="42" viewBox="0 0 32 36"><path d="M5 12h22l3 19c0 3-2 4-4 4H6c-3 0-4-2-4-4Z" fill="currentColor"/><path d="M11 15V8a5 5 0 0 1 10 0v7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 13v3m10-3v3" stroke="white" stroke-width="2"/></svg><h3>Fülle deinen Warenkorb.</h3><p>Dein Warenkorb ist leer</p>';
   const mode=document.createElement('div');mode.className='shop-basket-mode';
   const segment=document.createElement('nav');segment.className='shop-fulfillment';segment.setAttribute('aria-label','Bestellart im Warenkorb');
@@ -861,6 +908,8 @@ function setupStorefrontUI() {
   const postcode=document.createElement('small');postcode.innerHTML='PLZ <span id="shopBasketPostcode"></span>';
   mode.append(segment,postcode);
   document.getElementById('basketHeading').after(mode,empty);
+  const summary=document.createElement('p');summary.id='shopBasketSummary';summary.hidden=true;document.getElementById('basketTotal').before(summary);
+  const progress=document.createElement('progress');progress.id='shopBasketProgress';progress.hidden=true;document.getElementById('basketMinimum').before(progress);
   basket.hidden=false;finish.hidden=true;document.getElementById('basketHeading').textContent='Warenkorb';
   const disclaimer=document.createElement('p');disclaimer.className='shop-checkout-note';disclaimer.textContent='Verfügbare Bestell- und Zahlungsarten werden vom Shop bereitgestellt.';basket.append(disclaimer);
   const back=document.getElementById('storefrontBack');back.textContent='← Zurück zur Übersicht';back.href=orderingUrl({category,mode:initialMode,postcode:initialPostcode});
@@ -894,4 +943,35 @@ function restoreShopBasket(restaurant,delivery,postcode,menu,checkout){
     }
     if(quantities.size) {selection={restaurant,delivery,postcode,mollieTestCheckout:checkout.mollieTestCheckout,onlinePickup:checkout.onlinePickup,basketPreview:Boolean(checkout.basketPreview)};basketMessage.textContent='Warenkorb mit aktuellen Preisen wiederhergestellt. Bitte prüfe die Auswahl.';}
   }catch{}
+}
+
+
+
+function shopLanguage(){return document.getElementById('languageSelect')?.value||'de'}
+function shopText(key){
+  const labels={de:{articles:'Artikel',original:'Shop-Reihenfolge',priceUp:'Preis aufsteigend',priceDown:'Preis absteigend',sort:'Sortieren',clear:'Suche zurücksetzen',info:'Artikelinformation',description:'Beschreibung',ingredients:'Zutaten',allergens:'Allergene',additives:'Zusatzstoffe',note:'Allergenhinweis des Shops',missing:'Keine Angaben hinterlegt.',originalText:'Originalangabe · Übersetzung nicht hinterlegt.',originalLabels:'Allergen- und Zusatzstoffbezeichnungen sind Originalangaben des Shops.',warning:'Fehlende Angaben bedeuten nicht allergenfrei. Bei Fragen bitte den Shop kontaktieren.',close:'Schließen'},
+  en:{articles:'items',original:'Shop order',priceUp:'Price: low to high',priceDown:'Price: high to low',sort:'Sort by',clear:'Clear search',info:'Item information',description:'Description',ingredients:'Ingredients',allergens:'Allergens',additives:'Additives',note:'Allergen note from the shop',missing:'No information provided.',originalText:'Original text · Translation not provided.',originalLabels:'Allergen and additive names are original information from the shop.',warning:'Missing information does not mean allergen-free. Please contact the shop with any questions.',close:'Close'},
+  tr:{articles:'ürün',original:'Mağaza sırası',priceUp:'Fiyat: düşükten yükseğe',priceDown:'Fiyat: yüksekten düşüğe',sort:'Sırala',clear:'Aramayı temizle',info:'Ürün bilgisi',description:'Açıklama',ingredients:'İçindekiler',allergens:'Alerjenler',additives:'Katkı maddeleri',note:'Mağazanın alerjen açıklaması',missing:'Bilgi girilmemiş.',originalText:'Orijinal metin · Çeviri girilmemiş.',originalLabels:'Alerjen ve katkı maddesi adları mağazanın orijinal bilgileridir.',warning:'Eksik bilgi, alerjensiz olduğu anlamına gelmez. Sorularınız için mağazaya başvurun.',close:'Kapat'}};
+  return (labels[shopLanguage()]||labels.de)[key]||key;
+}
+function shopProductField(dish,field){
+  const lang=shopLanguage();const list=Array.isArray(dish.translations)?dish.translations:[];
+  const translated=list.find(t=>t.languageCode===lang)?.[field];
+  if(typeof translated==='string'&&translated.trim())return {value:translated.trim(),fallback:false};
+  const original=list.find(t=>t.languageCode==='de')?.[field]||(field==='description'?dish.description:'');
+  return {value:typeof original==='string'?original:'',fallback:lang!=='de'&&Boolean(original)};
+}
+function showShopProductInfo(dish,trigger){
+  document.querySelector('.shop-product-dialog')?.remove();
+  const dialog=document.createElement('dialog');dialog.className='shop-product-dialog';dialog.setAttribute('aria-labelledby','shopProductDialogTitle');
+  const heading=document.createElement('h2');heading.id='shopProductDialogTitle';heading.textContent=dish.name;dialog.append(heading);
+  const price=document.createElement('p');price.className='shop-info-price';price.textContent=money.format(dish.cents/100);dialog.append(price);
+  function section(label,value,fallback=false){const h=document.createElement('h3');h.textContent=shopText(label);const p=document.createElement('p');p.textContent=value||shopText('missing');dialog.append(h,p);if(fallback){const small=document.createElement('small');small.textContent=shopText('originalText');dialog.append(small)}}
+  for(const key of ['description','ingredients']){const field=shopProductField(dish,key);section(key,field.value,field.fallback)}
+  for(const key of ['allergens','additives']){const list=Array.isArray(dish[key])?dish[key]:[];section(key,list.map(x=>typeof x==='string'?x:x.name||x.code).filter(x=>typeof x==='string').join(', '))}
+  const allergyNote=shopProductField(dish,'allergens');if(allergyNote.value)section('note',allergyNote.value,allergyNote.fallback);
+  if(shopLanguage()!=='de'){const original=document.createElement('small');original.textContent=shopText('originalLabels');dialog.append(original)}
+  const warning=document.createElement('p');warning.className='shop-info-warning';warning.textContent=shopText('warning');dialog.append(warning);
+  const close=document.createElement('button');close.type='button';close.textContent=shopText('close');close.onclick=()=>dialog.close();dialog.append(close);
+  dialog.addEventListener('close',()=>{dialog.remove();trigger.focus()},{once:true});document.body.append(dialog);dialog.showModal();
 }
