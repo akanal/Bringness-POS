@@ -10,7 +10,7 @@ export function migrateDeliveryTestOrders(db) {
   )`);
 }
 
-export async function submitDeliveryTestOrder(db,req,send,idPattern,postcodePattern) {
+export async function submitDeliveryTestOrder(db,req,send,idPattern,postcodePattern,{restaurantId:allowedRestaurantId}={}) {
   if (req.method !== 'POST') return send(405,{error:'Methode nicht erlaubt.'});
   let input;
   try { input = await readJsonObject(req,{maxBytes:8192}); }
@@ -23,6 +23,9 @@ export async function submitDeliveryTestOrder(db,req,send,idPattern,postcodePatt
   if (parsed.error) return send(400,parsed);
   if (typeof requestId!=='string' || !idPattern.test(requestId)) return send(400,{error:'Ungültige Vorgangskennung.'});
   const {restaurantId,postcode,mode,cart,expectedTotalCents} = parsed;
+  if (allowedRestaurantId && restaurantId.toLowerCase()!==allowedRestaurantId.toLowerCase()) {
+    return send(404,{error:'Testbestellungen sind für diesen Betrieb nicht verfügbar.'});
+  }
   const fingerprint = createHash('sha256').update(JSON.stringify({restaurantId,postcode,mode,cart,expectedTotalCents})).digest('hex');
   const client = await db.connect();
   try {

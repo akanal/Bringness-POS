@@ -81,10 +81,10 @@ export function createDeliveryPortal(db,{testOrders=false,sandbox,liveCheckoutOr
       : send(404,{error:'Online-Abholung ist hier nicht verfügbar.'});
     if (checkoutQuote) return quote(req,send);
     if (order || status || advance) {
-      if (!testOrders || (sandbox && (order || req.headers.host?.toLowerCase()!==origin.host))) return send(404,{error:'Testbestellungen sind hier nicht verfügbar.'});
+      if (!testOrders || (sandbox && req.headers.host?.toLowerCase()!==origin.host)) return send(404,{error:'Testbestellungen sind hier nicht verfügbar.'});
       if (status) return deliveryTestStatus(db,req,send,idPattern);
       if (advance) return advanceDeliveryOrder(db,req,send,idPattern);
-      return submitDeliveryTestOrder(db,req,send,idPattern,postcodePattern);
+      return submitDeliveryTestOrder(db,req,send,idPattern,postcodePattern,{restaurantId:sandbox?.restaurantId});
     }
     if (!owner && !merchantRoute) {
       if (req.method !== 'GET') return send(405,{error:'Methode nicht erlaubt.'});
@@ -116,8 +116,8 @@ export function createDeliveryPortal(db,{testOrders=false,sandbox,liveCheckoutOr
           mollieTestCheckout = Boolean(sandboxMenu && verified.length);
         }
         return send(200,{
-          menu:rows,testOrders:sandbox ? mollieTestCheckout : testOrders,mollieTestCheckout,onlinePickup,
-          ...(sandboxMenu && rows.length && !mollieTestCheckout ? {basketPreview:true} : {})
+          menu:rows,testOrders:sandbox ? Boolean(sandboxMenu && rows.length && testOrders) : testOrders,mollieTestCheckout,onlinePickup,
+          ...(sandboxMenu && rows.length && !mollieTestCheckout && !testOrders ? {basketPreview:true} : {})
         });
       }
       const {rows} = await db.query(`SELECT r.id,r.name,s.settings->>'minutes' AS minutes,

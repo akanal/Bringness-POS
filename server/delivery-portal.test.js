@@ -1,3 +1,4 @@
+import {Readable} from 'node:stream';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createDeliveryPortal} from './delivery-portal.js';
@@ -36,7 +37,7 @@ test('public menu advertises online payment only for eligible pickup at the rele
   assert.equal(await menu(active,restaurantId,'pickup'),false);
 });
 
-test('sandbox exposes only Mollie test ordering at its own host and assigned restaurant',async()=>{
+test('sandbox exposes unpaid test ordering only at its own host and assigned restaurant',async()=>{
   const restaurantId = '00000000-0000-0000-0000-000000000001';
   const sandbox = {origin:'https://sandbox-bestellen.example.test',restaurantId};
   let verified = true;
@@ -58,14 +59,14 @@ test('sandbox exposes only Mollie test ordering at its own host and assigned res
   assert.equal(sandboxMenu.onlinePickup,false);
   assert.equal((await request('test-checkout','bringness.de')).code,404);
   assert.equal((await request('checkout',new URL(sandbox.origin).host)).code,404);
-  assert.equal((await request('test-order',new URL(sandbox.origin).host)).code,404);
+  assert.equal((await request('test-order','bringness.de')).code,404);
   assert.equal(sandboxMenu.basketPreview,undefined);
 
   verified = false;
   const host = new URL(sandbox.origin).host;
   const preview = (await request(menu,host)).body;
-  assert.equal(preview.basketPreview,true);
-  assert.equal(preview.testOrders,false);
+  assert.equal(preview.basketPreview,undefined);
+  assert.equal(preview.testOrders,true);
   assert.equal(preview.onlinePickup,false);
   assert.equal(preview.mollieTestCheckout,false);
   assert.equal((await request(menu,'bringness.de')).body.basketPreview,undefined);
@@ -110,4 +111,24 @@ test('merchant diagnostics distinguish pending Mollie checks and only save a ver
   saved = true;
   assert.equal((await request('PUT')).ready,true);
   assert.equal(writes,2);
+});
+
+
+test('unpaid sandbox submission rejects a different restaurant before any database write',async()=>{
+  const restaurantId = '00000000-0000-0000-0000-000000000001';
+  const sandbox = {origin:'https://sandbox-bestellen.example.test',restaurantId};
+  const db = {connect(){throw Error('must not touch database');}};
+  const handler = createDeliveryPortal(db,{testOrders:true,sandbox});
+  for (const [host,rid,expected] of [
+    ['bringness.de',restaurantId,404],
+    ['sandbox-bestellen.example.test','00000000-0000-0000-0000-000000000002',404]
+  ]) {
+    const req = Readable.from([Buffer.from(JSON.stringify({restaurantId:rid,
+      requestId:restaurantId,postcode:'10551',mode:'pickup',expectedTotalCents:100,
+      items:[{id:restaurantId,qty:1}]}))]);
+    Object.assign(req,{method:'POST',url:'/api/v1/delivery-portal/test-order',headers:{host}});
+    let code;
+    await handler(req,{writeHead(value){code=value;},end(){}});
+    assert.equal(code,expected);
+  }
 });
