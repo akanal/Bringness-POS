@@ -576,3 +576,13 @@ body[data-category]:not([data-category=essen]) #discoveryImage {object-fit:conta
 .search-page #storefrontFavorite {background:#fff;border:1px solid #dce5d8;border-radius:22px;padding:9px 14px;color:#31574b;font-weight:500;font-size:.8rem}
 .search-page #storefrontFavorite[aria-pressed=true] {background:#edf4e9;border-color:#a7bda0}
 @media(max-width:700px){.search-page #restaurantControls .detail-filter-group{flex:1 1 100%}.search-page .detail-filter-group{grid-template-columns:1fr 1fr}.search-page .detail-filter-group legend,.search-page .detail-filter-group small{grid-column:1/-1}}
+
+
+/* Stable address feedback and three-card desktop rail. */
+.landing-page #addressMessage {min-height:2.8em;font-size:.8rem;line-height:1.4}
+.search-page #restaurants {grid-auto-columns:calc((100% - 32px)/3);scroll-behavior:smooth}
+.search-page .fee-rail-heading {margin-bottom:10px}
+.search-page .rail-arrows button:disabled {opacity:.3;cursor:default}
+@media(max-width:1000px){.search-page #restaurants{grid-auto-columns:calc((100% - 16px)/2)}}
+@media(max-width:600px){.search-page #restaurants{grid-auto-columns:100%}}
+@media(prefers-reduced-motion:reduce){.search-page #restaurants{scroll-behavior:auto}}

@@ -461,9 +461,10 @@ function setUpRailNavigation(track, prefix) {
   const next = document.getElementById(prefix + 'Next');
   function updateArrows() {
     const remaining = track.scrollWidth - track.clientWidth - track.scrollLeft;
-    arrows.hidden = track.scrollWidth <= track.clientWidth + 1;
-    previous.disabled = track.scrollLeft <= 1;
-    next.disabled = remaining <= 1;
+    arrows.hidden = track.childElementCount === 0;
+    const overflow = track.scrollWidth > track.clientWidth + 1;
+    previous.disabled = !overflow || track.scrollLeft <= 1;
+    next.disabled = !overflow || remaining <= 1;
   }
   previous.onclick = () => track.scrollBy({left:-track.clientWidth});
   next.onclick = () => track.scrollBy({left:track.clientWidth});
@@ -755,3 +756,13 @@ if (hasSearch) {
   themeButton.onclick=()=>{const mode=document.body.classList.contains('results-soft')?'light':'soft';applyAppearance(mode);try{localStorage.setItem('bringness-results-appearance',mode);}catch{}closePopovers();};
 }
 
+
+
+// Keep the background still while editing the address.
+if (!hasSearch) {
+  let resumeAfterAddress = false;
+  form.addEventListener('focusin', () => { if (timer) { resumeAfterAddress = true; play(false); } });
+  form.addEventListener('focusout', event => {
+    if (!form.contains(event.relatedTarget) && resumeAfterAddress) { resumeAfterAddress = false; play(true); }
+  });
+}

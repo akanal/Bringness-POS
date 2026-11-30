@@ -56,9 +56,10 @@
   const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount';
   function translated(source) { return language === 'de' ? source : rows[language]?.[dictionary.get(source)] || source; }
   function update() {
-    document.documentElement.lang = language;
-    document.documentElement.dir = ['ar','fa'].includes(language) ? 'rtl' : 'ltr';
-    select.value = language;
+    if (document.documentElement.lang !== language) document.documentElement.lang = language;
+    const direction = ['ar','fa'].includes(language) ? 'rtl' : 'ltr';
+    if (document.documentElement.dir !== direction) document.documentElement.dir = direction;
+    if (select.value !== language) select.value = language;
     const categoryKeys = ['essen','lebensmittel','kiosk','blumen','mode'];
     const currentCategory = categoryKeys.indexOf(document.body.dataset.category || 'essen');
     const hero = document.getElementById('discoveryTitle');
@@ -71,7 +72,7 @@
       if (link && link.textContent !== linkText) link.textContent = linkText;
     }
     const flag = document.getElementById('languageFlag');
-    flag.className = 'language-flag flag-' + language;
+    if (flag.className !== 'language-flag flag-' + language) flag.className = 'language-flag flag-' + language;
     const flagPath = '/bestellen/flags/' + language + '.svg';
     if (flag.getAttribute('src') !== flagPath) flag.setAttribute('src',flagPath);
     document.querySelector('#orderingLanguage').hidden = false;
@@ -105,8 +106,14 @@
     }
   }
   select.addEventListener('change',()=>{language=codes.includes(select.value)?select.value:'de';try{localStorage.setItem(key,language)}catch{}update()});
-  const observer = new MutationObserver(update);
+  const observer = new MutationObserver(records => {
+    if (records.some(record => {
+      const element = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+      return !element?.closest('#addressSuggestions,#addressMessage');
+    })) update();
+  });
   observer.observe(document.body,{childList:true,subtree:true,characterData:true});
   update();
 })();
+
 

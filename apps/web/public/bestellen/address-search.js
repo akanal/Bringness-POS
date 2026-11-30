@@ -24,10 +24,10 @@
     revision += 1;
     request?.abort();
     clearTimeout(timer);
-    suggestions.replaceChildren();
+    if (suggestions.childNodes.length) suggestions.replaceChildren();
     suggestions.hidden = true;
     locate.disabled = false;
-    message.textContent = '';
+    if (message.textContent) message.textContent = '';
     return revision;
   }
 
@@ -143,3 +143,4 @@
     }, {timeout:8000, maximumAge:60000});
   });
 })();
+
