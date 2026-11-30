@@ -487,14 +487,22 @@ main>section[aria-labelledby="results-heading"],.search-page main>section[aria-l
 #restaurantToolbar label {font-size:.76rem;font-weight:600;letter-spacing:.015em;color:#65726a;gap:7px}
 #restaurantToolbar input,#restaurantToolbar select {background:#fff;border-color:var(--line);border-radius:11px;padding:12px 14px;color:var(--ink);font-size:.86rem;font-weight:400;box-shadow:0 1px 2px #26352f03}
 #restaurantToolbar input::placeholder {color:#97a198}
-#restaurantHighlights .highlight-main {position:relative;isolation:isolate;overflow:hidden;min-height:236px;padding:32px 36px;border-radius:20px;background:#213e33;gap:12px;box-shadow:0 8px 26px #203e330a}
+#restaurantHighlights .highlight-main {position:relative;isolation:isolate;overflow:hidden;min-height:236px;padding:32px 36px;border-radius:20px;background:linear-gradient(to right,#213e33 0%,#213e33 38%,#2b231b 82%,#211913);gap:12px;box-shadow:0 8px 26px #203e330a}
 #restaurantHighlights .highlight-main strong {position:relative;z-index:1;max-width:48%;font-size:clamp(1.8rem,3.1vw,2.7rem);line-height:1.12;font-weight:650;letter-spacing:-.045em;color:#fffdf7}
 #restaurantHighlights .highlight-main span {position:relative;z-index:1;max-width:47%}
 #restaurantHighlights .hero-eyebrow {color:#d3decc;font-size:.63rem;letter-spacing:.18em;font-weight:600}
 #discoveryLink {font-size:.78rem!important;color:#e8eee5;font-weight:500!important}
-#discoveryImage {position:absolute;inset:0 0 0 auto;width:58%;height:100%;object-fit:cover;z-index:0;opacity:.96;mask-image:linear-gradient(90deg,transparent,#000 22%)}
-body[data-category]:not([data-category=essen]) #restaurantHighlights .highlight-main {background:linear-gradient(110deg,#334f45,#7d9486)}
-body[data-category]:not([data-category=essen]) #discoveryImage {object-fit:contain;padding:10px 24px;box-sizing:border-box;mask-image:none;width:49%;filter:drop-shadow(0 8px 14px #142a2220)}
+#discoveryImage {
+  position:absolute;
+  inset-block:0;
+  inset-inline-end:0;
+  width:48%;
+  height:100%;
+  padding:12px clamp(12px,3vw,36px);
+  box-sizing:border-box;
+  object-fit:contain;
+  filter:drop-shadow(0 8px 14px #140d0866);
+}
 .category-page #restaurantHighlights {margin-top:24px}
 .category-page .result-layout {display:block;max-width:1100px}
 .search-page #restaurantCount {font-size:.8rem;color:#738077;font-weight:500;margin-bottom:12px}
@@ -507,9 +515,8 @@ body[data-category]:not([data-category=essen]) #discoveryImage {object-fit:conta
 .restaurant-favorite[aria-pressed=true] {color:var(--orange)}
 .rail-arrows button {border-color:var(--line);color:var(--sage)}
 :focus-visible {outline-color:var(--sage)}
-[dir=rtl] #discoveryImage {inset:0 auto 0 0;mask-image:linear-gradient(270deg,transparent,#000 22%)}
-[dir=rtl] body:not([data-category=essen]) #discoveryImage {mask-image:none}
-@media(max-width:700px){.shop-categories{padding:18px 16px;gap:18px}.shop-categories a{min-width:78px;font-size:.74rem}.shop-categories span{width:76px;height:72px}.shop-categories img{width:100%;height:100%}#restaurantHighlights .highlight-main{min-height:205px;padding:24px}#restaurantHighlights .highlight-main strong{max-width:58%;font-size:1.7rem}#restaurantHighlights .highlight-main span{max-width:58%}#discoveryImage{width:63%;opacity:.65}.language-control{padding:7px 9px}.search-page .restaurant-card:hover{transform:none}.search-page #restaurantControls{gap:14px}.category-page #restaurantHighlights .highlight-main strong{font-size:1.6rem}}
+[dir=rtl] #restaurantHighlights .highlight-main {background:linear-gradient(to left,#213e33 0%,#213e33 38%,#2b231b 82%,#211913)}
+@media(max-width:700px){.shop-categories{padding:18px 16px;gap:18px}.shop-categories a{min-width:78px;font-size:.74rem}.shop-categories span{width:76px;height:72px}.shop-categories img{width:100%;height:100%}#restaurantHighlights .highlight-main{min-height:205px;padding:24px}#restaurantHighlights .highlight-main strong{max-width:58%;font-size:1.7rem}#restaurantHighlights .highlight-main span{max-width:58%}#discoveryImage{width:43%;padding-inline:8px}.language-control{padding:7px 9px}.search-page .restaurant-card:hover{transform:none}.search-page #restaurantControls{gap:14px}.category-page #restaurantHighlights .highlight-main strong{font-size:1.6rem}}
 .category-page header nav[aria-label=Kasse] {display:none}
 .search-page .discovery-shortcuts button {border-color:var(--line);color:#52625a;background:#fff}
 .search-page .discovery-shortcuts button[aria-pressed=true] {background:var(--sage);color:#fff;border-color:var(--sage)}
@@ -590,12 +597,4 @@ body[data-category]:not([data-category=essen]) #discoveryImage {object-fit:conta
 @media (max-width:700px) {
   .landing-page header nav[aria-label=Kasse] {display:flex;flex-wrap:wrap;gap:8px}
 }
-body[data-category]:not([data-category=essen]) #discoveryImage {
-  object-fit:cover;padding:0;width:52%;
-  mask-image:linear-gradient(90deg,transparent,#000 25%);
-}
-[dir=rtl] body[data-category]:not([data-category=essen]) #discoveryImage {
-  mask-image:linear-gradient(270deg,transparent,#000 25%);
-}
-
 #restaurantEmptyActions[hidden] { display:none; }
