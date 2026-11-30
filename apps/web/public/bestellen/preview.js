@@ -78,14 +78,34 @@ async function renderStorefront(restaurant, mode, postcode) {
       menu = checkout.menu;
       if (requestVersion !== storefrontRequestVersion) return;
     }
+    // Owner-authorized catalog copy: isolated sandbox preview, never a payable menu.
+    let importedCatalog = null;
+    if (location.hostname === 'sandbox-bestellen.bringness.de' && restaurant.id === '13234f54-1411-423a-9deb-f34b644d6981' && checkout.basketPreview === true) {
+      const source = await fetch('/bestellen/menu-pizza-de-lux.json?v=20261130');
+      if (!source.ok) throw Error('catalog');
+      const data = await source.json();
+      if (Array.isArray(data.menu) && data.previewOnly === true && data.menu.every(d => typeof d.id === 'string' && d.id.startsWith('bringness28:') && typeof d.name === 'string' && Number.isSafeInteger(d.cents) && d.cents >= 0)) {
+        importedCatalog = data;
+        menu = data.menu;
+        checkout = {...checkout, testOrders:false, mollieTestCheckout:false, onlinePickup:false, basketPreview:true};
+        restaurant = {...restaurant, name:data.name + ' · Vorschau'};
+        heading.textContent = restaurant.name;
+        document.title = restaurant.name + ' · Bringness';
+        document.getElementById('storefrontTerms').textContent = 'Speisekarte von bringness.com · Kategorien, Preise und Bilder übernommen';
+      }
+      if (requestVersion !== storefrontRequestVersion) return;
+    }
     const profile = checkout.shopProfile ?? {};
     updateStorefrontAvailability(checkout.openingStatus);
-    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Dieser Shop hat noch keine Bestellung oder Zahlung freigeschaltet.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
-    document.getElementById('shopBasketMode').textContent = delivery ? 'Lieferung' : 'Abholung';
+    document.querySelector('.shop-checkout-note').textContent = importedCatalog ? 'Speisekarten-Vorschau · Keine Bestellung oder Zahlung. Preise aus der bestehenden Bringness-Seite.' : checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Dieser Shop hat noch keine Bestellung oder Zahlung freigeschaltet.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
+    for (const link of document.querySelectorAll('.shop-fulfillment a')) {
+      link.setAttribute('aria-current', String(link.dataset.mode === mode));
+      link.classList.toggle('active', link.dataset.mode === mode);
+    }
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
     const cover = document.getElementById('storefrontCover');
-    const coverSource = profile.cover || (demo || (location.hostname === 'sandbox-bestellen.bringness.de' &&
+    const coverSource = importedCatalog ? 'https://bringness.com/admin/public/restaurantPhoto/restaurant/Restaurant_63de690c91996_41.jpg' : profile.cover || (demo || (location.hostname === 'sandbox-bestellen.bringness.de' &&
       restaurant.name === 'Bringness Sandbox Restaurant') ? '/bestellen/pizza.webp' : '');
     if (coverSource) {
       cover.src = coverSource;
@@ -130,6 +150,10 @@ async function renderStorefront(restaurant, mode, postcode) {
       item.className = 'shop-product';
       item.dataset.search = (dish.name + ' ' + (dish.description || '')).toLocaleLowerCase('de');
       item.append(title, price);
+      if (dish.image && typeof dish.image === 'string' && dish.image.startsWith('https://bringness.com/')) {
+        const image = document.createElement('img'); image.src = dish.image; image.alt = dish.name; image.loading = 'lazy'; image.decoding = 'async';
+        item.append(image); item.classList.add('has-image');
+      }
       if (dish.description) {
         const description = document.createElement('p');
         description.textContent = dish.description;
@@ -150,16 +174,27 @@ async function renderStorefront(restaurant, mode, postcode) {
     }
     categories.hidden = !groups.size;
     const searchInput = document.getElementById('shopProductQuery');
-    searchInput.oninput = () => {
+    let activeSection = menuContent.firstElementChild?.id;
+    function filterMenu() {
       const query = searchInput.value.trim().toLocaleLowerCase('de');
       let visible = 0;
       for (const section of menuContent.children) {
         let count = 0;
         for (const item of section.querySelectorAll('.shop-product')) { item.hidden = !item.dataset.search.includes(query); if (!item.hidden) count++; }
-        section.hidden = count === 0; visible += count;
+        section.hidden = count === 0 || (!query && section.id !== activeSection);
+        if (!section.hidden) visible += count;
+      }
+      for (const link of categories.querySelectorAll('a')) {
+        const active = !query && link.hash === '#' + activeSection;
+        link.classList.toggle('active', active); link.setAttribute('aria-current', active ? 'true' : 'false');
       }
       document.getElementById('shopSearchEmpty').hidden = visible > 0 || !query;
+    }
+    for (const link of categories.querySelectorAll('a')) link.onclick = event => {
+      event.preventDefault(); activeSection = link.hash.slice(1); searchInput.value = ''; filterMenu();
     };
+    searchInput.oninput = filterMenu;
+    filterMenu();
     restoreShopBasket(restaurant, delivery, postcode, menu, checkout);
     renderBasket();
   } catch {
@@ -299,6 +334,12 @@ function renderBasket() {
     const row = document.createElement('li');
     const remove = document.createElement('button');
     row.textContent = quantity + ' × ' + dish.name + ' · ' + money.format(dish.cents * quantity / 100) + ' ';
+    if (restaurantKey) {
+      row.textContent = '';
+      const label=document.createElement('strong');label.textContent=dish.name;
+      const amount=document.createElement('span');amount.className='shop-line-price';amount.textContent=money.format(dish.cents*quantity/100);
+      row.append(label,amount);
+    }
     remove.type = 'button';
     remove.textContent = '1 entfernen';
     remove.setAttribute('aria-label','Eine Portion ' + dish.name + ' entfernen');
@@ -309,7 +350,14 @@ function renderBasket() {
       basketMessage.textContent = '';
       renderBasket();
     };
-    row.append(remove);
+    if (restaurantKey) {
+      const controls=document.createElement('div');controls.className='shop-quantity';remove.textContent='−';
+      const count=document.createElement('span');count.textContent=String(quantity);count.setAttribute('aria-label','Menge');
+      const increase=document.createElement('button');increase.type='button';increase.textContent='+';increase.setAttribute('aria-label','Eine Portion '+dish.name+' hinzufügen');
+      increase.disabled=Boolean(pendingOrder)||shopClosed||sending;
+      increase.onclick=()=>addDish(restaurant,delivery,dish,selection.postcode,selection.mollieTestCheckout,selection.onlinePickup,selection.basketPreview);
+      controls.append(remove,count,increase);row.append(controls);
+    } else row.append(remove);
     basketItems.append(row);
     subtotal += dish.cents * quantity;
   }
@@ -806,7 +854,7 @@ if (!hasSearch) {
 
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-20261130'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-reference-20261130'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
@@ -819,8 +867,16 @@ function setupStorefrontUI() {
   const input=document.createElement('input');input.id='shopProductQuery';input.type='search';input.placeholder='Gericht oder Artikel suchen';searchLabel.append(input);
   document.getElementById('storefrontCategories').before(searchLabel);
   const noMatches=document.createElement('p');noMatches.id='shopSearchEmpty';noMatches.hidden=true;noMatches.textContent='Keine passenden Artikel gefunden.';document.getElementById('storefrontMenu').after(noMatches);
-  const empty=document.createElement('div');empty.id='shopBasketEmpty';empty.innerHTML='<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 8h18l-2 13H5ZM8 8l4-6 4 6M9 12v5m6-5v5"/></svg><h3>Dein Warenkorb ist noch leer</h3><p>Wähle etwas aus dem Shop aus.</p>';
-  const mode=document.createElement('p');mode.className='shop-basket-mode';mode.innerHTML='<strong id="shopBasketMode"></strong><span>PLZ <span id="shopBasketPostcode"></span></span>';
+  const empty=document.createElement('div');empty.id='shopBasketEmpty';empty.innerHTML='<svg aria-hidden="true" width="42" height="42" viewBox="0 0 32 36"><path d="M5 12h22l3 19c0 3-2 4-4 4H6c-3 0-4-2-4-4Z" fill="currentColor"/><path d="M11 15V8a5 5 0 0 1 10 0v7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 13v3m10-3v3" stroke="white" stroke-width="2"/></svg><h3>Fülle deinen Warenkorb.</h3><p>Dein Warenkorb ist leer</p>';
+  const mode=document.createElement('div');mode.className='shop-basket-mode';
+  const segment=document.createElement('nav');segment.className='shop-fulfillment';segment.setAttribute('aria-label','Bestellart im Warenkorb');
+  for (const [value,label,icon] of [['delivery','Lieferung','<path d="M3 16h3m2 0h9l-2-7H9l-3 7m12-7h3l2 7h-6M8 9l2-4h4M7 19a2 2 0 1 0 0 .1m13-.1a2 2 0 1 0 0 .1"/>'],['pickup','Abholen','<path d="M5 9h14l2 12H3ZM9 10V6a3 3 0 0 1 6 0v4"/>']]) {
+    const link=document.createElement('a');link.dataset.mode=value;link.href=orderingUrl({category,mode:value,postcode:initialPostcode,restaurant:restaurantKey});
+    link.innerHTML='<svg aria-hidden="true" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7">'+icon+'</svg><span>'+label+'</span>';
+    segment.append(link);
+  }
+  const postcode=document.createElement('small');postcode.innerHTML='PLZ <span id="shopBasketPostcode"></span>';
+  mode.append(segment,postcode);
   document.getElementById('basketHeading').after(mode,empty);
   basket.hidden=false;finish.hidden=true;document.getElementById('basketHeading').textContent='Warenkorb';
   const disclaimer=document.createElement('p');disclaimer.className='shop-checkout-note';disclaimer.textContent='Verfügbare Bestell- und Zahlungsarten werden vom Shop bereitgestellt.';basket.append(disclaimer);

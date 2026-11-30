@@ -1,0 +1,384 @@
+{
+  "source": "https://bringness.com/restaurant/28",
+  "name": "Pizza DE LUX",
+  "importedAt": "2026-11-30",
+  "previewOnly": true,
+  "menu": [
+    {
+      "id": "bringness28:134",
+      "name": "Coca-Cola 0,5l (EINWEG)",
+      "description": "Coca-Cola steht für einzigartigen Geschmack, Erfrischung und Momente voller Lebensfreude. Die 0,5l wiederverschließbare PET Einwegflasche - die richtige Trinkgröße für jeden Anlass.",
+      "cents": 250,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676204390.jpg"
+    },
+    {
+      "id": "bringness28:135",
+      "name": "Coca-Cola 1,0l (MEHRWEG)",
+      "description": "Coca-Cola steht für einzigartigen Geschmack, Erfrischung und Momente voller Lebensfreude. Die 1,0l PET Mehrwegflasche für die perfekte Erfrischung für jeden Tag - allein oder zu zweit.",
+      "cents": 350,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676204490.jpg"
+    },
+    {
+      "id": "bringness28:136",
+      "name": "Fanta Orange 0,5l (EINWEG)",
+      "description": "Trinke Fanta. Lebe bunter. Spritzig erfrischend begleitet die originale Fanta Orange jede Lebenssituation und macht jetzt noch mehr Spaß.",
+      "cents": 250,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676209107.jpg"
+    },
+    {
+      "id": "bringness28:137",
+      "name": "Fanta Orange 1,0l (MEHRWEG)",
+      "description": "Trinke Fanta. Lebe bunter. Spritzig erfrischend begleitet die originale Fanta Orange jede Lebenssituation und macht jetzt noch mehr Spaß.",
+      "cents": 350,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676209200.jpg"
+    },
+    {
+      "id": "bringness28:138",
+      "name": "Mezzo Mix 0,5l (EINWEG)",
+      "description": "Mixt euch eine gute Zeit mit mezzo mix, dem erfrischend-leckeren Kuss aus Cola und Orange.",
+      "cents": 250,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676209483.jpg"
+    },
+    {
+      "id": "bringness28:139",
+      "name": "Mezzo Mix 1,0l (MEHRWEG)",
+      "description": "Mixt euch eine gute Zeit mit mezzo mix, dem erfrischend-leckeren Kuss aus Cola und Orange.",
+      "cents": 350,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676209940.jpg"
+    },
+    {
+      "id": "bringness28:140",
+      "name": "Sprite 0,5l (EINWEG)",
+      "description": "Bist du bereit für Sprite? Die einzigartige Formel aus grünen Limetten und sonnengelben Zitronen erfrischt dich maximal.",
+      "cents": 250,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676210030.jpg"
+    },
+    {
+      "id": "bringness28:141",
+      "name": "Sprite 1,0l (MEHRWEG)",
+      "description": "Bist du bereit für Sprite? Die einzigartige Formel aus grünen Limetten und sonnengelben Zitronen erfrischt dich maximal.",
+      "cents": 350,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676210126.jpg"
+    },
+    {
+      "id": "bringness28:142",
+      "name": "Fuze Tea Schwarzer Tee Pfirsich 0,4l (EINWEG)",
+      "description": "Eine außergewöhnliche Fusion aus dem Guten des Tees und fruchtiger Pfirsich-Note.",
+      "cents": 250,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676210229.jpg"
+    },
+    {
+      "id": "bringness28:143",
+      "name": "Fuze Tea Schwarzer Tee Zitrone 0,4l (EINWEG)",
+      "description": "Eine außergewöhnliche Fusion aus dem Guten des Tees und fruchtiger Zitronen-Note.",
+      "cents": 250,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676210315.jpg"
+    },
+    {
+      "id": "bringness28:144",
+      "name": "Lift Apfelschorle 0,5l (EINWEG)",
+      "description": "Die Lift Apfelschorle begeistert mit ihrem einmaligen Geschmack und maximaler Erfrischung.",
+      "cents": 250,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676210397.jpg"
+    },
+    {
+      "id": "bringness28:145",
+      "name": "Lift Apfelschorle 1,0l (MEHRWEG)",
+      "description": "Die Lift Apfelschorle begeistert mit ihrem einmaligen Geschmack und maximaler Erfrischung.",
+      "cents": 350,
+      "category": "Alkoholfreie Getränke",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676210478.jpg"
+    },
+    {
+      "id": "bringness28:121",
+      "name": "Pasta Vegetaria",
+      "description": "mit Champignons, Broccoli, Paprika, Oliven und Tomatensauce",
+      "cents": 850,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676200873.jpg"
+    },
+    {
+      "id": "bringness28:122",
+      "name": "Pasta Bolognese",
+      "description": "mit Rinderhackfleischsauce",
+      "cents": 800,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676201405.jpg"
+    },
+    {
+      "id": "bringness28:123",
+      "name": "Pasta Gorgonzola",
+      "description": "mit Broccoli und Gorgonzola",
+      "cents": 850,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676201892.jpg"
+    },
+    {
+      "id": "bringness28:124",
+      "name": "Pasta Carbonara",
+      "description": "mit Schinken, Ei und Sahnesauce",
+      "cents": 850,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676201999.jpg"
+    },
+    {
+      "id": "bringness28:125",
+      "name": "Pasta Napoli",
+      "description": "mit Tomatensauce",
+      "cents": 700,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676202103.jpg"
+    },
+    {
+      "id": "bringness28:126",
+      "name": "Pasta Siciliana",
+      "description": "mit Hähnchenbrust, Jalapenos, Knoblauch, Tomatensauce und Paprika",
+      "cents": 1000,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676202262.jpg"
+    },
+    {
+      "id": "bringness28:127",
+      "name": "Pasta Stella",
+      "description": "mit Weichkäse, Broccoli und Sahnesauce",
+      "cents": 850,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676202623.jpg"
+    },
+    {
+      "id": "bringness28:128",
+      "name": "Pasta Arrabbiata",
+      "description": "mit Peperonis, Knoblauch und Tomatensauce",
+      "cents": 800,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676203086.jpg"
+    },
+    {
+      "id": "bringness28:129",
+      "name": "Pasta Pollo",
+      "description": "mit Hähnchenbrust, Champignons und Sahnesauce",
+      "cents": 1000,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676203386.jpg"
+    },
+    {
+      "id": "bringness28:130",
+      "name": "Pasta Rimini",
+      "description": "mit Shrimps, Knoblauch und Sahnesauce",
+      "cents": 1000,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676203789.jpg"
+    },
+    {
+      "id": "bringness28:131",
+      "name": "Pasta Scampi",
+      "description": "mit Scampis, Knoblauch und Tomatensauce",
+      "cents": 1100,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676203938.jpg"
+    },
+    {
+      "id": "bringness28:132",
+      "name": "Pasta Marinare",
+      "description": "mit Meeresfrüchten, Knoblauch und Tomatensauce",
+      "cents": 1050,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676204042.jpg"
+    },
+    {
+      "id": "bringness28:133",
+      "name": "Pasta De Lux",
+      "description": "mit Hähnchenbrust, Champignons, Broccoli, Zwiebeln, Knoblauch und Sahnesauce",
+      "cents": 1050,
+      "category": "Pasta",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676204188.jpg"
+    },
+    {
+      "id": "bringness28:103",
+      "name": "Pizza Sardellen",
+      "description": "mit Tomaten, Oliven und Kapern",
+      "cents": 10,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676124353.jpg"
+    },
+    {
+      "id": "bringness28:104",
+      "name": "Pizza Vegetaria",
+      "description": "mit Oliven, Spinat, Zwiebeln und Champignons",
+      "cents": 10,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676127743.jpg"
+    },
+    {
+      "id": "bringness28:106",
+      "name": "Pizza Oliven",
+      "description": "mit Oliven, Weichkäse und Tomaten",
+      "cents": 990,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676128021.jpg"
+    },
+    {
+      "id": "bringness28:107",
+      "name": "Pizza Scampi",
+      "description": "mit Knoblauch",
+      "cents": 1050,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676128117.jpg"
+    },
+    {
+      "id": "bringness28:108",
+      "name": "Pizza Rucola",
+      "description": "mit Tomaten und Weichkäse",
+      "cents": 990,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676128195.jpg"
+    },
+    {
+      "id": "bringness28:109",
+      "name": "Pizza Tonno",
+      "description": "mit Thunfisch, Zwiebeln und Petersilie",
+      "cents": 1050,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676128283.jpg"
+    },
+    {
+      "id": "bringness28:110",
+      "name": "Pizza Frutti di Mare",
+      "description": "mit Meeresfrüchte und Knoblauch",
+      "cents": 1100,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676128375.jpg"
+    },
+    {
+      "id": "bringness28:111",
+      "name": "Pizza Spinat",
+      "description": "mit Gorgonzola und Tomaten",
+      "cents": 1050,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676128477.jpg"
+    },
+    {
+      "id": "bringness28:112",
+      "name": "Pizza Salami",
+      "description": "mit Putensalami",
+      "cents": 990,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676128560.jpg"
+    },
+    {
+      "id": "bringness28:113",
+      "name": "Pizza Hackfleisch",
+      "description": "mit Petersilie",
+      "cents": 990,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676128645.jpg"
+    },
+    {
+      "id": "bringness28:114",
+      "name": "Pizza Funghi",
+      "description": "mit Champignons",
+      "cents": 990,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676128728.jpg"
+    },
+    {
+      "id": "bringness28:115",
+      "name": "Pizza Sucuk",
+      "description": "mit Knoblauchwurst und Peperonis",
+      "cents": 990,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676128910.jpg"
+    },
+    {
+      "id": "bringness28:116",
+      "name": "Pizza Hawaii",
+      "description": "mit Putenschinken und Ananas",
+      "cents": 990,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676129011.jpg"
+    },
+    {
+      "id": "bringness28:117",
+      "name": "Pizza Gemüse",
+      "description": "mit Auberginen, Zucchini, Paprika, Petersilie und Oliven",
+      "cents": 990,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676129159.jpg"
+    },
+    {
+      "id": "bringness28:118",
+      "name": "Pizza Mista",
+      "description": "mit Putensalami, Putenschinken, Peperonis und Champignons",
+      "cents": 1050,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676200517.jpg"
+    },
+    {
+      "id": "bringness28:119",
+      "name": "Pizza Chicken Curry",
+      "description": "mit Hähnchenbrust, Paprika und Currysauce",
+      "cents": 1050,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676200609.jpg"
+    },
+    {
+      "id": "bringness28:120",
+      "name": "Pizza Milano",
+      "description": "mit Hähnchenbrust, Paprika und Weichkäse",
+      "cents": 1050,
+      "category": "Pizza, Ø 32cm",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676200699.jpg"
+    },
+    {
+      "id": "bringness28:146",
+      "name": "Mista Salat",
+      "description": "tomaten, Zwiebel, Kopfsalat",
+      "cents": 450,
+      "category": "Salate",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676217423.jpg"
+    },
+    {
+      "id": "bringness28:147",
+      "name": "Primavera Salat",
+      "description": "mit Weichkäse und Oliven",
+      "cents": 500,
+      "category": "Salate",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676217600.jpg"
+    },
+    {
+      "id": "bringness28:148",
+      "name": "Tonno Salat",
+      "description": "mit Thunfisch und Ei",
+      "cents": 650,
+      "category": "Salate",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676217707.jpg"
+    },
+    {
+      "id": "bringness28:149",
+      "name": "De Chef Salat",
+      "description": "mit Tomaten, Oliven und Kapern",
+      "cents": 690,
+      "category": "Salate",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676217817.jpg"
+    },
+    {
+      "id": "bringness28:150",
+      "name": "De Lux Salat",
+      "description": "mit Hähnchenbrust, Weichkäse, Oliven, Ei und Putenschinken",
+      "cents": 700,
+      "category": "Salate",
+      "image": "https://bringness.com/admin/public/itemImage/item_1676217941.jpg"
+    }
+  ]
+}
