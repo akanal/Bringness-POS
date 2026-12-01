@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {PGlite} from '@electric-sql/pglite';
-import {deliveryOpeningStatus, handlePosDeliveryCatalog, migratePosDeliveryCatalog} from '../pos-delivery-catalog.js';
+import {deliveryOpeningStatus, handlePosDeliveryCatalog, migratePosDeliveryCatalog, quoteDeliveryCheckout} from '../pos-delivery-catalog.js';
 
 const db = new PGlite();
 await db.exec(`
@@ -61,8 +61,18 @@ assert.equal(delivery.feeCents,150);
 assert.equal(delivery.menu[0].depositCents,50);
 assert.deepEqual(delivery.menu.map(item => [item.id,item.cents,item.taxRate]),[[first,1234,7]]);
 assert.deepEqual((await call(publicUrl+'pickup')).restaurants[0].menu.map(item => item.id),[second]);
+const order = {restaurantId,postcode:'10551',mode:'delivery',category:'essen',items:[{id:first,qty:2}],expectedTotalCents:2718};
+const quote = await quoteDeliveryCheckout(db,order);
+assert.deepEqual([quote.subtotalCents,quote.depositCents,quote.feeCents,quote.totalCents],[2468,100,150,2718]);
+assert.equal(quote.currency,'EUR');
+await assert.rejects(quoteDeliveryCheckout(db,{...order,expectedTotalCents:2618}),{code:'CHECKOUT_TOTAL_CHANGED'});
+await assert.rejects(quoteDeliveryCheckout(db,{...order,mode:'pickup'}),{code:'ITEM_UNAVAILABLE'});
+await assert.rejects(quoteDeliveryCheckout(db,{...order,postcode:'10115'}),{code:'SHOP_UNAVAILABLE'});
+await assert.rejects(quoteDeliveryCheckout(db,{...order,items:[...order.items,{id:first.toUpperCase(),qty:1}]}),{code:'DUPLICATE_CHECKOUT_ITEM'});
+assert.equal((await quoteDeliveryCheckout(db,{...order,mode:'pickup',items:[{id:second,qty:1}],expectedTotalCents:567})).feeCents,0);
 await db.query('UPDATE products SET price_cents=1500 WHERE id=$1',[first]);
 assert.equal((await call(publicUrl+'delivery')).restaurants[0].menu[0].cents,1500);
+await assert.rejects(quoteDeliveryCheckout(db,order),{code:'CHECKOUT_TOTAL_CHANGED'});
 await db.query('UPDATE products SET ai_stock_available=false WHERE id=$1',[second]);
 assert.equal((await call(publicUrl+'delivery')).restaurants[0].pickup,false);
 await db.query("UPDATE sessions SET expires_at=now()-interval '1 second'");

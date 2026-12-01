@@ -70,6 +70,90 @@ export function validateDeliveryCatalog(input) {
   return {...settings, postcode:input.postcode, zones:[...new Set(input.zones)], category:input.category};
 }
 
+async function readDeliveryCatalog(db,{zip,mode,category,restaurantId}) {
+  const {rows} = await db.query(`
+    SELECT r.id,r.name, (s.settings->>'minutes')::int AS minutes,
+      (s.settings->>'feeCents')::int AS "feeCents", (s.settings->>'minimumCents')::int AS "minimumCents",
+      (s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1 AND menu.delivery) AS delivery,
+      (s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 AND menu.pickup) AS pickup,
+      s.settings->'hours' AS hours,
+      CASE WHEN $4::uuid IS NOT NULL THEN jsonb_build_object('cover',s.settings->'cover','logo',s.settings->'logo') END AS "shopProfile", CASE WHEN $4::uuid IS NOT NULL THEN menu.items END AS menu
+    FROM pos_delivery_catalog s JOIN restaurants r ON r.id=s.restaurant_id
+    JOIN LATERAL (
+      SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,
+        'cents',p.price_cents,'taxRate',p.tax_rate,'category',c.name,'image',p.image_url,
+        'depositCents',coalesce(d.amount_cents * d.units,0))
+        ORDER BY c.sort_order,c.name,p.name,p.id)
+        FILTER (WHERE $4::uuid IS NOT NULL AND rule.mode IN ($2,'both')) AS items,
+        bool_or(rule.mode IN ('delivery','both')) AS delivery,
+        bool_or(rule.mode IN ('pickup','both')) AS pickup
+      ${products}
+      LEFT JOIN pos_deposit_rules d ON d.product_id=p.id
+      CROSS JOIN LATERAL (SELECT coalesce(s.settings->'items'->>p.id::text,s.settings->'groups'->>c.id::text) AS mode) rule
+      WHERE p.restaurant_id=r.id AND ${visible}
+      HAVING bool_or(rule.mode IN ($2,'both'))
+    ) menu ON true
+    WHERE s.settings->>'enabled'='true' AND s.settings->>'category'=$3
+      AND ($4::uuid IS NULL OR r.id=$4)
+      AND CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1
+        ELSE s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 END
+    ORDER BY r.name,r.id`,[zip,mode,category,restaurantId]);
+  return rows;
+}
+
+function checkoutError(status,code) {
+  return Object.assign(new Error(code),{status,code});
+}
+
+export async function quoteDeliveryCheckout(db,input,now = new Date()) {
+  const {restaurantId,postcode:zip,mode,category,items,expectedTotalCents} = input;
+  if (typeof restaurantId !== 'string' || !id.test(restaurantId) || typeof zip !== 'string' || !postcode.test(zip) ||
+      !modes.includes(mode) || !categories.includes(category) || !Array.isArray(items) || !items.length ||
+      items.length > 100 || !Number.isSafeInteger(expectedTotalCents) || expectedTotalCents < 1) {
+    throw checkoutError(400,'INVALID_CHECKOUT');
+  }
+  const quantities = new Map();
+  for (const item of items) {
+    if (typeof item?.id !== 'string' || !id.test(item.id) || !Number.isSafeInteger(item.qty) || item.qty < 1 || item.qty > 99) {
+      throw checkoutError(400,'INVALID_CHECKOUT_ITEM');
+    }
+    const key = item.id.toLowerCase();
+    if (quantities.has(key)) throw checkoutError(400,'DUPLICATE_CHECKOUT_ITEM');
+    quantities.set(key,item.qty);
+  }
+
+  const [shop] = await readDeliveryCatalog(db,{zip,mode,category,restaurantId});
+  if (!shop) throw checkoutError(409,'SHOP_UNAVAILABLE');
+  if (deliveryOpeningStatus(shop.hours,now)?.isOpen === false) throw checkoutError(409,'SHOP_CLOSED');
+
+  const productsById = new Map(shop.menu.map(product=>[product.id,product]));
+  let subtotalCents = 0;
+  let depositCents = 0;
+  const lines = [];
+  for (const [productId,quantity] of quantities) {
+    const product = productsById.get(productId);
+    if (!product) throw checkoutError(409,'ITEM_UNAVAILABLE');
+    if (!Number.isSafeInteger(product.cents) || product.cents < 0 ||
+        !Number.isSafeInteger(product.depositCents) || product.depositCents < 0) {
+      throw checkoutError(409,'INVALID_CATALOG_PRICE');
+    }
+    lines.push({productId,quantity,name:product.name,unitCents:product.cents,
+      unitDepositCents:product.depositCents,taxRate:product.taxRate});
+    subtotalCents += product.cents * quantity;
+    depositCents += product.depositCents * quantity;
+  }
+  const feeCents = mode === 'delivery' ? shop.feeCents : 0;
+  if (mode === 'delivery' && subtotalCents < shop.minimumCents) {
+    throw checkoutError(409,'MINIMUM_ORDER_NOT_MET');
+  }
+  const totalCents = subtotalCents + depositCents + feeCents;
+  if (!Number.isSafeInteger(totalCents) || totalCents < 1 || totalCents > 2147483647) {
+    throw checkoutError(409,'INVALID_CHECKOUT_AMOUNT');
+  }
+  if (totalCents !== expectedTotalCents) throw checkoutError(409,'CHECKOUT_TOTAL_CHANGED');
+  return {restaurantId:shop.id,postcode:zip,mode,category,currency:'EUR',lines,subtotalCents,depositCents,feeCents,totalCents};
+}
+
 export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   const path = url.pathname;
   if (path === '/api/v1/pos/delivery-catalog') {
@@ -123,33 +207,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   if (!postcode.test(zip ?? '') || !modes.includes(mode) || !categories.includes(category) || (restaurantId && !id.test(restaurantId))) {
     return json(res,400,{error:'Ungültige Shopsuche.'});
   }
-  const {rows} = await db.query(`
-    SELECT r.id,r.name, (s.settings->>'minutes')::int AS minutes,
-      (s.settings->>'feeCents')::int AS "feeCents", (s.settings->>'minimumCents')::int AS "minimumCents",
-      (s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1 AND menu.delivery) AS delivery,
-      (s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 AND menu.pickup) AS pickup,
-      s.settings->'hours' AS hours,
-      CASE WHEN $4::uuid IS NOT NULL THEN jsonb_build_object('cover',s.settings->'cover','logo',s.settings->'logo') END AS "shopProfile", CASE WHEN $4::uuid IS NOT NULL THEN menu.items END AS menu
-    FROM pos_delivery_catalog s JOIN restaurants r ON r.id=s.restaurant_id
-    JOIN LATERAL (
-      SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,
-        'cents',p.price_cents,'taxRate',p.tax_rate,'category',c.name,'image',p.image_url,
-        'depositCents',coalesce(d.amount_cents * d.units,0))
-        ORDER BY c.sort_order,c.name,p.name,p.id)
-        FILTER (WHERE $4::uuid IS NOT NULL AND rule.mode IN ($2,'both')) AS items,
-        bool_or(rule.mode IN ('delivery','both')) AS delivery,
-        bool_or(rule.mode IN ('pickup','both')) AS pickup
-      ${products}
-      LEFT JOIN pos_deposit_rules d ON d.product_id=p.id
-      CROSS JOIN LATERAL (SELECT coalesce(s.settings->'items'->>p.id::text,s.settings->'groups'->>c.id::text) AS mode) rule
-      WHERE p.restaurant_id=r.id AND ${visible}
-      HAVING bool_or(rule.mode IN ($2,'both'))
-    ) menu ON true
-    WHERE s.settings->>'enabled'='true' AND s.settings->>'category'=$3
-      AND ($4::uuid IS NULL OR r.id=$4)
-      AND CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1
-        ELSE s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 END
-    ORDER BY r.name,r.id`,[zip,mode,category,restaurantId]);
+  const rows = await readDeliveryCatalog(db,{zip,mode,category,restaurantId});
   const now = new Date();
   return json(res,200,{restaurants:rows.map(({hours,...row}) => ({...row,openingStatus:deliveryOpeningStatus(hours,now)}))});
 }
