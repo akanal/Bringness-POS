@@ -142,14 +142,22 @@ async function renderStorefront(restaurant, mode, postcode) {
       const item = document.createElement('li');
       const title = document.createElement('strong');
       title.textContent = dish.name;
-      const info=document.createElement('button');info.type='button';info.className='shop-product-info';info.textContent='i';info.setAttribute('aria-label','Artikelinfo: '+dish.name);info.title='Zutaten, Allergene und Zusatzstoffe';
-      info.onclick=()=>showShopProductInfo(dish,info);title.append(info);
+      const titleRow = document.createElement('div');
+      titleRow.className = 'shop-product-title';
+      const info = document.createElement('button');
+      info.type = 'button';
+      info.className = 'shop-product-info';
+      info.textContent = 'i';
+      info.setAttribute('aria-label','Artikelinfo: '+dish.name);
+      info.title = 'Zutaten, Allergene und Zusatzstoffe';
+      info.onclick = () => showShopProductInfo(dish,info);
+      titleRow.append(title,info);
       const price = document.createElement('span');
       price.textContent = money.format(dish.cents / 100);
       item.className = 'shop-product';
       item.shopDish = dish;
       item.dataset.search = (dish.name + ' ' + (dish.description || '')).toLocaleLowerCase('de');
-      item.append(title, price);
+      item.append(titleRow, price);
       if (dish.image && typeof dish.image === 'string' && (/^(https:\/\/|\/(?!\/)|data:image\/(?:jpeg|png|webp);base64,)/.test(dish.image))) {
         const image = document.createElement('img'); image.src = dish.image; image.alt = dish.name; image.loading = 'lazy'; image.decoding = 'async';
         item.append(image); item.classList.add('has-image');
@@ -988,7 +996,7 @@ if (!hasSearch) {
 
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=mobile-shop-20261201'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=article-info-20261201'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
