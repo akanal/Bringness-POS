@@ -1,3 +1,4 @@
+import {deliveryOpeningStatus} from './pos-delivery-catalog.js';
 import {createDeliveryCheckout,migrateDeliveryCheckout} from './delivery-checkout.js';
 import {createDeliveryMerchant,migrateDeliveryMerchant} from './delivery-merchant.js';
 import {advanceDeliveryOrder} from './delivery-portal-test-orders.js';
@@ -47,11 +48,18 @@ export function createDeliveryPaymentRuntime(db,{enabled=false,origin,restaurant
       if (action==='availability') {
         if (req.method!=='GET') return send(405,{error:'Methode nicht erlaubt.'});
         if (!eligible) return send(200,{onlinePickup:false});
-        const {rows} = await db.query(`SELECT 1 FROM pos_delivery_merchants m
+        const postcode = url.searchParams.get('postcode');
+        if (!postcodePattern.test(postcode ?? '')) return send(400,{error:'Ungültige Postleitzahl.'});
+        const {rows:[merchantStatus]} = await db.query(`SELECT catalog.settings->'hours' AS hours FROM pos_delivery_merchants m
+          JOIN pos_delivery_catalog catalog ON catalog.restaurant_id=m.restaurant_id
           JOIN center_mollie_credentials c USING (restaurant_id,organization_id,profile_id)
           WHERE m.restaurant_id=$1 AND m.verified_at>now()-interval '24 hours'
-            AND c.verified_at IS NOT NULL`,[restaurantId]);
-        return send(200,{onlinePickup:rows.length>0});
+            AND c.verified_at IS NOT NULL
+            AND catalog.settings->>'enabled'='true'
+            AND catalog.settings->>'pickup'='true'
+            AND catalog.settings->>'postcode'=$2`,[restaurantId,postcode]);
+        return send(200,{onlinePickup:Boolean(merchantStatus) &&
+          deliveryOpeningStatus(merchantStatus.hours)?.isOpen!==false});
       }
       if (action==='merchant') {
         if (!eligible) return send(404,{error:'Standort nicht verfügbar.'});

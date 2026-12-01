@@ -84,7 +84,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     const menu = restaurant.menu;
     const checkout = {basketPreview:true,openingStatus:restaurant.openingStatus};
     if (!demo && !delivery && restaurant.pickup === true) {
-      const query = new URLSearchParams({restaurantId:restaurant.id});
+      const query = new URLSearchParams({restaurantId:restaurant.id,postcode});
       const availability = await fetch('/api/v1/delivery-portal/availability?' + query)
         .then(response => response.ok ? response.json() : null).catch(() => null);
       checkout.onlinePickup = availability?.onlinePickup === true;
@@ -390,7 +390,7 @@ function renderBasket() {
   }
   if (basket.hidden) return;
   const {restaurant, delivery} = selection;
-  addressFields.hidden = !delivery || !selection.mollieTestCheckout;
+  addressFields.hidden = !delivery || !(selection.mollieTestCheckout || selection.onlinePickup);
   addressFields.disabled = addressFields.hidden || Boolean(pendingOrder);
   document.getElementById('basketRestaurant').textContent = restaurant.name + (delivery ? ' · Lieferung' : ' · Abholung');
   let subtotal = 0;
@@ -484,7 +484,7 @@ finish.addEventListener('click', async () => {
 
   const {restaurant, delivery, postcode, onlinePickup} = selection;
   let address;
-  if (delivery && selection.mollieTestCheckout && !pendingOrder) {
+  if (delivery && (selection.mollieTestCheckout || onlinePickup) && !pendingOrder) {
     for (const field of Object.values(addressInputs)) {
       if (!field.value.trim()) {
         basketMessage.textContent = 'Bitte die Lieferadresse vollständig eingeben.';
