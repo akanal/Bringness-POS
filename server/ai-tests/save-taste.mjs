@@ -60,24 +60,47 @@ await db.query("UPDATE save_taste_offers SET pickup_start=now()-interval '2 hour
 assert.equal((await call(list)).offers.length,0);
 await call(admin,offer);
 const asset = path => readFileSync(new URL('../../apps/web/public/bestellen/'+path,import.meta.url),'utf8');
-const {window} = new JSDOM(asset('save-taste.html'),{
-  url:'https://bringness.de/bestellen/save-taste.html?postcode=10551&mode=delivery&category=essen',
-  runScripts:'outside-only'
-});
-window.fetch = async (path,options) => {
+const fetchOffers = async (path,options) => {
   const result = await call(path,options?.body && JSON.parse(options.body));
   return {ok:result.status<400,status:result.status,json:async()=>JSON.parse(JSON.stringify(result))};
 };
-window.HTMLElement.prototype.scrollIntoView = () => {};
 const settle = async predicate => {
   for (let attempt=0;attempt<50 && !predicate();attempt++) await new Promise(resolve=>setTimeout(resolve,10));
   assert.ok(predicate());
 };
+const overview = new JSDOM(asset('index.html'),{
+  url:'https://bringness.de/bestellen/?postcode=10551&mode=delivery&category=save-taste',
+  runScripts:'outside-only'
+}).window;
+overview.fetch = fetchOffers;
+overview.eval(asset('preview.js'));
+overview.eval(asset('language.js'));
+await settle(()=>overview.document.querySelector('#restaurants .restaurant-shop-link'));
+const listing = overview.document;
+const detail = listing.querySelector('#restaurants .restaurant-shop-link').href;
+assert.equal(listing.querySelector('[data-save-taste]').getAttribute('aria-current'),'page');
+assert.equal(listing.querySelector('#headerDelivery').hidden,true);
+assert.equal(listing.querySelector('#discoveryTitle').textContent,'Save & Taste');
+assert.equal(listing.querySelector('#restaurantControls').hidden,false);
+const card = listing.querySelector('#restaurants article');
+assert.match(card.textContent,/Bäckerei/);
+const query = listing.querySelector('#restaurantQuery');
+query.value = 'unmatched';
+query.dispatchEvent(new overview.Event('input'));
+assert.equal(card.hidden,true);
+query.value = '';
+query.dispatchEvent(new overview.Event('input'));
+card.querySelector('.restaurant-favorite').click();
+listing.querySelector('#showFavorites').click();
+assert.equal(card.hidden,false);
+overview.close();
+
+const {window} = new JSDOM(asset('save-taste.html'),{url:detail,runScripts:'outside-only'});
+window.fetch = fetchOffers;
+window.HTMLElement.prototype.scrollIntoView = () => {};
 window.eval(asset('save-taste.js'));
 const document = window.document;
 await settle(()=>document.querySelector('#offers button'));
-assert.match(document.querySelector('#offers').textContent,/Bäckerei/);
-document.querySelector('#offers button').click();
 assert.match(document.querySelector('#offers').textContent,/Überraschungstüte/);
 document.querySelector('#offers button').click();
 await settle(()=>!document.querySelector('#confirmation').hidden);

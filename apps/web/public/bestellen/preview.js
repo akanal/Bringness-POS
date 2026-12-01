@@ -10,9 +10,11 @@ const status = document.getElementById('status');
 
 const initialSearch = new URLSearchParams(location.search);
 const demo = initialSearch.get('demo') === '1';
-const restaurantKey = initialSearch.get('restaurant');
-const category = ['essen','lebensmittel','kiosk','blumen','mode'].includes(initialSearch.get('category')) ? initialSearch.get('category') : 'essen';
-document.body.dataset.category = ['essen','lebensmittel','kiosk','blumen','mode'].includes(category) ? category : 'essen';
+const categories = ['essen','lebensmittel','save-taste','kiosk','blumen','mode'];
+const category = categories.includes(initialSearch.get('category')) ? initialSearch.get('category') : 'essen';
+const saveTaste = category === 'save-taste';
+const restaurantKey = saveTaste ? null : initialSearch.get('restaurant');
+document.body.dataset.category = category;
 const storefront = document.getElementById('storefront');
 
 function orderingUrl(filters) {
@@ -530,10 +532,59 @@ if (demo) {
   status.textContent = 'Für die Vorschau kannst du 10551 eingeben.';
 }
 
+async function searchSaveTaste(postcode) {
+  try {
+    const response = await fetch('/api/v1/save-taste?' + new URLSearchParams({postcode}));
+    if (!response.ok) throw Error();
+    const {offers} = await response.json();
+    const shops = new Map();
+    for (const offer of offers) {
+      if (!shops.has(offer.restaurant_id)) shops.set(offer.restaurant_id, []);
+      shops.get(offer.restaurant_id).push(offer);
+    }
+    const now = Date.now();
+    const locale = document.documentElement.lang || 'de';
+    const money = new Intl.NumberFormat(locale,{style:'currency',currency:'EUR'});
+    for (const [id,items] of shops) {
+      const first = items.reduce((soonest,item) => Date.parse(item.pickup_start) < Date.parse(soonest.pickup_start) ? item : soonest);
+      const minutes = Math.max(0,Math.ceil((Date.parse(first.pickup_start)-now)/60000));
+      const card = document.createElement('article');
+      card.className = 'restaurant-card';
+      Object.assign(card.dataset,{name:first.name,restaurantKey:id,minutes,maxMinutes:minutes});
+      const link = document.createElement('a');
+      link.className = 'restaurant-shop-link';
+      link.href = '/bestellen/save-taste.html?' + new URLSearchParams({postcode,mode:'pickup',shop:id});
+      const cover = document.createElement('div');
+      cover.className = 'restaurant-cover';
+      const image = document.createElement('img');
+      image.className = 'restaurant-photo';
+      image.src = '/bestellen/categories/save-taste.webp';
+      image.alt = '';
+      const title = document.createElement('h3');
+      title.textContent = first.name;
+      cover.append(image,title);
+      const terms = document.createElement('p');
+      terms.className = 'restaurant-terms';
+      const time = new Intl.DateTimeFormat(locale,{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'});
+      terms.textContent = money.format(Math.min(...items.map(item=>item.price_cents))/100) +
+        ' · ' + time.formatRange(new Date(first.pickup_start),new Date(first.pickup_end)) + ' · ' + first.distanceKm + ' km';
+      link.append(cover,terms);
+      card.append(link);
+      results.append(card);
+    }
+    status.textContent = '';
+    setUpRestaurantControls(false);
+  } catch {
+    status.textContent = 'Suche derzeit nicht verfügbar. Bitte erneut versuchen.';
+    setUpRestaurantControls(false,true);
+  }
+}
+
 async function search() {
   const { mode, postcode } = Object.fromEntries(new FormData(form));
   const delivery = mode === 'delivery';
   results.replaceChildren();
+  if (saveTaste) return searchSaveTaste(postcode);
   status.textContent = 'Restaurants werden gesucht …';
   const testShops = (category === 'essen' ? samples : []).filter(restaurant => delivery
     ? restaurant.delivery.includes(postcode)
@@ -682,7 +733,7 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
       update();
     };
     render();
-    // Favorites are edited inside the shop, not on overview cards.
+    if (saveTaste) card.append(favorite);
   }
   controls.hidden = false;
   document.getElementById('restaurantToolbar').hidden = false;
@@ -690,6 +741,7 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   count.hidden = false;
   document.getElementById('freeDeliveryField').hidden = !delivery;
   document.getElementById('lowFeeField').hidden = !delivery;
+  if (saveTaste) controls.querySelectorAll('.detail-filter-group').forEach(group => { group.hidden = true; });
 
   const updateRestaurantArrows = setUpRailNavigation(results, 'restaurant');
 
@@ -758,7 +810,7 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
 }
 
 const initialPostcode = initialSearch.get('postcode');
-const initialMode = initialSearch.get('mode');
+const initialMode = saveTaste ? 'pickup' : initialSearch.get('mode');
 const hasSearch = /^\d{5}$/.test(initialPostcode ?? '') && ['pickup', 'delivery'].includes(initialMode);
 if (demo) {
   form.elements.demo.disabled = false;
@@ -773,18 +825,12 @@ document.querySelector('.shop-categories').hidden = !hasSearch;
 document.querySelector('section[aria-labelledby="results-heading"]').hidden = !hasSearch;
 for (const link of categoryLinks) {
   const filters = {category: link.dataset.category};
-  if (hasSearch) Object.assign(filters, {mode: initialMode, postcode: initialPostcode});
+  if (hasSearch) Object.assign(filters, {mode: link.dataset.category === 'save-taste' ? 'pickup' : initialMode, postcode: initialPostcode});
   link.href = orderingUrl(filters);
   if (link === activeCategory) link.setAttribute('aria-current', 'page');
 }
-const saveTasteLink = document.querySelector('[data-save-taste]');
-if (hasSearch && saveTasteLink) {
-  saveTasteLink.href = '/bestellen/save-taste.html?' + new URLSearchParams({
-    postcode: initialPostcode, category, mode: initialMode, ...(demo ? {demo:'1'} : {})
-  });
-}
 if (marketCategory && hasSearch) {
-  document.getElementById('discoveryImage').src = '/bestellen/categories/' + category + '.png';
+  document.getElementById('discoveryImage').src = '/bestellen/categories/' + category + (saveTaste ? '.webp' : '.png');
   document.getElementById('results-heading').firstChild.textContent = activeCategory.querySelector('strong').textContent;
 }
 
@@ -829,6 +875,10 @@ if (hasSearch) {
   categoryInput.type = 'hidden'; categoryInput.name = 'category'; categoryInput.value = category; form.append(categoryInput);
   form.elements.postcode.value = initialPostcode;
   form.elements.mode.value = initialMode;
+  if (saveTaste) {
+    form.querySelector('fieldset').hidden = true;
+    document.getElementById('saveTasteSource').hidden = false;
+  }
   document.getElementById('orderingLocation').hidden = false;
   document.getElementById('locationSummary').textContent = initialPostcode;
   document.getElementById('locationEditor').append(form);
@@ -839,6 +889,7 @@ if (hasSearch) {
     if (demo) params.set('demo','1');
     link.href = '/bestellen/?' + params;
     if (mode === initialMode) link.setAttribute('aria-current','page');
+    if (saveTaste && mode === 'delivery') link.hidden = true;
   }
   if (restaurantKey) {
     document.body.classList.add('storefront-page');
@@ -871,6 +922,7 @@ if (hasSearch) {
     const pickup = initialMode === 'delivery';
     alternateMode.onclick = () => document.getElementById(pickup ? 'headerPickup' : 'headerDelivery').click();
     alternateMode.textContent = pickup ? 'Abholung' : 'Lieferung';
+    if (saveTaste) alternateMode.hidden = true;
     for (const id of ['restaurantDiscovery','restaurantControls','restaurantToolbar','restaurantHighlights']) {
       document.getElementById(id).hidden = false;
     }
