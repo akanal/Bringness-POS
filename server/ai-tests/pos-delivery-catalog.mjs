@@ -45,9 +45,13 @@ assert.equal((await call(privateUrl,undefined,false)).status,401);
 assert.equal((await call(privateUrl.replace(restaurantId,other))).status,404);
 assert.deepEqual((await call(publicUrl+'delivery')).restaurants,[]);
 assert.equal((await call(privateUrl)).settings.enabled,false);
-assert.equal((await call(privateUrl,config)).version,1);
+const picture = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aAyoAAAAASUVORK5CYII=';
+assert.equal((await call(privateUrl,{...config,cover:'https://example.com/image.jpg'})).status,400);
+assert.equal((await call(privateUrl,{...config,cover:picture,logo:picture})).version,1);
+assert.deepEqual((await call(privateUrl)).settings.cover,picture);
 assert.equal((await call(privateUrl,config)).status,409);
 const delivery = (await call(publicUrl+'delivery')).restaurants[0];
+assert.deepEqual(delivery.shopProfile,{cover:picture,logo:picture});
 assert.equal(delivery.delivery,true);
 assert.equal(delivery.pickup,true);
 assert.equal(delivery.feeCents,150);
@@ -84,6 +88,14 @@ assert.match(document.querySelector('#shopBasketSummary').textContent,/MwSt.*7 %
 document.querySelector('.shop-quantity button:last-child').click();
 assert.match(document.querySelector('#basketTotal').textContent,/26,18/);
 assert.equal(document.querySelector('#finishDemo').hidden,true);
+const viewButtons = [...window.document.querySelectorAll('.shop-view-switch button')];
+assert.equal(viewButtons[0].getAttribute('aria-pressed'),'true');
+viewButtons[1].click();
+assert.equal(window.document.querySelector('#storefrontMenu').dataset.layout,'grid');
+viewButtons[0].click();
+assert.equal(window.document.querySelector('#storefrontMenu').dataset.layout,'list');
+assert.equal(window.document.querySelector('#storefrontCover').getAttribute('src'),picture);
+assert.equal(window.document.querySelector('#storefrontLogo').getAttribute('src'),picture);
 window.close();
 
 for (const category of ['essen','lebensmittel','kiosk','blumen','mode']) {
@@ -169,3 +181,40 @@ await new Promise(resolve => setTimeout(resolve,0));
 assert.equal(closedPage.window.document.querySelector('.restaurant-closed-badge').textContent,'Geschlossen');
 assert.equal(closedPage.window.document.querySelector('.restaurant-shop-link'),null);
 closedPage.window.close();
+
+const settingsPage = new JSDOM('<select id="restaurant"><option value="test">Test</option></select><div id="settings"></div>',{
+  url:'https://bringness.de/pos/',runScripts:'outside-only'
+});
+const settingsWindow = settingsPage.window;
+settingsWindow.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+settingsWindow.localStorage.setItem('bringness-pos-token','test');
+let access = false;
+let saves = 0;
+settingsWindow.ensurePersonnelAccess = async () => access;
+settingsWindow.fetch = async (url,options) => {
+  if (options.method === 'PUT') {
+    saves++;
+    assert.equal(JSON.parse(options.body).minutes,45);
+    return {ok:true,json:async () => ({version:2})};
+  }
+  return {ok:true,json:async () => ({settings:{...config,groups:{},items:{}},version:1,items:[],groups:[]})};
+};
+settingsWindow.eval(readFileSync(new URL('../../apps/web/public/pos/delivery-catalog.js',import.meta.url),'utf8'));
+const settingsRoot = settingsWindow.document.querySelector('#settings');
+settingsWindow.bnRenderPosDeliveryCatalog(settingsRoot);
+settingsRoot.querySelector('button').click();
+await new Promise(resolve => setTimeout(resolve,0));
+const settingsForm = settingsWindow.document.querySelector('.pos-delivery-dialog form');
+const saveStatus = settingsForm.querySelector('.pos-delivery-footer [role=status]');
+settingsForm.elements.minutes.value = '45';
+settingsForm.requestSubmit();
+await new Promise(resolve => setTimeout(resolve,0));
+assert.equal(saves,0);
+assert.match(saveStatus.textContent,/PIN/);
+assert.equal(settingsForm.elements.minutes.value,'45');
+access = true;
+settingsForm.requestSubmit();
+await new Promise(resolve => setTimeout(resolve,0));
+assert.equal(saves,1);
+assert.match(saveStatus.textContent,/gespeichert/);
+settingsWindow.close();

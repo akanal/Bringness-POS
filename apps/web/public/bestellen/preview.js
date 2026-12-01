@@ -81,7 +81,7 @@ async function renderStorefront(restaurant, mode, postcode) {
   try {
     const menu = restaurant.menu;
     const checkout = {basketPreview:true};
-    const profile = checkout.shopProfile ?? {};
+    const profile = restaurant.shopProfile ?? {};
     updateStorefrontAvailability(restaurant.openingStatus);
     document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Dieser Shop hat noch keine Bestellung oder Zahlung freigeschaltet.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
     for (const link of document.querySelectorAll('.shop-fulfillment a')) {
@@ -98,6 +98,14 @@ async function renderStorefront(restaurant, mode, postcode) {
       cover.src = coverSource;
       cover.hidden = false;
     }
+
+    const logo = document.getElementById('storefrontLogo');
+    if (profile.logo) {
+      logo.src = profile.logo;
+      logo.alt = restaurant.name + ' · Logo';
+    } else logo.removeAttribute('src');
+    logo.hidden = !profile.logo;
+    cover.parentElement.hidden = !coverSource && !profile.logo;
 
     const contact = document.getElementById('storefrontContact');
     for (const value of [profile.operator, profile.address, profile.phone, profile.email]) {
@@ -918,7 +926,7 @@ if (!hasSearch) {
 
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=pos-delivery-catalog-20261130'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-appearance-20261201'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
@@ -935,7 +943,27 @@ function setupStorefrontUI() {
   const sorting=document.createElement('label');sorting.id='shopSortLabel';sorting.textContent='Sortieren';
   const sorter=document.createElement('select');sorter.id='shopProductSort';
   for(const [value,label] of [['original','Shop-Reihenfolge'],['priceUp','Preis aufsteigend'],['priceDown','Preis absteigend']]){const option=document.createElement('option');option.value=value;option.textContent=label;sorter.append(option)}
-  sorting.append(sorter);toolbar.append(counter,sorting);searchLabel.after(toolbar);
+  sorting.append(sorter);
+  const controls = document.createElement('div');
+  controls.className = 'shop-view-controls';
+  const views = document.createElement('div');
+  views.className = 'shop-view-switch';
+  views.setAttribute('role','group');
+  views.setAttribute('aria-label','Ansicht');
+  for (const [view,label] of [['list','Liste'],['grid','Kacheln']]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.setAttribute('aria-pressed',String(view === 'list'));
+    button.onclick = () => {
+      document.getElementById('storefrontMenu').dataset.layout = view;
+      for (const control of views.children) control.setAttribute('aria-pressed',String(control === button));
+    };
+    views.append(button);
+  }
+  controls.append(sorting,views);
+  toolbar.append(counter,controls);
+  searchLabel.after(toolbar);
   const noMatches=document.createElement('p');noMatches.id='shopSearchEmpty';noMatches.hidden=true;noMatches.textContent='Keine passenden Artikel gefunden.';const reset=document.createElement('button');reset.type='button';reset.id='shopClearSearch';reset.textContent='Suche zurücksetzen';noMatches.append(document.createTextNode(' '),reset);document.getElementById('storefrontMenu').after(noMatches);
   const empty=document.createElement('div');empty.id='shopBasketEmpty';empty.innerHTML='<svg aria-hidden="true" width="42" height="42" viewBox="0 0 32 36"><path d="M5 12h22l3 19c0 3-2 4-4 4H6c-3 0-4-2-4-4Z" fill="currentColor"/><path d="M11 15V8a5 5 0 0 1 10 0v7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 13v3m10-3v3" stroke="white" stroke-width="2"/></svg><h3>Fülle deinen Warenkorb.</h3><p>Dein Warenkorb ist leer</p>';
   const mode=document.createElement('div');mode.className='shop-basket-mode';

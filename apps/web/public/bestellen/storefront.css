@@ -101,3 +101,20 @@
 .storefront-page #shopBasketSummary > span { display:flex; justify-content:space-between; gap:.5rem; }
 .storefront-page .shop-fulfillment a[hidden] { display:none; }
 .storefront-page #basketItems small { font-weight:400; }
+
+.storefront-page .shop-branding { position:relative; margin-bottom:22px; }
+.storefront-page #storefrontCover { display:block; height:clamp(160px,24vw,260px); margin:0; }
+.storefront-page #storefrontCover[hidden],.storefront-page #storefrontLogo[hidden],.storefront-page .shop-branding[hidden] { display:none; }
+.storefront-page #storefrontLogo { display:block; width:clamp(46px,6vw,74px); aspect-ratio:1; box-sizing:border-box; padding:4px; border:1px solid #e2e8e4; border-radius:12px; object-fit:contain; background:#fff; }
+.storefront-page #storefrontCover:not([hidden]) + #storefrontLogo { position:absolute; inset-inline-start:16px; inset-block-end:16px; }
+.storefront-page .shop-opening,.storefront-page .shop-search input { background:#f6faf8; border-color:#e1ebe5; color:#31574b; }
+.storefront-page .shop-opening.closed { background:#fff3e6; border-color:#f1d5b7; color:#8e4a1c; }
+.storefront-page .shop-view-controls,.storefront-page .shop-view-switch { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.storefront-page .shop-menu-tools { flex-wrap:wrap; }
+.storefront-page .shop-view-switch { gap:2px; padding:3px; border:1px solid #e1ebe5; border-radius:10px; background:#f6faf8; }
+.storefront-page .shop-view-switch button { padding:6px 9px; border:0; border-radius:7px; background:transparent; color:#31574b; font:inherit; }
+.storefront-page .shop-view-switch button[aria-pressed=true] { color:#fff; background:#31574b; }
+.storefront-page #storefrontMenu[data-layout=grid] ul { grid-template-columns:repeat(auto-fill,minmax(min(100%, max(230px, calc((100% - 36px) / 3))),1fr)); }
+.storefront-page #storefrontMenu[data-layout=grid] li { min-height:130px; padding:14px; padding-inline-end:52px; border-color:#e1ebe5; }
+.storefront-page #storefrontMenu[data-layout=grid] li.has-image { padding:14px; }
+.storefront-page #storefrontMenu[data-layout=grid] li > img { position:static; order:-1; width:100%; height:130px; background:#f6faf8; }
