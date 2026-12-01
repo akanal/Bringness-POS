@@ -549,19 +549,25 @@ async function search() {
     return data.restaurants;
   }
   let matches;
-  let alternative;
   try {
     if (testAlias) {
       const named = (await loadCatalog()).filter(shop => isTestShopName(shop.name));
       matches = named.length === 1 ? await loadCatalog(named[0].id) : [testAlias];
-      if (!named.length) {
-        const otherMode = delivery ? 'pickup' : 'delivery';
-        const otherShops = (await loadCatalog(null,otherMode)).filter(shop => isTestShopName(shop.name));
-        if (otherShops.length === 1) alternative = {id:otherShops[0].id,mode:otherMode};
-      }
     } else {
       const shops = await loadCatalog(restaurantKey);
       matches = restaurantKey ? shops : [...shops, ...testShops.filter(shop => !shops.some(real => isTestShopName(real.name)))];
+    }
+    const missingShop = testAlias ? matches[0] === testAlias : matches.length === 0;
+    if (restaurantKey && delivery && missingShop) {
+      const pickupShops = await loadCatalog(testAlias ? null : restaurantKey, 'pickup');
+      const available = pickupShops.filter(shop => shop.pickup === true
+        && (testAlias ? isTestShopName(shop.name) : String(shop.id) === restaurantKey));
+      if (available.length === 1) {
+        location.replace('/bestellen/?' + new URLSearchParams({
+          category, postcode, mode:'pickup', restaurant:available[0].id
+        }));
+        return;
+      }
     }
   } catch {
     status.textContent = 'Suche derzeit nicht verfügbar. Bitte erneut versuchen.';
@@ -570,15 +576,7 @@ async function search() {
   }
   if (restaurantKey) {
     const restaurant = matches.find(entry => String(entry.id ?? entry.name) === restaurantKey || (testAlias && isTestShopName(entry.name)));
-    if (alternative) {
-      await renderStorefront(undefined,mode,postcode);
-      document.getElementById('storefrontName').textContent = 'Bringness Testbetrieb';
-      status.textContent = delivery ? 'Für diese PLZ ist nur Abholung verfügbar. ' : 'Für diese PLZ ist nur Lieferung verfügbar. ';
-      const link = document.createElement('a');
-      link.href = '/bestellen/?' + new URLSearchParams({category,postcode,mode:alternative.mode,restaurant:alternative.id});
-      link.textContent = 'Speisekarte für ' + (delivery ? 'Abholung' : 'Lieferung') + ' öffnen';
-      status.append(link);
-    } else await renderStorefront(restaurant, mode, postcode);
+    await renderStorefront(restaurant, mode, postcode);
     return;
   }
   status.textContent = '';
@@ -840,7 +838,6 @@ if (hasSearch) {
     document.body.classList.add('storefront-page');
     storefront.hidden = false;
     setupStorefrontUI();
-    document.getElementById('storefrontBack').href = orderingUrl({category, mode: initialMode, postcode: initialPostcode});
     document.getElementById('menuFavorites').hidden = true;
   }
   if (marketCategory) {
@@ -1012,7 +1009,6 @@ function setupStorefrontUI() {
   layout.append(mobileBasketButton);
   basket.hidden=false;finish.hidden=true;document.getElementById('basketHeading').textContent='Warenkorb';
   const disclaimer=document.createElement('p');disclaimer.className='shop-checkout-note';disclaimer.textContent='Verfügbare Bestell- und Zahlungsarten werden vom Shop bereitgestellt.';basket.append(disclaimer);
-  const back=document.getElementById('storefrontBack');back.textContent='← Zurück zur Übersicht';back.href=orderingUrl({category,mode:initialMode,postcode:initialPostcode});
 }
 function updateStorefrontAvailability(opening) {
   const notice=document.getElementById('shopOpeningNotice');
