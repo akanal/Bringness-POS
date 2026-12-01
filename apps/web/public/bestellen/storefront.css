@@ -24,7 +24,7 @@
 .storefront-page #storefrontMenu li{position:relative;padding:20px 64px 20px 20px;border:1px solid #ededed;border-radius:12px;box-shadow:0 1px 6px #0000000e;display:flex;flex-direction:column;align-items:start;gap:10px;min-height:125px;box-sizing:border-box;background:#fff}
 .storefront-page #storefrontMenu li.has-image{padding-right:190px;min-height:190px}
 .storefront-page #storefrontMenu li[hidden],.storefront-page #storefrontMenu section[hidden]{display:none}
-.storefront-page #storefrontMenu li>strong{font-size:1.02rem;line-height:1.4;color:#111}
+.storefront-page .shop-product-title > strong{font-size:1.02rem;line-height:1.4;color:#111}
 .storefront-page #storefrontMenu li>span{font-size:.95rem;color:#ff7900;font-weight:700;order:2;margin-top:auto;padding-top:12px}
 .storefront-page #storefrontMenu li>p{font-size:.9rem;color:#646464;line-height:1.65;margin:0;max-width:620px}
 .storefront-page #storefrontMenu li>img{position:absolute;right:14px;top:14px;width:150px;height:145px;object-fit:contain;border-radius:7px;background:#f7fafb}
@@ -64,7 +64,7 @@
 .storefront-page .shop-closed-dialog button{background:#ff7900;color:#fff;border-radius:22px;font-size:.83rem}
 .storefront-page .shop-closed-dialog a{display:inline-block;margin:16px;color:#555;font-size:.8rem}
 @media(max-width:1000px){.storefront-page .shop-layout{grid-template-columns:minmax(0,1fr) 270px;gap:20px}.storefront-page #demoBasket{padding-left:16px}.storefront-page #storefrontMenu li.has-image{padding-right:145px}.storefront-page #storefrontMenu li>img{width:110px;height:115px}}
-@media(max-width:700px){.storefront-page main>section[aria-labelledby="results-heading"]{padding:18px 16px 40px}.storefront-page .shop-layout{grid-template-columns:1fr}.storefront-page #demoBasket{position:static;grid-row:2;min-height:0;border:1px solid #eee;padding:24px 18px;border-radius:14px}.storefront-page #storefrontCover{height:185px}.storefront-page #storefrontName{font-size:1.65rem}.storefront-page #storefrontCategories a{font-size:.82rem;padding:9px 16px}.storefront-page #storefrontMenu li.has-image{padding:16px 120px 16px 16px;min-height:165px}.storefront-page #storefrontMenu li>img{width:88px;height:105px}.storefront-page #storefrontMenu li>p{font-size:.8rem}.storefront-page #storefrontMenu li>strong{font-size:.91rem}}
+@media(max-width:700px){.storefront-page main>section[aria-labelledby="results-heading"]{padding:18px 16px 40px}.storefront-page .shop-layout{grid-template-columns:1fr}.storefront-page #demoBasket{position:static;grid-row:2;min-height:0;border:1px solid #eee;padding:24px 18px;border-radius:14px}.storefront-page #storefrontCover{height:185px}.storefront-page #storefrontName{font-size:1.65rem}.storefront-page #storefrontCategories a{font-size:.82rem;padding:9px 16px}.storefront-page #storefrontMenu li.has-image{padding:16px 120px 16px 16px;min-height:165px}.storefront-page #storefrontMenu li>img{width:88px;height:105px}.storefront-page #storefrontMenu li>p{font-size:.8rem}.storefront-page .shop-product-title > strong{font-size:.91rem}}
 
 /* Bringness accents; the existing basket and article layout stays intact. */
 .storefront-page #storefrontCategories a.active,.storefront-page #storefrontCategories a:hover{background:#31574b;color:#fff}
@@ -72,7 +72,9 @@
 .storefront-page #storefrontFavorite{color:#31574b}
 
 /* Shop assistance: product details, useful search and transparent cart totals. */
-.storefront-page .shop-product-info{display:inline-grid;place-items:center;width:20px;height:20px;padding:0;margin-left:7px;border:1px solid #6b8277;border-radius:50%;background:#fff;color:#31574b;font-size:12px;font-family:serif;vertical-align:middle;line-height:1}
+.storefront-page .shop-product-title{display:flex;align-items:center;gap:7px;max-width:100%}
+.storefront-page .shop-product-title > strong{min-width:0;overflow-wrap:anywhere}
+.storefront-page .shop-product-info{display:inline-grid;place-items:center;width:20px;height:20px;padding:0;border:1px solid #6b8277;border-radius:50%;background:#fff;color:#31574b;font-size:12px;font-family:serif;line-height:1;flex:none;position:static}
 .storefront-page .shop-product-info:hover{background:#31574b;color:#fff}
 .storefront-page .shop-menu-tools{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 10px;color:#7c837f;font-size:.75rem}
 .storefront-page .shop-menu-tools label{display:flex;gap:8px;align-items:center}
