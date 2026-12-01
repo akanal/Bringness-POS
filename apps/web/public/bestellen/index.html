@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=save-taste-shop-20261201">
+  <link rel="stylesheet" href="/bestellen/style.css?v=order-complete-20261201">
 
 </head>
 <body>
@@ -170,8 +170,9 @@
       <div id="restaurants" class="results"></div>
       <small id="saveTasteSource" hidden><a href="https://www.geonames.org/">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small>
       </div></div>
-      <section id="testTracking" hidden>
+      <section id="testTracking" class="order-completion" aria-labelledby="orderTrackingHeading" hidden>
         <h2 id="orderTrackingHeading">Status der letzten Testbestellung</h2>
+        <p id="orderTrackingNumber" hidden></p>
         <p id="testTrackingStatus" role="status"></p>
       </section>
       <aside id="demoBasket" hidden aria-labelledby="basketHeading">
@@ -197,7 +198,7 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=article-deposit-20261201" defer></script>
+<script src="/bestellen/preview.js?v=order-complete-20261201" defer></script>
 <script src="/bestellen/address-search.js?v=pos-domain-fix-20261130" defer></script>
 <script src="/bestellen/language.js?v=save-taste-shop-20261201" defer></script>
 </body>

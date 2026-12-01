@@ -264,6 +264,13 @@ let pendingOrder = null;
 let sending = false;
 const tracking = document.getElementById('testTracking');
 const trackingText = document.getElementById('testTrackingStatus');
+const trackingHeading = document.getElementById('orderTrackingHeading');
+const trackingNumber = document.getElementById('orderTrackingNumber');
+function showOrderConfirmation(orderId,orderNumber) {
+  trackingHeading.textContent = 'Danke für deine Bestellung!';
+  trackingNumber.textContent = 'Bestellnummer: ' + (orderNumber || orderId);
+  trackingNumber.hidden = false;
+}
 const trackingKey = 'bringness.portal.testTracking';
 const statusLabels = {
   open:'Eingegangen',kitchen:'Angenommen',preparing:'In Zubereitung',ready:'Abholbereit',
@@ -279,7 +286,8 @@ function followTestOrder(order) {
   clearTimeout(trackingTimer);
   tracked = order;
   tracking.hidden = false;
-  trackingText.textContent = '#' + order.orderId.slice(0,8) + ' · Eingegangen';
+  showOrderConfirmation(order.orderId,order.orderNumber);
+  trackingText.textContent = 'Testbestellung eingegangen';
   try { sessionStorage.setItem(trackingKey,JSON.stringify(order)); } catch {}
 
   async function refresh() {
@@ -296,7 +304,7 @@ function followTestOrder(order) {
       if (tracked !== order) return;
       const label = status === 'ready' && mode === 'delivery' ? 'Fertig zur Übergabe' : statusLabels[status];
       if (!label) throw Error();
-      trackingText.textContent = '#' + order.orderId.slice(0,8) + ' · ' + label;
+      trackingText.textContent = 'Testbestellung · ' + label;
       terminal = ['collected','delivered','cancelled'].includes(status);
     } catch {
       if (tracked !== order) return;
@@ -312,7 +320,7 @@ if (paymentReturn) {
   const [,kind,paymentRequest] = paymentReturn;
   const live = kind==='onlinezahlung';
   const paymentLabel = live ? 'Onlinezahlung' : 'Mollie-Testzahlung';
-  if (live) document.getElementById('orderTrackingHeading').textContent = 'Status deiner Abholbestellung';
+  trackingHeading.textContent = 'Zahlung wird geprüft';
   clearTimeout(trackingTimer);
   const paymentTracking = {};
   tracked = paymentTracking;
@@ -339,13 +347,15 @@ if (paymentReturn) {
           followTestOrder({orderId:payment.orderId,requestId:paymentRequest});
           return;
         }
-        const status = statusLabels[payment.fulfillmentStatus] ?? 'Online bezahlt';
-        trackingText.textContent = '#'+payment.orderId.slice(0,8)+' · '+status;
-        if (['collected','cancelled'].includes(payment.fulfillmentStatus)) return;
+        showOrderConfirmation(payment.orderId,payment.orderNumber);
+        const status = statusLabels[payment.fulfillmentStatus];
+        trackingText.textContent = status ? 'Online bezahlt · ' + status : 'Online bezahlt';
+        if (['collected','delivered','cancelled'].includes(payment.fulfillmentStatus)) return;
         trackingTimer = setTimeout(refreshPayment,5000);
         return;
       }
       if (['canceled','expired','failed','review'].includes(payment.status)) {
+        trackingHeading.textContent = 'Zahlung nicht bestätigt';
         trackingText.textContent = paymentLabel+' konnte nicht freigegeben werden.';
         return;
       }

@@ -112,6 +112,8 @@ assert.equal(document.querySelector('input[name=postcode]'),null);
 document.querySelector('#offers button').click();
 await settle(()=>!document.querySelector('#confirmation').hidden);
 assert.match(document.querySelector('#confirmation').textContent,/Abholcode [0-9A-F]{12}/);
+assert.match(document.querySelector('#confirmation').textContent,/Reservierungsnummer ST-[0-9A-F]{12}/);
+assert.equal(document.getElementById('pickup-shop').hidden,true);
 assert.match(document.querySelector('#confirmation img').src,/^data:image\/png;base64,/);
 assert.equal(document.querySelectorAll('#offers article').length,0);
 document.querySelector('#language').click();

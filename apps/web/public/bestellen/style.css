@@ -668,3 +668,8 @@ body[data-category=save-taste] [hidden] {display:none!important}
 .shop-categories [data-save-taste] span {background:transparent}
 .shop-categories [data-save-taste][aria-current=page] span {background:#fff6ec}
 #saveTasteSource:not([hidden]) {display:block;margin:.4rem 1rem .7rem;font-size:.7rem}
+
+.order-completion {box-sizing:border-box;border:1px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink);padding:clamp(18px,4vw,36px);margin-block:20px;overflow-wrap:anywhere}
+.order-completion[hidden] {display:none}
+.order-completion :is(h1,h2) {color:var(--sage);margin-block:0 .6rem}
+.order-completion-back {display:inline-flex;margin-top:1rem;background:var(--sage);color:#fff;border-radius:24px;padding:.55rem .9rem;text-decoration:none}
