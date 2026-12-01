@@ -21,3 +21,9 @@
 .pos-delivery-image img[hidden] { display:none; }
 .pos-delivery-dialog [aria-invalid=true] { outline:2px solid #b42318; outline-offset:2px; }
 .pos-delivery-field-error { flex-basis:100%; color:#b42318; font-size:.85rem; }
+
+.pos-save-taste-dialog {overflow:auto;padding:0 1rem 1rem}
+.pos-save-taste-dialog > form {max-height:none;gap:.55rem}
+.pos-save-taste-dialog form label {display:grid;gap:.25rem}
+.pos-save-taste-dialog form textarea {min-height:4rem}
+.pos-save-taste-dialog article {border-top:1px solid #dce5ee;padding:.5rem 0}

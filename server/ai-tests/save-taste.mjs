@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {Readable} from 'node:stream';
+import {readFileSync} from 'node:fs';
+import {JSDOM} from 'jsdom';
+import {PGlite} from '@electric-sql/pglite';
+import {handleSaveTaste,migrateSaveTaste} from '../save-taste.js';
+
+const db = new PGlite();
+const [shop,tenant,otherTenant] = Array.from({length:3},randomUUID);
+await db.exec('CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text)');
+await db.query("INSERT INTO restaurants VALUES ($1,$2,'Bäckerei')",[shop,tenant]);
+await migrateSaveTaste({query:sql=>db.exec(sql)});
+await migrateSaveTaste({query:sql=>db.exec(sql)});
+
+async function call(path,body,company = tenant) {
+  const request = Readable.from(body ? [JSON.stringify(body)] : []);
+  request.headers = {'content-type':'application/json'};
+  request.method = body ? 'POST' : 'GET';
+  let response;
+  await handleSaveTaste(request,{},new URL(path,'http://test'),db,{
+    owner:async()=>({company_id:company}),
+    json:(res,status,data)=>{response={status,...data};return true;}
+  });
+  return response;
+}
+const admin = '/api/v1/pos/save-taste?restaurantId='+shop;
+const publicPath = '/api/v1/save-taste';
+const list = publicPath+'?postcode=10551';
+const offer = {
+  action:'publish',title:'Überraschungstüte',details:'Backwaren',address:'Teststraße 1, Berlin',postcode:'10551',
+  priceCents:399,quantity:1,start:new Date(Date.now()+3600000).toISOString(),end:new Date(Date.now()+7200000).toISOString()
+};
+assert.equal((await call(admin,offer,otherTenant)).status,404);
+assert.equal((await call(admin,{...offer,end:offer.start})).status,400);
+assert.equal((await call(admin,offer)).status,201);
+assert.equal((await call(publicPath+'?postcode=20095')).offers.length,0);
+assert.equal((await call(publicPath+'?postcode=10553')).offers.length,1);
+const [published] = (await call(list)).offers;
+assert.equal(published.distanceKm,0);
+assert.equal(published.price_cents,399);
+const request = {offerId:published.id,requestId:randomUUID()};
+const requests = [request,{...request,requestId:randomUUID()}];
+const results = await Promise.all(requests.map(body=>call(publicPath,body)));
+const winner = results.findIndex(result=>result.status===200);
+assert.deepEqual(results.map(result=>result.status).sort(),[200,409]);
+const winningRequest = requests[winner];
+const {code} = results[winner].reservation;
+assert.equal((await call(publicPath,winningRequest)).reservation.code,code);
+assert.equal((await call(list)).offers.length,0);
+assert.equal((await call(admin,{action:'collect',code},otherTenant)).status,404);
+assert.equal((await call(admin,{action:'collect',code})).status,200);
+assert.deepEqual((await call(admin)).offers[0].reservations,[{code,collected:true}]);
+await call(admin,offer);
+const [paused] = (await call(list)).offers;
+assert.equal((await call(admin,{action:'pause',offerId:paused.id})).status,200);
+assert.equal((await call(list)).offers.length,0);
+await call(admin,offer);
+await db.query("UPDATE save_taste_offers SET pickup_start=now()-interval '2 hours',pickup_end=now()-interval '1 hour'");
+assert.equal((await call(list)).offers.length,0);
+await call(admin,offer);
+const asset = path => readFileSync(new URL('../../apps/web/public/bestellen/'+path,import.meta.url),'utf8');
+const {window} = new JSDOM(asset('save-taste.html'),{
+  url:'https://bringness.de/bestellen/save-taste.html?postcode=10551&mode=delivery&category=essen',
+  runScripts:'outside-only'
+});
+window.fetch = async (path,options) => {
+  const result = await call(path,options?.body && JSON.parse(options.body));
+  return {ok:result.status<400,status:result.status,json:async()=>JSON.parse(JSON.stringify(result))};
+};
+window.HTMLElement.prototype.scrollIntoView = () => {};
+const settle = async predicate => {
+  for (let attempt=0;attempt<50 && !predicate();attempt++) await new Promise(resolve=>setTimeout(resolve,10));
+  assert.ok(predicate());
+};
+window.eval(asset('save-taste.js'));
+const document = window.document;
+await settle(()=>document.querySelector('#offers button'));
+assert.match(document.querySelector('#offers').textContent,/Bäckerei/);
+document.querySelector('#offers button').click();
+assert.match(document.querySelector('#offers').textContent,/Überraschungstüte/);
+document.querySelector('#offers button').click();
+await settle(()=>!document.querySelector('#confirmation').hidden);
+assert.match(document.querySelector('#confirmation').textContent,/Abholcode [0-9A-F]{12}/);
+assert.equal(document.querySelectorAll('#offers article').length,0);
+document.querySelector('#language').click();
+assert.equal(document.querySelector('#pickup').textContent,'Pickup only');
+assert.match(document.querySelector('#confirmation').textContent,/Pickup code/);
+window.close();
+await db.close();
+console.log('Save & Taste: nearby shops, pickup windows, stock, retry, tenant isolation and collection passed.');
