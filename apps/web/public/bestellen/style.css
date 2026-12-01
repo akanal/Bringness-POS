@@ -620,7 +620,6 @@ body[data-category]:not([data-category=essen]) #restaurantHighlights .highlight-
 @media (max-width:700px) {
   .landing-page header nav[aria-label=Kasse] {display:flex;flex-wrap:wrap;gap:8px}
 }
-#restaurantEmptyActions[hidden] { display:none; }
 
 
 .search-page .restaurant-card { position:relative; }

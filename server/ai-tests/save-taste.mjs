@@ -82,7 +82,7 @@ assert.equal(listing.querySelector('[data-save-taste]').getAttribute('aria-curre
 assert.equal(listing.querySelector('#headerDelivery').hidden,true);
 assert.equal(listing.querySelector('#discoveryTitle').textContent,'Save & Taste');
 assert.equal(listing.querySelector('#restaurantControls').hidden,false);
-assert.equal(listing.querySelector('#restaurantEmptyActions').hidden,true);
+assert.equal(listing.querySelector('#restaurantEmptyActions'),null);
 assert.ok(listing.querySelector('#orderingMenu #saveTasteSource'));
 assert.match(listing.querySelector('#discoveryImage').src,/save-taste-cutout\.webp$/);
 const card = listing.querySelector('#restaurants article');
@@ -106,6 +106,7 @@ const document = window.document;
 await settle(()=>document.querySelector('#offers button'));
 assert.match(document.querySelector('#offers').textContent,/Überraschungstüte/);
 assert.equal(document.querySelector('h1').textContent,'Bäckerei');
+assert.match(document.querySelector('#offers dl').textContent,/Abholadresse.*Abholzeit/);
 assert.match(document.querySelector('#shops').href,/category=save-taste/);
 assert.equal(document.querySelector('input[name=postcode]'),null);
 document.querySelector('#offers button').click();
