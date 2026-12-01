@@ -163,7 +163,7 @@ const catalogRequests = [];
 aliasPage.window.fetch = async path => {
   const requestedId = new URL(path,aliasUrl).searchParams.get('restaurantId');
   catalogRequests.push(requestedId);
-  return {ok:true,json:async()=>({restaurants:[{...delivery,name:'Bringness-Testbetrieb'}]})};
+  return {ok:true,json:async()=>({restaurants:[{...delivery,name:'Bringness Testbetrieb'}]})};
 };
 aliasPage.window.eval(storefront('preview.js'));
 await new Promise(resolve => setTimeout(resolve,0));
@@ -218,3 +218,16 @@ await new Promise(resolve => setTimeout(resolve,0));
 assert.equal(saves,1);
 assert.match(saveStatus.textContent,/gespeichert/);
 settingsWindow.close();
+
+const unavailableMode = new JSDOM(storefront('index.html'),{url:aliasUrl,runScripts:'outside-only'});
+unavailableMode.window.fetch = async path => {
+  const pickup = new URL(path,aliasUrl).searchParams.get('mode') === 'pickup';
+  return {ok:true,json:async()=>({restaurants:pickup ? [{...delivery,name:'Bringness Testbetrieb'}] : []})};
+};
+unavailableMode.window.eval(storefront('preview.js'));
+await new Promise(resolve => setTimeout(resolve,0));
+const alternativeLink = unavailableMode.window.document.querySelector('#status a');
+assert.equal(new URL(alternativeLink.href).searchParams.get('restaurant'),restaurantId);
+assert.equal(new URL(alternativeLink.href).searchParams.get('mode'),'pickup');
+assert.equal(new URL(alternativeLink.href).searchParams.has('demo'),false);
+unavailableMode.window.close();
