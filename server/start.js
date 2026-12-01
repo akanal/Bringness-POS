@@ -1,3 +1,4 @@
+import {createDeliveryPaymentRuntime} from './delivery-payment-runtime.js';
 import {createCashReversal,migrateCashReversal} from './cash-reversal.js';
 import {createPartialSettlement} from './partial-settlement.js';
 import {createPosSetup,migratePosSetup} from './pos-setup.js';
@@ -113,6 +114,11 @@ const documentsRuntime=createShopDocumentsRuntime(platformGatewayPool,{enabled:a
 let imageStore=null;
 if(appMode!=='ai'&&!isolatedPreview())try{imageStore=await configuredIdriveDocumentStore(process.env,{objectKey:marketplaceImageKey});}catch{console.error('Product image storage unavailable.');}
 const imageRuntime=createMarketplaceImagesRuntime(platformGatewayPool,{enabled:marketplaceEnabled(process.env,appMode)&&!isolatedPreview(),store:imageStore});
+const deliveryPayment = createDeliveryPaymentRuntime(platformGatewayPool,{
+  enabled:appMode!=='ai' && !isolatedPreview() && process.env.BRINGNESS_DELIVERY_LIVE_CHECKOUT==='true',
+  origin:process.env.BRINGNESS_DELIVERY_LIVE_CHECKOUT_ORIGIN,
+  restaurantId:process.env.BRINGNESS_DELIVERY_LIVE_RESTAURANT_ID
+});
 const handlePlatformAiGateway=createPlatformAiGateway(platformGatewayPool);
 const handlePosAdminOverview=createPosAdminOverview(platformGatewayPool);
 const handleProductPhotos=createProductPhotos(platformGatewayPool);
@@ -199,6 +205,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handleAdminAuditExport(req,res)) return;
       if (await handleBillingTerms(req,res)) return;
       if (await handlePlatformAiGateway(req,res)) return;
+      if (await deliveryPayment.handle(req,res)) return;
       if (await handlePosSetup(req,res)) return;
       if (await handlePlaceTerminology(req,res)) return;
       if (await handleMenuImport(req,res)) return;
@@ -314,6 +321,7 @@ async function migrateWithRetry(){
       await migrateOnlineRegisters(platformGatewayPool);
       await migrateMenuImport(platformGatewayPool);
       await migratePosSetup(platformGatewayPool);
+      await deliveryPayment.migrate();
       await migratePlaceTerminology(platformGatewayPool);
       await migratePosDiagnosticReports(platformGatewayPool);
       await cleanupPosDiagnosticReports(platformGatewayPool);

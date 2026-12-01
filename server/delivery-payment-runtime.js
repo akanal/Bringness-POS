@@ -1,0 +1,66 @@
+import {createDeliveryCheckout,migrateDeliveryCheckout} from './delivery-checkout.js';
+import {createDeliveryMerchant,migrateDeliveryMerchant} from './delivery-merchant.js';
+import {advanceDeliveryOrder} from './delivery-portal-test-orders.js';
+import {createHash} from 'node:crypto';
+
+const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const postcodePattern = /^\d{5}$/;
+const routes = new Map([
+  ['/api/v1/delivery-portal/checkout','start'],
+  ['/api/v1/delivery-portal/payment-status','status'],
+  ['/api/v1/delivery-portal/payment-webhook','webhook'],
+  ['/api/v1/pos/delivery-portal/pickup-status','pickup'],
+  ['/api/v1/pos/delivery-portal/merchant','merchant'],
+  ['/api/v1/delivery-portal/availability','availability']
+]);
+const merchantAccess = `SELECT r.id FROM restaurants r JOIN users u ON u.company_id=r.company_id
+  JOIN sessions s ON s.user_id=u.id WHERE r.id=$1 AND s.token_hash=$2
+  AND s.expires_at>clock_timestamp() AND u.status='active' AND u.role IN ('owner','admin')
+  AND NOT coalesce(u.must_change_password,false)`;
+
+export function createDeliveryPaymentRuntime(db,{enabled=false,origin,restaurantId}={}) {
+  const valid = enabled && idPattern.test(restaurantId ?? '') && /^https:\/\/[a-z\d.-]+\/?$/i.test(origin ?? '');
+  const checkout = valid && createDeliveryCheckout(db,{
+    idPattern,postcodePattern,origin,liveRestaurantId:restaurantId,mode:'live'
+  });
+  const merchant = createDeliveryMerchant(db,{access:merchantAccess});
+  let ready = false;
+  return {
+    async migrate() {
+      if (!checkout) return;
+      await migrateDeliveryMerchant(db);
+      await migrateDeliveryCheckout(db);
+      ready = true;
+    },
+    async handle(req,res) {
+      const url = new URL(req.url,'http://localhost');
+      const action = routes.get(url.pathname);
+      if (!action) return false;
+      const send = (status,data) => {
+        res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});
+        res.end(JSON.stringify(data));
+        return true;
+      };
+      if (!ready) return send(404,{error:'Onlinezahlung ist derzeit nicht verfügbar.'});
+      const selectedId = url.searchParams.get('restaurantId');
+      const eligible = selectedId?.toLowerCase()===restaurantId.toLowerCase();
+      if (action==='availability') {
+        if (req.method!=='GET') return send(405,{error:'Methode nicht erlaubt.'});
+        if (!eligible) return send(200,{onlinePickup:false});
+        const {rows} = await db.query(`SELECT 1 FROM pos_delivery_merchants m
+          JOIN center_mollie_credentials c USING (restaurant_id,organization_id,profile_id)
+          WHERE m.restaurant_id=$1 AND m.verified_at>now()-interval '24 hours'
+            AND c.verified_at IS NOT NULL`,[restaurantId]);
+        return send(200,{onlinePickup:rows.length>0});
+      }
+      if (action==='merchant') {
+        if (!eligible) return send(404,{error:'Standort nicht verfügbar.'});
+        const token = /^Bearer ([^\s]{1,512})$/i.exec(req.headers.authorization ?? '')?.[1];
+        if (!token) return send(401,{error:'Bitte anmelden.'});
+        return merchant(req,send,restaurantId,createHash('sha256').update(token).digest('hex'));
+      }
+      if (action==='pickup') return advanceDeliveryOrder(db,req,send,idPattern,{live:true});
+      return checkout(req,send,action);
+    }
+  };
+}

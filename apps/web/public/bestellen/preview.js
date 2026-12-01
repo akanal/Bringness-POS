@@ -82,7 +82,14 @@ async function renderStorefront(restaurant, mode, postcode) {
 
   try {
     const menu = restaurant.menu;
-    const checkout = {basketPreview:true};
+    const checkout = {basketPreview:true,openingStatus:restaurant.openingStatus};
+    if (!demo && !delivery && restaurant.pickup === true) {
+      const query = new URLSearchParams({restaurantId:restaurant.id});
+      const availability = await fetch('/api/v1/delivery-portal/availability?' + query)
+        .then(response => response.ok ? response.json() : null).catch(() => null);
+      checkout.onlinePickup = availability?.onlinePickup === true;
+      checkout.basketPreview = !checkout.onlinePickup;
+    }
     const profile = restaurant.shopProfile ?? {};
     updateStorefrontAvailability(restaurant.openingStatus);
     document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
