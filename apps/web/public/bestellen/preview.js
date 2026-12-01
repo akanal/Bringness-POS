@@ -85,7 +85,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     const checkout = {basketPreview:true};
     const profile = restaurant.shopProfile ?? {};
     updateStorefrontAvailability(restaurant.openingStatus);
-    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Dieser Shop hat noch keine Bestellung oder Zahlung freigeschaltet.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
+    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
     for (const link of document.querySelectorAll('.shop-fulfillment a')) {
       link.setAttribute('aria-current', String(link.dataset.mode === mode));
       link.classList.toggle('active', link.dataset.mode === mode);
@@ -157,6 +157,12 @@ async function renderStorefront(restaurant, mode, postcode) {
       item.className = 'shop-product';
       item.shopDish = dish;
       item.dataset.search = (dish.name + ' ' + (dish.description || '')).toLocaleLowerCase('de');
+      if (dish.depositCents > 0) {
+        const deposit = document.createElement('small');
+        deposit.className = 'shop-product-deposit';
+        deposit.textContent = ' + ' + money.format(dish.depositCents / 100) + ' Pfand';
+        price.append(deposit);
+      }
       item.append(titleRow, price);
       if (dish.image && typeof dish.image === 'string' && (/^(https:\/\/|\/(?!\/)|data:image\/(?:jpeg|png|webp);base64,)/.test(dish.image))) {
         const image = document.createElement('img'); image.src = dish.image; image.alt = dish.name; image.loading = 'lazy'; image.decoding = 'async';
@@ -371,6 +377,7 @@ function renderBasket() {
   addressFields.disabled = addressFields.hidden || Boolean(pendingOrder);
   document.getElementById('basketRestaurant').textContent = restaurant.name + (delivery ? ' · Lieferung' : ' · Abholung');
   let subtotal = 0;
+  let deposit = 0;
   for (const [dish, quantity] of quantities) {
     const row = document.createElement('li');
     const remove = document.createElement('button');
@@ -404,6 +411,7 @@ function renderBasket() {
     } else row.append(remove);
     basketItems.append(row);
     subtotal += dish.cents * quantity;
+    deposit += (dish.depositCents ?? 0) * quantity;
   }
   const fee = delivery ? restaurant.feeCents : 0;
   const missing = delivery ? Math.max(0,restaurant.minimumCents - subtotal) : 0;
@@ -411,6 +419,7 @@ function renderBasket() {
     const count=[...quantities.values()].reduce((a,b)=>a+b,0);
     const summary = document.getElementById('shopBasketSummary');
     const values = [[count + ' Artikel', money.format(subtotal / 100)], [delivery ? 'Liefergebühr' : 'Abholung', money.format(fee / 100)]];
+    if (deposit) values.push(['Pfand',money.format(deposit / 100)]);
     const taxes = new Map();
     for (const [dish, quantity] of quantities) {
       if (dish.taxRate == null) continue;
@@ -432,11 +441,11 @@ function renderBasket() {
     const progress=document.getElementById('shopBasketProgress');progress.hidden=!delivery||!restaurant.minimumCents;
     progress.max=Math.max(1,restaurant.minimumCents||1);progress.value=Math.min(subtotal,progress.max);progress.setAttribute('aria-label','Mindestbestellwert erreicht zu '+Math.min(100,Math.round(subtotal/progress.max*100))+' Prozent');
   }
-  basketTotal.textContent = 'Gesamt ' + money.format((subtotal + fee) / 100) +
+  basketTotal.textContent = 'Gesamt ' + money.format((subtotal + fee + deposit) / 100) +
     (fee && !restaurantKey ? ' · inkl. ' + money.format(fee / 100) + ' Lieferung' : '');
   if (mobileBasketButton) {
     const count = [...quantities.values()].reduce((sum,qty) => sum + qty,0);
-    mobileBasketButton.textContent = 'Warenkorb · ' + count + ' · ' + money.format((subtotal + fee) / 100);
+    mobileBasketButton.textContent = 'Warenkorb · ' + count + ' · ' + money.format((subtotal + fee + deposit) / 100);
   }
   document.getElementById('basketMinimum').textContent = missing
     ? 'Zum Mindestbestellwert fehlen ' + money.format(missing / 100) + '.' : '';
@@ -473,7 +482,7 @@ finish.addEventListener('click', async () => {
     mode:delivery ? 'delivery' : 'pickup',
     address,
     items:[...quantities].map(([dish,qty])=>({id:dish.id,qty})),
-    expectedTotalCents:[...quantities].reduce((sum,[dish,qty])=>sum+dish.cents*qty,0) +
+    expectedTotalCents:[...quantities].reduce((sum,[dish,qty])=>sum+(dish.cents+(dish.depositCents ?? 0))*qty,0) +
       (delivery ? restaurant.feeCents : 0)
   };
   sending = true;
@@ -996,7 +1005,7 @@ if (!hasSearch) {
 
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=fixed-info-20261201'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=article-deposit-20261201'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;

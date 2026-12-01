@@ -12,6 +12,7 @@ await db.exec(`
     price_cents int,tax_rate numeric,active boolean,ai_stock_available boolean,image_url text);
   CREATE TABLE users(id uuid PRIMARY KEY,company_id uuid,role text,status text,must_change_password boolean);
   CREATE TABLE sessions(user_id uuid,token_hash text,expires_at timestamptz);
+  CREATE TABLE pos_deposit_rules(product_id uuid PRIMARY KEY,amount_cents int,units int);
 `);
 await migratePosDeliveryCatalog(db);
 await migratePosDeliveryCatalog(db);
@@ -23,6 +24,8 @@ await db.query("INSERT INTO categories VALUES ($1,$2,'Speisen',true,1)",[group,r
 await db.query(`INSERT INTO products VALUES
   ($1,$3,$4,'Artikel A',NULL,1234,7,true,true,NULL),
   ($2,$3,$4,'Artikel B',NULL,567,19,true,true,NULL)`,[first,second,restaurantId,group]);
+
+await db.query('INSERT INTO pos_deposit_rules VALUES ($1,25,2)',[first]);
 
 async function call(url, body, signedIn = true) {
   const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
@@ -55,6 +58,7 @@ assert.deepEqual(delivery.shopProfile,{cover:picture,logo:picture});
 assert.equal(delivery.delivery,true);
 assert.equal(delivery.pickup,true);
 assert.equal(delivery.feeCents,150);
+assert.equal(delivery.menu[0].depositCents,50);
 assert.deepEqual(delivery.menu.map(item => [item.id,item.cents,item.taxRate]),[[first,1234,7]]);
 assert.deepEqual((await call(publicUrl+'pickup')).restaurants[0].menu.map(item => item.id),[second]);
 await db.query('UPDATE products SET price_cents=1500 WHERE id=$1',[first]);
@@ -82,11 +86,13 @@ await new Promise(resolve => setTimeout(resolve,0));
 const document = window.document;
 assert.equal(document.querySelector('#storefrontName').textContent,'Testbetrieb');
 assert.equal(document.querySelector('.shop-fulfillment a[data-mode=pickup]').hidden,true);
+assert.match(document.querySelector('.shop-product-deposit').textContent,/0,50.*Pfand/);
 document.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').click();
-assert.match(document.querySelector('#basketTotal').textContent,/13,84/);
+assert.match(document.querySelector('#basketTotal').textContent,/14,34/);
+assert.match(document.querySelector('#shopBasketSummary').textContent,/Pfand0,50/);
 assert.match(document.querySelector('#shopBasketSummary').textContent,/MwSt.*7 %.*0,81/);
 document.querySelector('.shop-quantity button:last-child').click();
-assert.match(document.querySelector('#basketTotal').textContent,/26,18/);
+assert.match(document.querySelector('#basketTotal').textContent,/27,18/);
 assert.equal(document.querySelector('#finishDemo').hidden,true);
 const viewButtons = [...window.document.querySelectorAll('.shop-view-switch button')];
 assert.equal(viewButtons[0].getAttribute('aria-pressed'),'true');

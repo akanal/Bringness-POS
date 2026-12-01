@@ -133,12 +133,14 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     FROM pos_delivery_catalog s JOIN restaurants r ON r.id=s.restaurant_id
     JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,
-        'cents',p.price_cents,'taxRate',p.tax_rate,'category',c.name,'image',p.image_url)
+        'cents',p.price_cents,'taxRate',p.tax_rate,'category',c.name,'image',p.image_url,
+        'depositCents',coalesce(d.amount_cents * d.units,0))
         ORDER BY c.sort_order,c.name,p.name,p.id)
         FILTER (WHERE $4::uuid IS NOT NULL AND rule.mode IN ($2,'both')) AS items,
         bool_or(rule.mode IN ('delivery','both')) AS delivery,
         bool_or(rule.mode IN ('pickup','both')) AS pickup
       ${products}
+      LEFT JOIN pos_deposit_rules d ON d.product_id=p.id
       CROSS JOIN LATERAL (SELECT coalesce(s.settings->'items'->>p.id::text,s.settings->'groups'->>c.id::text) AS mode) rule
       WHERE p.restaurant_id=r.id AND ${visible}
       HAVING bool_or(rule.mode IN ($2,'both'))

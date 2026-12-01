@@ -26,6 +26,7 @@
 .storefront-page #storefrontMenu li[hidden],.storefront-page #storefrontMenu section[hidden]{display:none}
 .storefront-page .shop-product-title > strong{font-size:1.02rem;line-height:1.4;color:#111}
 .storefront-page #storefrontMenu li>span{font-size:.95rem;color:#ff7900;font-weight:700;order:2;margin-top:auto;padding-top:12px}
+.storefront-page .shop-product-deposit{color:#4b6358;font-size:.78rem;font-weight:600}
 .storefront-page #storefrontMenu li>p{font-size:.9rem;color:#646464;line-height:1.65;margin:0;max-width:620px}
 .storefront-page #storefrontMenu li>img{position:absolute;right:14px;top:14px;width:150px;height:145px;object-fit:contain;border-radius:7px;background:#f7fafb}
 .storefront-page #storefrontMenu li>button{position:absolute;z-index:1;top:14px;right:14px;width:32px;height:32px;padding:0;display:grid;place-items:center;font-size:24px;font-weight:400;border-radius:4px;background:#f0f0f0;color:#777;border:0}
