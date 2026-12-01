@@ -219,15 +219,34 @@ assert.equal(saves,1);
 assert.match(saveStatus.textContent,/gespeichert/);
 settingsWindow.close();
 
-const unavailableMode = new JSDOM(storefront('index.html'),{url:aliasUrl,runScripts:'outside-only'});
-unavailableMode.window.fetch = async path => {
+const pickupShop = {...delivery,name:'Bringness Testbetrieb',delivery:false,pickup:true};
+const pickupCatalog = async path => {
   const pickup = new URL(path,aliasUrl).searchParams.get('mode') === 'pickup';
-  return {ok:true,json:async()=>({restaurants:pickup ? [{...delivery,name:'Bringness Testbetrieb'}] : []})};
+  return {ok:true,json:async()=>({restaurants:pickup ? [pickupShop] : []})};
 };
-unavailableMode.window.eval(storefront('preview.js'));
-await new Promise(resolve => setTimeout(resolve,0));
-const alternativeLink = unavailableMode.window.document.querySelector('#status a');
-assert.equal(new URL(alternativeLink.href).searchParams.get('restaurant'),restaurantId);
-assert.equal(new URL(alternativeLink.href).searchParams.get('mode'),'pickup');
-assert.equal(new URL(alternativeLink.href).searchParams.has('demo'),false);
-unavailableMode.window.close();
+for (const url of [aliasUrl, aliasUrl.replace('Bringness-Testbetrieb',restaurantId)]) {
+  const unavailableMode = new JSDOM(storefront('index.html'),{url,runScripts:'outside-only'});
+  unavailableMode.window.fetch = pickupCatalog;
+  let target;
+  unavailableMode.window.testLocation = {
+    search:new URL(url).search, hash:'', replace:path => { target = new URL(path,url); }
+  };
+  unavailableMode.window.eval('(location => {' + storefront('preview.js') + '\n})(testLocation)');
+  await new Promise(resolve => setTimeout(resolve,0));
+  assert.equal(target.searchParams.get('restaurant'),restaurantId);
+  assert.equal(target.searchParams.get('postcode'),new URL(url).searchParams.get('postcode'));
+  assert.equal(target.searchParams.get('mode'),'pickup');
+  assert.equal(target.searchParams.has('demo'),false);
+  unavailableMode.window.close();
+
+  const pickupPage = new JSDOM(storefront('index.html'),{url:target.href,runScripts:'outside-only'});
+  pickupPage.window.fetch = pickupCatalog;
+  pickupPage.window.eval(storefront('preview.js'));
+  await new Promise(resolve => setTimeout(resolve,0));
+  const pickupDocument = pickupPage.window.document;
+  assert.match(pickupDocument.querySelector('#storefrontMenu').textContent,/Artikel A/);
+  assert.equal(pickupDocument.querySelector('#storefrontBack'),null);
+  assert.deepEqual([...pickupDocument.querySelectorAll('.shop-fulfillment a:not([hidden])')]
+    .map(link => link.dataset.mode),['pickup']);
+  pickupPage.window.close();
+}
