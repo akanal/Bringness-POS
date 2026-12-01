@@ -1,0 +1,24 @@
+:root {
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #23342b;
+  background: #f7f8f4;
+}
+* {box-sizing:border-box}
+body {margin:0}
+header, main {max-width:70rem;margin:auto;padding:1.25rem}
+header {display:flex;justify-content:space-between;align-items:center}
+header a {color:#963c15;font-weight:800;font-size:1.4rem}
+.rescue-heading {display:flex;justify-content:space-between;align-items:center;background:#e4edde;border-radius:20px;padding:1rem 1.5rem;margin-bottom:1.25rem}
+.rescue-heading h1 {margin:0;font-size:clamp(1.7rem,5vw,2.7rem)}
+.rescue-heading p {margin:.3rem 0 0;font-weight:650}
+.rescue-heading img {object-fit:contain;max-width:27%;border-radius:16px}
+form {display:flex;flex-wrap:wrap;align-items:end;gap:.75rem}
+label {display:grid;gap:.25rem}
+input, button {font:inherit;border:1px solid #87978a;border-radius:9px;padding:.55rem .85rem}
+button {background:#24483d;color:white;cursor:pointer}
+button:disabled {opacity:.65;cursor:wait}
+#shops {margin-bottom:1rem}
+#offers {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem}
+article, #confirmation {background:white;border:1px solid #d5ded6;border-radius:14px;padding:1.15rem;overflow-wrap:anywhere}
+article h2, #confirmation h2 {margin-top:0;font-size:1.25rem}
+#confirmation {margin-top:1rem;border-color:#789682}

@@ -765,7 +765,7 @@ if (demo) {
   document.querySelector('.brand').href = '/bestellen/?demo=1';
 }
 
-const categoryLinks = Array.from(document.querySelectorAll('.shop-categories a'));
+const categoryLinks = Array.from(document.querySelectorAll('.shop-categories a[data-category]'));
 const activeCategory = categoryLinks.find(link => link.dataset.category === category);
 const marketCategory = activeCategory && category !== 'essen';
 document.body.classList.toggle('landing-page', !hasSearch);
@@ -776,6 +776,12 @@ for (const link of categoryLinks) {
   if (hasSearch) Object.assign(filters, {mode: initialMode, postcode: initialPostcode});
   link.href = orderingUrl(filters);
   if (link === activeCategory) link.setAttribute('aria-current', 'page');
+}
+const saveTasteLink = document.querySelector('[data-save-taste]');
+if (hasSearch && saveTasteLink) {
+  saveTasteLink.href = '/bestellen/save-taste.html?' + new URLSearchParams({
+    postcode: initialPostcode, category, mode: initialMode, ...(demo ? {demo:'1'} : {})
+  });
 }
 if (marketCategory && hasSearch) {
   document.getElementById('discoveryImage').src = '/bestellen/categories/' + category + '.png';

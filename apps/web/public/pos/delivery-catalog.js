@@ -296,5 +296,6 @@
     button.onclick = open;
     card.append(button);
     area.prepend(card);
+    window.bnRenderSaveTaste?.(area);
   };
 })();

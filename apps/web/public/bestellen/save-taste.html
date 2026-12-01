@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Save &amp; Taste · Bringness</title>
+  <link rel="stylesheet" href="/bestellen/save-taste.css">
+  <script src="/bestellen/save-taste.js" defer></script>
+</head>
+<body>
+  <header><a id="back" href="/bestellen/">Bringness</a><button type="button" id="language">English</button></header>
+  <main>
+    <div class="rescue-heading">
+      <div>
+        <h1>Save &amp; Taste</h1>
+        <p id="pickup">Nur Abholung</p>
+      </div>
+      <img src="/bestellen/categories/save-taste.webp" alt="" width="104" height="104">
+    </div>
+    <form id="search">
+      <label id="location-label">Postleitzahl <input name="postcode" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required></label>
+      <button id="find">Angebote finden</button>
+    </form>
+    <p id="status" role="status"></p>
+    <button id="shops" type="button" hidden>Alle Shops</button>
+    <section id="offers" aria-label="Save &amp; Taste"></section>
+    <section id="confirmation" role="status" hidden></section>
+    <footer><small><a href="https://www.geonames.org/">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small></footer>
+  </main>
+</body>
+</html>

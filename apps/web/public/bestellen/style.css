@@ -646,3 +646,18 @@ body[data-category]:not([data-category=essen]) #restaurantHighlights .highlight-
 }
 
 .closed-storefront :is(.shop-search,.shop-menu-tools) { display:none; }
+
+/* The reserved column on the left keeps Save & Taste centred. */
+.search-page:not(.storefront-page) .shop-categories:not([hidden]):has([data-save-taste]) {
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  justify-items:center;
+  gap:12px;
+}
+.shop-categories:has([data-save-taste]) a[data-category=essen] {grid-column:2}
+.shop-categories [data-save-taste] span {background:#e5eee1}
+@media(max-width:700px) {
+  .search-page:not(.storefront-page) .shop-categories:not([hidden]):has([data-save-taste]) {grid-template-columns:repeat(3,minmax(0,1fr));row-gap:16px}
+  .shop-categories:has([data-save-taste]) a[data-category=essen] {grid-column:1}
+  .shop-categories [data-save-taste] {grid-column:2;grid-row:1}
+}

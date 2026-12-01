@@ -1,3 +1,4 @@
+import {handleSaveTaste, migrateSaveTaste} from './save-taste.js';
 import { handlePosDeliveryCatalog, migratePosDeliveryCatalog } from './pos-delivery-catalog.js';
 import {depositQuote} from './pos-deposit.js';
 import {orderNumber} from './order-number.js';
@@ -37,6 +38,7 @@ async function owner(req,res,db=pool){
 
 export async function migrateRestaurantOwnerFeatures(){
   await migratePosDeliveryCatalog(pool);
+  await migrateSaveTaste(pool);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS product_extras(
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -85,6 +87,8 @@ async function ensureProductOwner(productId,companyId,db=pool){
 export async function handleRestaurantOwnerFeature(req,res,{db=pool}={}){
   const pool=db;
   const url=new URL(req.url,"http://local"),p=url.pathname;
+
+  if (await handleSaveTaste(req,res,url,db,{owner,json})) return true;
 
   if (await handlePosDeliveryCatalog(req,res,url,db,{
     json,
