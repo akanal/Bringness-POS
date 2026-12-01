@@ -1,24 +1,98 @@
-:root {
-  font: 16px/1.5 system-ui, sans-serif;
-  color: #23342b;
-  background: #f7f8f4;
+.save-taste-page .save-taste-content {
+  box-sizing:border-box;
+  width:100%;
+  max-width:1440px;
+  margin-inline:auto;
+  padding:30px 28px 48px;
 }
-* {box-sizing:border-box}
-body {margin:0}
-header, main {max-width:70rem;margin:auto;padding:1.25rem}
-header {display:flex;justify-content:space-between;align-items:center}
-header a {color:#963c15;font-weight:800;font-size:1.4rem}
-.rescue-heading {display:flex;justify-content:space-between;align-items:center;background:#e4edde;border-radius:20px;padding:1rem 1.5rem;margin-bottom:1.25rem}
-.rescue-heading h1 {margin:0;font-size:clamp(1.7rem,5vw,2.7rem)}
-.rescue-heading p {margin:.3rem 0 0;font-weight:650}
-.rescue-heading img {object-fit:contain;max-width:27%;border-radius:16px}
-form {display:flex;flex-wrap:wrap;align-items:end;gap:.75rem}
-label {display:grid;gap:.25rem}
-input, button {font:inherit;border:1px solid #87978a;border-radius:9px;padding:.55rem .85rem}
-button {background:#24483d;color:white;cursor:pointer}
-button:disabled {opacity:.65;cursor:wait}
-#shops {margin-bottom:1rem}
-#offers {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem}
-article, #confirmation {background:white;border:1px solid #d5ded6;border-radius:14px;padding:1.15rem;overflow-wrap:anywhere}
-article h2, #confirmation h2 {margin-top:0;font-size:1.25rem}
-#confirmation {margin-top:1rem;border-color:#789682}
+.save-taste-page #language {
+  color:var(--ink);
+  background:var(--paper);
+  cursor:pointer;
+}
+.save-taste-page .rescue-heading {
+  position:relative;
+  isolation:isolate;
+  display:flex;
+  align-items:center;
+  box-sizing:border-box;
+  overflow:hidden;
+  min-height:236px;
+  padding:32px 36px;
+  margin-bottom:24px;
+  border-radius:18px;
+  background:#213e33;
+  color:#fffdf7;
+}
+.save-taste-page .rescue-heading div {position:relative;z-index:1;max-width:60%}
+.save-taste-page .rescue-heading h1 {
+  margin:0;
+  font-size:clamp(1.7rem,2.7vw,2.35rem);
+  font-weight:650;
+  line-height:1.12;
+  letter-spacing:-.035em;
+}
+.save-taste-page .rescue-heading p {margin:.65rem 0 0;color:#e3ecde}
+.save-taste-page .rescue-heading img {
+  position:absolute;
+  inset-block:0;
+  inset-inline-end:0;
+  width:57%;
+  height:100%;
+  object-fit:cover;
+  object-position:center 45%;
+  mask-image:linear-gradient(to right,transparent,#000 38%);
+}
+.save-taste-page #search {
+  box-sizing:border-box;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:end;
+  gap:.75rem;
+  padding:16px;
+  border:1px solid var(--line);
+  border-radius:14px;
+}
+.save-taste-page #location-label {display:grid;gap:.3rem;flex:0 1 15rem}
+.save-taste-page input {width:100%;box-sizing:border-box}
+.save-taste-page #find,.save-taste-page #shops,.save-taste-page article button {
+  background:var(--sage);
+  color:#fff;
+  border:1px solid transparent;
+  border-radius:24px;
+  padding:.55rem .9rem;
+  font:inherit;
+  cursor:pointer;
+}
+.save-taste-page button:disabled {opacity:.65;cursor:wait}
+.save-taste-page #status:empty {display:none}
+.save-taste-page #status:not(:empty) {
+  padding:16px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:var(--paper);
+}
+.save-taste-page #shops {margin:1rem 0}
+.save-taste-page #offers {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));
+  gap:1rem;
+}
+.save-taste-page article,.save-taste-page #confirmation {
+  box-sizing:border-box;
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:1.15rem;
+  overflow-wrap:anywhere;
+}
+.save-taste-page article h2,.save-taste-page #confirmation h2 {margin-top:0;font-size:1.15rem}
+.save-taste-page #confirmation {margin-top:1rem;border-color:var(--sage)}
+.save-taste-page footer {margin-top:1rem;text-align:start}
+.save-taste-page footer a {color:var(--muted)}
+@media(max-width:700px) {
+  .save-taste-page .save-taste-content {padding:20px 16px 40px}
+  .save-taste-page .rescue-heading {min-height:180px;padding:24px 18px}
+  .save-taste-page .rescue-heading img {width:60%}
+  .save-taste-page #location-label {flex:1}
+}
