@@ -36,6 +36,14 @@
       </form>
       <p role="status"></p>
       <h3>Angebote und Reservierungen</h3>
+      <form data-pickup-scan>
+        <label>Abholcode scannen oder eingeben
+          <input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" pattern="[A-Fa-f0-9]{12}" aria-describedby="save-taste-scan-hint">
+        </label>
+        <small id="save-taste-scan-hint">Verwende einen QR-Scanner mit Tastatureingabe. Ohne Scanner kannst du den Code eingeben oder den Eintrag in der Liste bestätigen.</small>
+        <p data-scan-status role="status"></p>
+        <button>Abholung bestätigen</button>
+      </form>
       <button type="button" data-refresh>Aktualisieren</button>
       <section data-save-taste-offers></section>`;
     dialog.querySelector('.pos-delivery-heading button').onclick = () => dialog.close();
@@ -79,20 +87,21 @@
         list.append(card);
       }
     }
-    async function save(body,control) {
+    async function save(body,control,message = status) {
       control.disabled = true;
-      status.textContent = '';
+      message.textContent = '';
       try {
         if (window.ensurePersonnelAccess && !await window.ensurePersonnelAccess()) {
-          status.textContent = 'Bitte den Einstellungsbereich erneut mit der PIN freigeben.';
+          message.textContent = 'Bitte den Einstellungsbereich erneut mit der PIN freigeben.';
           return;
         }
         await request(body);
         if (body.action === 'publish') form.reset();
-        status.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : 'Gespeichert.';
+        message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? 'Abholung bestätigt.' : 'Gespeichert.';
         await refresh();
+        return true;
       } catch (error) {
-        status.textContent = error.message || 'Speichern fehlgeschlagen.';
+        message.textContent = error.message || 'Speichern fehlgeschlagen.';
       } finally {
         control.disabled = false;
       }
@@ -102,6 +111,17 @@
       const values = Object.fromEntries(new FormData(form));
       save({...values,action:'publish',priceCents:Math.round(Number(values.price)*100),quantity:Number(values.quantity),
         start:new Date(values.start).toISOString(),end:new Date(values.end).toISOString()},form.querySelector('button'));
+    };
+    const scan = dialog.querySelector('[data-pickup-scan]');
+    scan.onsubmit = async event => {
+      event.preventDefault();
+      const input = scan.elements.code;
+      const submit = scan.querySelector('button');
+      if (submit.disabled) return;
+      const code = input.value.toUpperCase();
+      const saved = await save({action:'collect',code},submit,scan.querySelector('[data-scan-status]'));
+      if (saved && input.value.toUpperCase() === code) scan.reset();
+      input.focus();
     };
     const load = () => refresh().catch(error=>{status.textContent = error.message;});
     dialog.querySelector('[data-refresh]').onclick = load;

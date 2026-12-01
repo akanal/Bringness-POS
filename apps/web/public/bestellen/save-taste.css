@@ -93,3 +93,5 @@
 .save-taste-page #offers dt {font-size:.8rem;font-weight:650}
 .save-taste-page #offers dd {margin:0 0 .65rem}
 @media(max-width:700px){.pickup-shop-layout {grid-template-columns:minmax(0,1fr)}}
+
+.pickup-qr {display:block;max-width:100%;height:auto;margin:.75rem 0 0}
