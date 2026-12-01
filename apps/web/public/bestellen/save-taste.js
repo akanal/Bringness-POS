@@ -15,7 +15,8 @@ const dictionaries = {
 };
 let lang = localStorage.getItem('bringness-delivery-language') === 'en' ? 'en' : 'de';
 let offers = [];
-let selectedShop = null;
+const requestedShop = params.get('shop');
+let selectedShop = requestedShop;
 let confirmation;
 let requestVersion = 0;
 let statusKey;
@@ -24,6 +25,10 @@ const input = elements.search.elements.postcode;
 input.value = params.get('postcode') ?? '';
 const returnParams = new URLSearchParams(params);
 returnParams.delete('shop');
+if (requestedShop) {
+  returnParams.set('category','save-taste');
+  returnParams.set('mode','pickup');
+}
 elements.back.href = '/bestellen/?' + returnParams;
 
 function node(tag,textValue) {
@@ -54,7 +59,7 @@ function render() {
   elements.find.textContent = t.find;
   elements.status.textContent = t[statusKey] ?? '';
   elements.shops.textContent = t.shops;
-  elements.shops.hidden = !selectedShop;
+  elements.shops.hidden = !selectedShop && !requestedShop;
   elements.offers.replaceChildren();
   if (selectedShop) {
     for (const offer of offers.filter(item => item.restaurant_id === selectedShop)) {
@@ -99,7 +104,7 @@ async function load() {
     if (!response.ok) throw Error();
     const data = await response.json();
     if (version !== requestVersion) return;
-    offers = data.offers;
+    offers = requestedShop ? data.offers.filter(item=>item.restaurant_id === requestedShop) : data.offers;
     if (!offers.some(item=>item.restaurant_id === selectedShop)) selectedShop = null;
     statusKey = offers.length ? undefined : 'empty';
   } catch {
@@ -141,10 +146,11 @@ async function reserve(offer,control) {
 
 elements.search.addEventListener('submit',event=>{
   event.preventDefault();
-  selectedShop = null;
+  selectedShop = requestedShop;
   load();
 });
 elements.shops.addEventListener('click',()=>{
+  if (requestedShop) return location.assign(elements.back.href);
   selectedShop = null;
   render();
   elements.offers.querySelector('button')?.focus();

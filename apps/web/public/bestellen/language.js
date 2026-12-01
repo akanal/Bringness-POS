@@ -103,11 +103,12 @@
     const currentCategory = categoryKeys.indexOf(document.body.dataset.category || 'essen');
     const hero = document.getElementById('discoveryTitle');
     if (hero) {
-      const title = heroTitles[language][Math.max(0,currentCategory)];
+      const saveTaste = document.body.dataset.category === 'save-taste';
+      const title = saveTaste ? 'Save & Taste' : heroTitles[language][Math.max(0,currentCategory)];
       if (hero.textContent !== title) hero.textContent = title;
       const link = document.getElementById('discoveryLink');
       const categoryLabel = ['Essen','Lebensmittel','Kiosk & Presse','Blumen','Mode'][Math.max(0,currentCategory)];
-      const linkText = currentCategory > 0 ? translated(categoryLabel) + ' →' : translated('Alle Restaurants entdecken →');
+      const linkText = saveTaste ? translated('Abholung') : currentCategory > 0 ? translated(categoryLabel) + ' →' : translated('Alle Restaurants entdecken →');
       if (link && link.textContent !== linkText) link.textContent = linkText;
     }
     const flag = document.getElementById('languageFlag');

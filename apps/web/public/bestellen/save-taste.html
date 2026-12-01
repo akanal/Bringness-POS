@@ -6,7 +6,16 @@
   <title>Save &amp; Taste · Bringness</title>
   <link rel="stylesheet" href="/bestellen/style.css?v=save-taste-20261201">
   <link rel="stylesheet" href="/bestellen/save-taste.css?v=market-style-20261201">
-  <script src="/bestellen/save-taste.js" defer></script>
+  <script>
+    const legacy = new URLSearchParams(location.search);
+    if (!legacy.has('shop')) {
+      const postcode = legacy.get('postcode');
+      location.replace(/^\d{5}$/.test(postcode ?? '')
+        ? '/bestellen/?' + new URLSearchParams({category:'save-taste',mode:'pickup',postcode})
+        : '/bestellen/');
+    }
+  </script>
+  <script src="/bestellen/save-taste.js?v=save-taste-category-20261201" defer></script>
 </head>
 <body class="save-taste-page search-page">
   <header><a class="brand" id="back" href="/bestellen/">Bringness</a><button class="language-control" type="button" id="language">English</button></header>
