@@ -665,3 +665,7 @@ body[data-category]:not([data-category=essen]) #restaurantHighlights .highlight-
 body[data-category=save-taste] .restaurant-cover .restaurant-photo {object-fit:contain}
 body[data-category=save-taste] .restaurant-terms {margin:0;padding:8px 15px 14px;background:var(--paper)}
 body[data-category=save-taste] [hidden] {display:none!important}
+
+.shop-categories [data-save-taste] span {background:transparent}
+.shop-categories [data-save-taste][aria-current=page] span {background:#fff6ec}
+#saveTasteSource:not([hidden]) {display:block;margin:.4rem 1rem .7rem;font-size:.7rem}
