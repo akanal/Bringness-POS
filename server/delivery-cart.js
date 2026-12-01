@@ -38,12 +38,15 @@ export async function priceDeliveryCart(client,{restaurantId,postcode,mode,cart,
   if (cart.some(item=>!byId.has(item.id))) {
     return {error:'Ein Artikel ist nicht mehr verfügbar. Bitte lade die Speisekarte neu.'};
   }
-  const subtotal = cart.reduce((sum,item)=>{
+  let subtotal = 0;
+  let deposit = 0;
+  for (const item of cart) {
     const product = byId.get(item.id);
-    return sum+(product.price_cents+product.deposit_cents)*item.qty;
-  },0);
+    subtotal += product.price_cents*item.qty;
+    deposit += product.deposit_cents*item.qty;
+  }
   const fee = mode==='delivery' ? settings.feeCents : 0;
-  const totalCents = subtotal+fee;
+  const totalCents = subtotal+deposit+fee;
   if (totalCents<=0 || totalCents>100000000 || totalCents!==expectedTotalCents ||
       (mode==='delivery' && subtotal<settings.minimumCents)) {
     return {error:'Preis oder Mindestbestellwert hat sich geändert. Bitte prüfe den Warenkorb.'};
