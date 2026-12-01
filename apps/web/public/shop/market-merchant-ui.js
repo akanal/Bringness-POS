@@ -1,6 +1,8 @@
 import {mountMarketReadiness} from './market-readiness-ui.js';
 import {marketError} from './market-client.js';
 export function mountMarketMerchant({window:w,host,client}){
+ const intro=host.ownerDocument.createElement('p');intro.textContent='Für Onlinezahlungen benötigst du ein eigenes Mollie-Konto für deinen Betrieb. Registriere dich bei Mollie oder verbinde dein bestehendes Konto anschließend hier mit Bringness. Lade den Verbindungsstatus, um noch offene Schritte zu sehen. Verbindung, Mollie-Prüfung und Freigabe für echte Zahlungen sind getrennte Schritte.';
+ const signup=host.ownerDocument.createElement('a');signup.textContent='Mollie-Konto anlegen oder anmelden';signup.href='https://my.mollie.com/dashboard/signup';signup.target='_blank';signup.rel='noopener noreferrer';signup.referrerPolicy='no-referrer';host.append(intro,signup);
  const readiness=mountMarketReadiness({window:w,host,client});
  const d=host.ownerDocument,el=(tag,text)=>{const e=d.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
  const status=el('p','Händler-Zahlungsverbindung noch nicht geladen.'),load=el('button','Verbindungsstatus laden'),connect=el('button','Mollie-Konto für Test verbinden'),disconnect=el('button','Verbindung für Bringness sperren'),form=el('form'),label=el('label','Mollie-Profil-ID'),profile=el('input'),verify=el('button','Händlerprofil prüfen');
