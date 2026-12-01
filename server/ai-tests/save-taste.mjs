@@ -112,10 +112,29 @@ assert.equal(document.querySelector('input[name=postcode]'),null);
 document.querySelector('#offers button').click();
 await settle(()=>!document.querySelector('#confirmation').hidden);
 assert.match(document.querySelector('#confirmation').textContent,/Abholcode [0-9A-F]{12}/);
+assert.match(document.querySelector('#confirmation img').src,/^data:image\/png;base64,/);
 assert.equal(document.querySelectorAll('#offers article').length,0);
 document.querySelector('#language').click();
 assert.equal(document.querySelector('#pickup').textContent,'Pickup only');
 assert.match(document.querySelector('#confirmation').textContent,/Pickup code/);
+const pickupCode = document.querySelector('#confirmation strong').textContent.split(' ').pop();
 window.close();
+
+const pos = new JSDOM(`<select id="restaurant"><option value="${shop}">Shop</option></select>
+  <div id="settings"><div class="modulecard"><button data-pos-delivery-catalog></button></div></div>`,
+  {url:'https://bringness.de/pos/',runScripts:'outside-only'}).window;
+pos.localStorage.setItem('bringness-pos-token','test');
+pos.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+pos.fetch = fetchOffers;
+pos.eval(readFileSync(new URL('../../apps/web/public/pos/save-taste.js',import.meta.url),'utf8'));
+pos.bnRenderSaveTaste(pos.document.getElementById('settings'));
+pos.document.querySelector('[data-pos-save-taste] button').click();
+const scan = pos.document.querySelector('[data-pickup-scan]');
+scan.elements.code.value = pickupCode;
+scan.requestSubmit();
+await settle(()=>scan.elements.code.value === '');
+assert.match(scan.querySelector('[data-scan-status]').textContent,/Abholung bestätigt/);
+assert.ok((await call(admin)).offers.some(entry=>entry.reservations.some(r=>r.code === pickupCode && r.collected)));
+pos.close();
 await db.close();
 console.log('Save & Taste: nearby shops, pickup windows, stock, retry, tenant isolation and collection passed.');

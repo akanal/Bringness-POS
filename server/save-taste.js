@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import {randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -71,6 +72,11 @@ async function reservation(db, offerId, requestId) {
     WHERE b.id=$1 AND o.id=$2`,[requestId,offerId])).rows[0];
 }
 
+async function pickupConfirmation(entry) {
+  const pickupQr = await QRCode.toDataURL(entry.code,{width:240,errorCorrectionLevel:'M'});
+  return {...entry,pickupQr};
+}
+
 export async function handleSaveTaste(req,res,url,db,{owner,json}) {
   if (url.pathname === '/api/v1/save-taste') {
     if (req.method === 'GET') {
@@ -90,7 +96,7 @@ export async function handleSaveTaste(req,res,url,db,{owner,json}) {
       return json(res,400,{error:'invalid_reservation'});
     }
     const existing = await reservation(db,offerId,requestId);
-    if (existing) return json(res,200,{reservation:existing});
+    if (existing) return json(res,200,{reservation:await pickupConfirmation(existing)});
     if (!reservationLimiter.admit(req.socket?.remoteAddress ?? 'unknown').allowed) {
       return json(res,429,{error:'reservation_limit'});
     }
@@ -106,7 +112,7 @@ export async function handleSaveTaste(req,res,url,db,{owner,json}) {
       if (error.code !== '23505') throw error;
     }
     const result = await reservation(db,offerId,requestId);
-    return result ? json(res,200,{reservation:result}) : json(res,409,{error:'unavailable'});
+    return result ? json(res,200,{reservation:await pickupConfirmation(result)}) : json(res,409,{error:'unavailable'});
   }
 
   if (url.pathname !== '/api/v1/pos/save-taste') return false;
