@@ -115,15 +115,10 @@ for (const category of ['essen','lebensmittel','kiosk','blumen','mode']) {
     for (const id of ['restaurantDiscovery','restaurantControls','restaurantToolbar','restaurantHighlights']) {
       assert.equal(document.getElementById(id).hidden,false,category+' '+scenario+' '+id);
     }
-    assert.equal(document.getElementById('restaurantEmptyActions').hidden,scenario !== 'empty');
+    assert.equal(document.getElementById('restaurantEmptyActions'),null);
     assert.equal(document.querySelectorAll('#restaurants article').length,scenario === 'found' ? 1 : 0);
     if (scenario === 'found') {
       assert.equal(new URL(document.querySelector('.restaurant-shop-link').href).searchParams.get('category'),category);
-    }
-    if (scenario === 'empty') {
-      document.getElementById('emptyChangeLocation').click();
-      assert.equal(document.getElementById('locationEditor').open,true);
-      assert.equal(document.activeElement.name,'postcode');
     }
     window.close();
   }

@@ -74,7 +74,7 @@
   padding:1.15rem;
   overflow-wrap:anywhere;
 }
-.save-taste-page article h2,.save-taste-page #confirmation h2 {margin-top:0;font-size:1.15rem}
+.save-taste-page article h3,.save-taste-page #confirmation h2 {margin-top:0;font-size:1.15rem}
 .save-taste-page #confirmation {margin-top:1rem;border-color:var(--sage)}
 .save-taste-page footer {margin-top:1rem;text-align:start}
 .save-taste-page footer a {color:var(--muted)}
@@ -83,3 +83,13 @@
   .save-taste-page .rescue-heading {min-height:180px;padding:24px 18px}
   .save-taste-page .rescue-heading img {width:44%}
 }
+
+.pickup-shop-layout {display:grid;grid-template-columns:minmax(0,2fr) minmax(16rem,1fr);gap:24px;align-items:start}
+.pickup-shop-layout h2 {margin:0 0 12px;font-size:1.2rem}
+.pickup-shop-summary {background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:20px}
+.pickup-shop-summary > p {margin:0}
+.pickup-offer-action {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.pickup-offer-action strong {font-size:1.25rem}
+.save-taste-page #offers dt {font-size:.8rem;font-weight:650}
+.save-taste-page #offers dd {margin:0 0 .65rem}
+@media(max-width:700px){.pickup-shop-layout {grid-template-columns:minmax(0,1fr)}}

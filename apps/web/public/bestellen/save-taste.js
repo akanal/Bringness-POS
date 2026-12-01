@@ -1,15 +1,15 @@
 const params = new URLSearchParams(location.search);
-const elements = Object.fromEntries(['back','language','pickup','save-taste-title','status','shops','offers','confirmation']
+const elements = Object.fromEntries(['back','language','pickup','save-taste-title','status','shops','offers','confirmation','offer-heading','pickup-heading','pickup-instructions']
   .map(id => [id,document.getElementById(id)]));
 const dictionaries = {
   de:{toggle:'English',pickup:'Nur Abholung',shops:'← Alle Shops',loading:'Abholangebote werden geladen …',
     empty:'Dieser Shop hat aktuell keine Abholangebote.',error:'Angebote konnten nicht geladen werden.',
-    reserve:'Eine Tüte reservieren',pay:'Zahlung bei Abholung',
+    offers:'Abholangebote',pickupHeading:'So läuft die Abholung',instructions:'Reserviere deine Tüte und zeige deinen Abholcode im angegebenen Zeitfenster vor. Du bezahlst im Shop.',address:'Abholadresse',time:'Abholzeit',reserve:'Eine Tüte reservieren',pay:'Zahlung bei Abholung',
     confirm:'Reservierung bestätigt',code:'Abholcode',unavailable:'Dieses Angebot ist gerade nicht mehr verfügbar.',
     retry:'Die Reservierung konnte nicht bestätigt werden. Bitte versuche es erneut.', count:n=>`Noch verfügbar: ${n}`},
   en:{toggle:'Deutsch',pickup:'Pickup only',shops:'← All shops',loading:'Loading pickup offers …',
     empty:'This shop has no pickup offers right now.',error:'Offers could not be loaded.',
-    reserve:'Reserve one bag',pay:'Pay on pickup',
+    offers:'Pickup offers',pickupHeading:'How pickup works',instructions:'Reserve your bag and show your pickup code during the pickup window. You pay at the shop.',address:'Pickup address',time:'Pickup window',reserve:'Reserve one bag',pay:'Pay on pickup',
     confirm:'Reservation confirmed',code:'Pickup code',unavailable:'This offer is no longer available.',
     retry:'Your reservation could not be confirmed. Please try again.', count:n=>`Available: ${n}`}
 };
@@ -51,14 +51,21 @@ function render() {
   elements['save-taste-title'].textContent = offers[0]?.name ?? confirmation?.name ?? 'Save & Taste';
   elements.status.textContent = t[statusKey] ?? '';
   elements.shops.textContent = t.shops;
+  elements['offer-heading'].textContent = t.offers;
+  elements['pickup-heading'].textContent = t.pickupHeading;
+  elements['pickup-instructions'].textContent = t.instructions;
   elements.offers.replaceChildren();
   for (const offer of offers) {
     const card = node('article','');
     const reserveButton = button(t.reserve,event=>reserve(offer,event.currentTarget));
     reserveButton.disabled = pending.has(offer.id);
-    card.append(node('h2',offer.title),node('p',offer.details),node('p',offer.address),
-      node('p',pickupWindow(offer)),node('p',t.count(offer.remaining)),
-      node('p',`${money(offer.price_cents)} · ${t.pay}`),reserveButton);
+    const details = node('dl','');
+    details.append(node('dt',t.address),node('dd',offer.address),
+      node('dt',t.time),node('dd',pickupWindow(offer)));
+    const action = node('div','');
+    action.className = 'pickup-offer-action';
+    action.append(node('strong',money(offer.price_cents)),reserveButton);
+    card.append(node('h3',offer.title),node('p',offer.details),details,node('p',t.count(offer.remaining)),action);
     elements.offers.append(card);
   }
   elements.confirmation.hidden = !confirmation;

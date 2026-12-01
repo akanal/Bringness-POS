@@ -701,7 +701,6 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   const quick = document.getElementById('quickSwitch');
   const favoriteSwitch = document.getElementById('favoriteSwitch');
   const count = document.getElementById('restaurantCount');
-  const emptyActions = document.getElementById('restaurantEmptyActions');
   const cards = [...results.children];
   const all = document.getElementById('showAllRestaurants');
   const fast = document.getElementById('showFastRestaurants');
@@ -765,7 +764,6 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
       results.append(card);
     }
     updateRestaurantArrows();
-    emptyActions.hidden = saveTaste || cards.length !== 0 || searchFailed;
     count.textContent = searchFailed ? '' : cards.length === 0
       ? (marketCategory ? 'Für diese Kategorie sind derzeit keine Angebote verfügbar.' : 'Für diese Postleitzahl und Bestellart wurden keine Restaurants gefunden.')
       : shown === 0 ? 'Keine Restaurants für diesen Filter.'
@@ -911,20 +909,6 @@ if (hasSearch) {
     }
   }
   if (!restaurantKey) {
-    const locationButton = document.getElementById('emptyChangeLocation');
-    locationButton.onclick = event => {
-      event.stopPropagation();
-      orderingMenu.open = false;
-      const editor = document.getElementById('locationEditor');
-      editor.open = true;
-      editor.scrollIntoView?.({block:'nearest'});
-      form.elements.postcode.focus({preventScroll:true});
-    };
-    const alternateMode = document.getElementById('emptySwitchMode');
-    const pickup = initialMode === 'delivery';
-    alternateMode.onclick = () => document.getElementById(pickup ? 'headerPickup' : 'headerDelivery').click();
-    alternateMode.textContent = pickup ? 'Abholung' : 'Lieferung';
-    if (saveTaste) alternateMode.hidden = true;
     for (const id of ['restaurantDiscovery','restaurantControls','restaurantToolbar','restaurantHighlights']) {
       document.getElementById(id).hidden = false;
     }
