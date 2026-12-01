@@ -39,23 +39,11 @@
   inset-inline-end:0;
   width:57%;
   height:100%;
-  object-fit:cover;
-  object-position:center 45%;
-  mask-image:linear-gradient(to right,transparent,#000 38%);
-}
-.save-taste-page #search {
   box-sizing:border-box;
-  display:flex;
-  flex-wrap:wrap;
-  align-items:end;
-  gap:.75rem;
-  padding:16px;
-  border:1px solid var(--line);
-  border-radius:14px;
+  padding:12px;
+  object-fit:contain;
 }
-.save-taste-page #location-label {display:grid;gap:.3rem;flex:0 1 15rem}
-.save-taste-page input {width:100%;box-sizing:border-box}
-.save-taste-page #find,.save-taste-page #shops,.save-taste-page article button {
+.save-taste-page article button {
   background:var(--sage);
   color:#fff;
   border:1px solid transparent;
@@ -72,7 +60,7 @@
   border-radius:14px;
   background:var(--paper);
 }
-.save-taste-page #shops {margin:1rem 0}
+.save-taste-page #shops {display:inline-flex;margin:0 0 1rem;color:var(--sage);font-weight:650}
 .save-taste-page #offers {
   display:grid;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));
@@ -93,6 +81,5 @@
 @media(max-width:700px) {
   .save-taste-page .save-taste-content {padding:20px 16px 40px}
   .save-taste-page .rescue-heading {min-height:180px;padding:24px 18px}
-  .save-taste-page .rescue-heading img {width:60%}
-  .save-taste-page #location-label {flex:1}
+  .save-taste-page .rescue-heading img {width:44%}
 }

@@ -558,7 +558,7 @@ async function searchSaveTaste(postcode) {
       cover.className = 'restaurant-cover';
       const image = document.createElement('img');
       image.className = 'restaurant-photo';
-      image.src = '/bestellen/categories/save-taste.webp';
+      image.src = '/bestellen/categories/save-taste-cutout.webp';
       image.alt = '';
       const title = document.createElement('h3');
       title.textContent = first.name;
@@ -765,7 +765,7 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
       results.append(card);
     }
     updateRestaurantArrows();
-    emptyActions.hidden = cards.length !== 0 || searchFailed;
+    emptyActions.hidden = saveTaste || cards.length !== 0 || searchFailed;
     count.textContent = searchFailed ? '' : cards.length === 0
       ? (marketCategory ? 'Für diese Kategorie sind derzeit keine Angebote verfügbar.' : 'Für diese Postleitzahl und Bestellart wurden keine Restaurants gefunden.')
       : shown === 0 ? 'Keine Restaurants für diesen Filter.'
@@ -830,7 +830,7 @@ for (const link of categoryLinks) {
   if (link === activeCategory) link.setAttribute('aria-current', 'page');
 }
 if (marketCategory && hasSearch) {
-  document.getElementById('discoveryImage').src = '/bestellen/categories/' + category + (saveTaste ? '.webp' : '.png');
+  document.getElementById('discoveryImage').src = '/bestellen/categories/' + (saveTaste ? 'save-taste-cutout.webp' : category + '.png');
   document.getElementById('results-heading').firstChild.textContent = activeCategory.querySelector('strong').textContent;
 }
 
@@ -877,7 +877,9 @@ if (hasSearch) {
   form.elements.mode.value = initialMode;
   if (saveTaste) {
     form.querySelector('fieldset').hidden = true;
-    document.getElementById('saveTasteSource').hidden = false;
+    const attribution = document.getElementById('saveTasteSource');
+    orderingMenu.querySelector('.ordering-menu-panel').append(attribution);
+    attribution.hidden = false;
   }
   document.getElementById('orderingLocation').hidden = false;
   document.getElementById('locationSummary').textContent = initialPostcode;

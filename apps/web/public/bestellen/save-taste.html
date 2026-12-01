@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Save &amp; Taste · Bringness</title>
   <link rel="stylesheet" href="/bestellen/style.css?v=save-taste-20261201">
-  <link rel="stylesheet" href="/bestellen/save-taste.css?v=market-style-20261201">
+  <link rel="stylesheet" href="/bestellen/save-taste.css?v=pickup-details-20261201">
   <script>
     const legacy = new URLSearchParams(location.search);
     if (!legacy.has('shop')) {
@@ -15,7 +15,7 @@
         : '/bestellen/');
     }
   </script>
-  <script src="/bestellen/save-taste.js?v=save-taste-category-20261201" defer></script>
+  <script src="/bestellen/save-taste.js?v=save-taste-pickup-20261201" defer></script>
 </head>
 <body class="save-taste-page search-page">
   <header><a class="brand" id="back" href="/bestellen/">Bringness</a><button class="language-control" type="button" id="language">English</button></header>
@@ -25,16 +25,12 @@
         <h1 id="save-taste-title">Save &amp; Taste</h1>
         <p id="pickup">Nur Abholung</p>
       </div>
-      <img src="/bestellen/categories/save-taste.webp" alt="" width="260" height="260">
+      <img src="/bestellen/categories/save-taste-cutout.webp" alt="" width="260" height="260">
     </section>
-    <form id="search">
-      <label id="location-label">Postleitzahl <input name="postcode" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required></label>
-      <button id="find">Angebote finden</button>
-    </form>
+    <a id="shops" href="/bestellen/">← Alle Shops</a>
     <p id="status" role="status"></p>
-    <button id="shops" type="button" hidden>Alle Shops</button>
     <section id="offers" aria-label="Save &amp; Taste"></section>
-    <section id="confirmation" role="status" hidden></section>
+    <section id="confirmation" role="status" tabindex="-1" hidden></section>
     <footer><small><a href="https://www.geonames.org/">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small></footer>
   </main>
 </body>
