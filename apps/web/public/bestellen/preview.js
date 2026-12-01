@@ -594,7 +594,7 @@ async function search() {
     const title = document.createElement('h3');
     title.textContent = restaurant.name;
     const isTestShop = samples.includes(restaurant);
-    if (restaurant.name === samples[0].name || (location.hostname === 'sandbox-bestellen.bringness.de' && restaurant.name === 'Bringness Sandbox Restaurant')) {
+    if (isTestShopName(restaurant.name) || (location.hostname === 'sandbox-bestellen.bringness.de' && restaurant.name === 'Bringness Sandbox Restaurant')) {
       const photo = document.createElement('img');
       photo.src = '/bestellen/pizza.webp';
       photo.alt = '';

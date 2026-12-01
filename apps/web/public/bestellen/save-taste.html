@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Save &amp; Taste · Bringness</title>
-  <link rel="stylesheet" href="/bestellen/save-taste.css">
+  <link rel="stylesheet" href="/bestellen/style.css?v=save-taste-20261201">
+  <link rel="stylesheet" href="/bestellen/save-taste.css?v=market-style-20261201">
   <script src="/bestellen/save-taste.js" defer></script>
 </head>
-<body>
-  <header><a id="back" href="/bestellen/">Bringness</a><button type="button" id="language">English</button></header>
-  <main>
-    <div class="rescue-heading">
+<body class="save-taste-page search-page">
+  <header><a class="brand" id="back" href="/bestellen/">Bringness</a><button class="language-control" type="button" id="language">English</button></header>
+  <main class="save-taste-content">
+    <section class="rescue-heading" aria-labelledby="save-taste-title">
       <div>
-        <h1>Save &amp; Taste</h1>
+        <h1 id="save-taste-title">Save &amp; Taste</h1>
         <p id="pickup">Nur Abholung</p>
       </div>
-      <img src="/bestellen/categories/save-taste.webp" alt="" width="104" height="104">
-    </div>
+      <img src="/bestellen/categories/save-taste.webp" alt="" width="260" height="260">
+    </section>
     <form id="search">
       <label id="location-label">Postleitzahl <input name="postcode" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required></label>
       <button id="find">Angebote finden</button>
