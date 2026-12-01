@@ -533,8 +533,9 @@ async function search() {
     ? restaurant.delivery.includes(postcode)
     : restaurant.pickup && restaurant.postcode === postcode);
   const testAlias = testShops.find(shop => shop.name === restaurantKey);
-  async function loadCatalog(restaurantId) {
-    const query = new URLSearchParams({postcode,mode,category});
+  const isTestShopName = name => name === samples[0].name || name === 'Bringness Testbetrieb';
+  async function loadCatalog(restaurantId, orderMode = mode) {
+    const query = new URLSearchParams({postcode,mode:orderMode,category});
     if (restaurantId) query.set('restaurantId',restaurantId);
     const response = await fetch('/api/v1/delivery-catalog?' + query);
     const data = await response.json();
@@ -542,13 +543,19 @@ async function search() {
     return data.restaurants;
   }
   let matches;
+  let alternative;
   try {
     if (testAlias) {
-      const named = (await loadCatalog()).filter(shop => shop.name === testAlias.name);
+      const named = (await loadCatalog()).filter(shop => isTestShopName(shop.name));
       matches = named.length === 1 ? await loadCatalog(named[0].id) : [testAlias];
+      if (!named.length) {
+        const otherMode = delivery ? 'pickup' : 'delivery';
+        const otherShops = (await loadCatalog(null,otherMode)).filter(shop => isTestShopName(shop.name));
+        if (otherShops.length === 1) alternative = {id:otherShops[0].id,mode:otherMode};
+      }
     } else {
       const shops = await loadCatalog(restaurantKey);
-      matches = restaurantKey ? shops : [...shops, ...testShops.filter(shop => !shops.some(real => real.name === shop.name))];
+      matches = restaurantKey ? shops : [...shops, ...testShops.filter(shop => !shops.some(real => isTestShopName(real.name)))];
     }
   } catch {
     status.textContent = 'Suche derzeit nicht verfügbar. Bitte erneut versuchen.';
@@ -556,8 +563,16 @@ async function search() {
     return;
   }
   if (restaurantKey) {
-    const restaurant = matches.find(entry => String(entry.id ?? entry.name) === restaurantKey || (testAlias && entry.name === testAlias.name));
-    await renderStorefront(restaurant, mode, postcode);
+    const restaurant = matches.find(entry => String(entry.id ?? entry.name) === restaurantKey || (testAlias && isTestShopName(entry.name)));
+    if (alternative) {
+      await renderStorefront(undefined,mode,postcode);
+      document.getElementById('storefrontName').textContent = 'Bringness Testbetrieb';
+      status.textContent = delivery ? 'Für diese PLZ ist nur Abholung verfügbar. ' : 'Für diese PLZ ist nur Lieferung verfügbar. ';
+      const link = document.createElement('a');
+      link.href = '/bestellen/?' + new URLSearchParams({category,postcode,mode:alternative.mode,restaurant:alternative.id});
+      link.textContent = 'Speisekarte für ' + (delivery ? 'Abholung' : 'Lieferung') + ' öffnen';
+      status.append(link);
+    } else await renderStorefront(restaurant, mode, postcode);
     return;
   }
   status.textContent = '';
