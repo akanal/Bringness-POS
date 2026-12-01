@@ -341,11 +341,13 @@ if (paymentReturn) {
   void refreshPayment();
 }
 const quantities = new Map();
+let mobileBasketButton;
 
 function renderBasket() {
   const empty = !selection || quantities.size === 0;
   basket.hidden = restaurantKey ? false : empty;
   basketItems.replaceChildren();
+  if (mobileBasketButton) mobileBasketButton.hidden = empty;
   if (restaurantKey) {
     document.getElementById('shopBasketEmpty').hidden = !empty;
     document.getElementById('shopBasketSummary').hidden=empty;
@@ -422,6 +424,10 @@ function renderBasket() {
   }
   basketTotal.textContent = 'Gesamt ' + money.format((subtotal + fee) / 100) +
     (fee && !restaurantKey ? ' · inkl. ' + money.format(fee / 100) + ' Lieferung' : '');
+  if (mobileBasketButton) {
+    const count = [...quantities.values()].reduce((sum,qty) => sum + qty,0);
+    mobileBasketButton.textContent = 'Warenkorb · ' + count + ' · ' + money.format((subtotal + fee) / 100);
+  }
   document.getElementById('basketMinimum').textContent = missing
     ? 'Zum Mindestbestellwert fehlen ' + money.format(missing / 100) + '.' : '';
   document.getElementById('basketHeading').textContent = restaurantKey || selection.onlinePickup ? 'Warenkorb' : 'Testwarenkorb';
@@ -517,7 +523,7 @@ function addDish(restaurant, delivery, dish, postcode = '', mollieTestCheckout =
     ? 'Preis oder Lieferkonditionen wurden aktualisiert. Bitte prüfe den neuen Gesamtbetrag.'
     : '';
   renderBasket();
-  basket.scrollIntoView?.({block:'nearest'});
+  if (!restaurantKey || !window.matchMedia?.('(max-width: 700px)').matches) basket.scrollIntoView?.({block:'nearest'});
 }
 if (demo) {
   document.getElementById('searchLabel').textContent = '· Vorschau mit Bringness-Testbetrieb';
@@ -941,7 +947,7 @@ if (!hasSearch) {
 
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-appearance-20261201'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=mobile-shop-20261201'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
@@ -993,6 +999,17 @@ function setupStorefrontUI() {
   document.getElementById('basketHeading').after(mode,empty);
   const summary=document.createElement('p');summary.id='shopBasketSummary';summary.hidden=true;document.getElementById('basketTotal').before(summary);
   const progress=document.createElement('progress');progress.id='shopBasketProgress';progress.hidden=true;document.getElementById('basketMinimum').before(progress);
+  mobileBasketButton = document.createElement('button');
+  mobileBasketButton.id = 'shopMobileBasket';
+  mobileBasketButton.type = 'button';
+  mobileBasketButton.hidden = true;
+  mobileBasketButton.setAttribute('aria-controls',basket.id);
+  mobileBasketButton.onclick = () => {
+    basket.tabIndex = -1;
+    basket.focus({preventScroll:true});
+    basket.scrollIntoView?.({block:'start'});
+  };
+  layout.append(mobileBasketButton);
   basket.hidden=false;finish.hidden=true;document.getElementById('basketHeading').textContent='Warenkorb';
   const disclaimer=document.createElement('p');disclaimer.className='shop-checkout-note';disclaimer.textContent='Verfügbare Bestell- und Zahlungsarten werden vom Shop bereitgestellt.';basket.append(disclaimer);
   const back=document.getElementById('storefrontBack');back.textContent='← Zurück zur Übersicht';back.href=orderingUrl({category,mode:initialMode,postcode:initialPostcode});
