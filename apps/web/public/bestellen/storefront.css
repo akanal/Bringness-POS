@@ -118,3 +118,46 @@
 .storefront-page #storefrontMenu[data-layout=grid] li { min-height:130px; padding:14px; padding-inline-end:52px; border-color:#e1ebe5; }
 .storefront-page #storefrontMenu[data-layout=grid] li.has-image { padding:14px; }
 .storefront-page #storefrontMenu[data-layout=grid] li > img { position:static; order:-1; width:100%; height:130px; background:#f6faf8; }
+
+#shopMobileBasket { display:none; }
+
+@media (max-width:700px) {
+  .storefront-page .ordering-modes { display:flex; }
+  .storefront-page main>section[aria-labelledby="results-heading"] { padding:14px 14px 92px; }
+  .storefront-page .shop-layout { grid-template-columns:minmax(0,1fr); gap:18px; }
+  .storefront-page .shop-branding { margin-bottom:16px; }
+  .storefront-page #storefrontCover { height:clamp(125px,37vw,185px); }
+  .storefront-page #storefrontTerms { line-height:1.55; }
+  .storefront-page .shop-search { margin-block:18px 12px; }
+  .storefront-page .shop-search input { font-size:16px; }
+  .storefront-page .shop-menu-tools { align-items:flex-start; gap:8px; }
+  .storefront-page .shop-menu-tools select,
+  .storefront-page .shop-view-switch button { min-height:40px; }
+  .storefront-page #storefrontCategories[hidden] { display:none; }
+  .storefront-page #storefrontCategories:not([hidden]) { margin-bottom:15px; }
+  .storefront-page #storefrontMenu ul { gap:10px; }
+  .storefront-page #storefrontMenu li { padding:14px 62px 14px 14px; min-height:110px; }
+  .storefront-page #storefrontMenu li.has-image { padding-inline-end:112px; min-height:145px; }
+  .storefront-page #storefrontMenu li>button { width:44px; height:44px; background:#edf5ef; color:#31574b; }
+  .storefront-page #storefrontMenu[data-layout=grid] ul { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .storefront-page #storefrontMenu[data-layout=grid] li { padding:10px 10px 48px; }
+  .storefront-page #storefrontMenu[data-layout=grid] li > img { height:100px; }
+  .storefront-page #storefrontMenu[data-layout=grid] li > button { inset:auto 5px 5px auto; }
+  .storefront-page #demoBasket { scroll-margin-block-start:12px; }
+  .storefront-page #demoBasket[hidden] { display:none; }
+  .storefront-page #shopMobileBasket:not([hidden]) {
+    display:block;
+    position:fixed;
+    z-index:20;
+    inset-inline:14px;
+    inset-block-end:calc(10px + env(safe-area-inset-bottom,0px));
+    min-height:48px;
+    padding:10px 14px;
+    border-radius:12px;
+    border:0;
+    background:#31574b;
+    color:#fff;
+    font-weight:700;
+    box-shadow:0 6px 20px #17372b40;
+  }
+}
