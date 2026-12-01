@@ -151,7 +151,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       info.setAttribute('aria-label','Artikelinfo: '+dish.name);
       info.title = 'Zutaten, Allergene und Zusatzstoffe';
       info.onclick = () => showShopProductInfo(dish,info);
-      titleRow.append(title,info);
+      titleRow.append(info,title);
       const price = document.createElement('span');
       price.textContent = money.format(dish.cents / 100);
       item.className = 'shop-product';
@@ -996,7 +996,7 @@ if (!hasSearch) {
 
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=article-info-20261201'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=fixed-info-20261201'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
