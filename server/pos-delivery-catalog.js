@@ -1,3 +1,4 @@
+import {registerImage} from './online-register-tools.js';
 import {readJsonObject} from './http-body.js';
 
 const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,6 +64,9 @@ export function validateDeliveryCatalog(input) {
           (range !== '' && (!hoursPattern.test(range) || range.slice(0,5) === range.slice(6)))))) return null;
     settings.hours = input.hours;
   }
+  for (const key of ['cover','logo']) {
+    if (input[key] !== undefined) settings[key] = registerImage(input[key]);
+  }
   return {...settings, postcode:input.postcode, zones:[...new Set(input.zones)], category:input.category};
 }
 
@@ -83,8 +87,14 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       return json(res,200,{...row,settings:row.settings ?? defaults,version:row.version ?? 0});
     }
     if (req.method !== 'PUT') return json(res,405,{error:'Methode nicht erlaubt.'});
-    const input = await readJsonObject(req,{maxBytes:400000});
-    const settings = validateDeliveryCatalog(input);
+    const input = await readJsonObject(req,{maxBytes:800000});
+    let settings;
+    try {
+      settings = validateDeliveryCatalog(input);
+    } catch (error) {
+      if (error.status !== 400) throw error;
+      return json(res,400,{error:error.message});
+    }
     if (!settings || !Number.isInteger(input.version) || input.version < 0) return json(res,400,{error:'Bitte Bestellarten, Postleitzahlen und Sortiment prüfen.'});
     const result = await db.query(`
       WITH allowed AS (
@@ -118,7 +128,8 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       (s.settings->>'feeCents')::int AS "feeCents", (s.settings->>'minimumCents')::int AS "minimumCents",
       (s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1 AND menu.delivery) AS delivery,
       (s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 AND menu.pickup) AS pickup,
-      s.settings->'hours' AS hours, CASE WHEN $4::uuid IS NOT NULL THEN menu.items END AS menu
+      s.settings->'hours' AS hours,
+      CASE WHEN $4::uuid IS NOT NULL THEN jsonb_build_object('cover',s.settings->'cover','logo',s.settings->'logo') END AS "shopProfile", CASE WHEN $4::uuid IS NOT NULL THEN menu.items END AS menu
     FROM pos_delivery_catalog s JOIN restaurants r ON r.id=s.restaurant_id
     JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,

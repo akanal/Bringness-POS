@@ -15,6 +15,27 @@
     label.append(entry.name + (entry.active === false ? ' (in der Kasse deaktiviert)' : ''), select);
     host.append(label);
   }
+  async function prepareImage(file, size) {
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 8000000) {
+      throw Error('Wähle ein JPEG-, PNG- oder WebP-Bild bis 8 MB.');
+    }
+    const image = await createImageBitmap(file);
+    try {
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1,size / Math.max(image.width,image.height));
+      canvas.width = Math.max(1,Math.round(image.width * scale));
+      canvas.height = Math.max(1,Math.round(image.height * scale));
+      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+      for (const quality of [.84,.68,.5,.32]) {
+        const imageData = canvas.toDataURL('image/webp',quality);
+        if (imageData.length <= 195000) return imageData;
+      }
+      throw Error('Das Bild ist zu groß. Wähle eine kleinere Datei.');
+    } finally {
+      image.close();
+    }
+  }
+
   async function open() {
     const restaurantId = restaurant?.value;
     const session = token();
@@ -22,9 +43,8 @@
     const dialog = document.createElement('dialog');
     dialog.className = 'pos-delivery-dialog';
     dialog.innerHTML = `<form novalidate>
-      <header><h2>Lieferdienst</h2><button type="button" aria-label="Schließen">×</button></header>
-      <p role="status">Einstellungen werden geladen …</p>
-      <fieldset disabled>
+      <div class="pos-delivery-heading"><h2>Lieferdienst</h2><button type="button" aria-label="Schließen">×</button></div>
+      <fieldset disabled class="pos-delivery-fields">
         <legend>Auf bringness.de anbieten</legend>
         <label><input type="checkbox" name="enabled"> Standort veröffentlichen</label>
         <label>Shopkategorie <select name="category"><option value="essen">Essen</option><option value="lebensmittel">Lebensmittel</option><option value="kiosk">Kiosk &amp; Presse</option><option value="blumen">Blumen</option><option value="mode">Mode</option></select></label>
@@ -35,22 +55,28 @@
         <label>Voraussichtliche Dauer (Min.) <input name="minutes" type="number" min="1" max="1440" required></label>
         <label>Liefergebühr (€) <input name="feeCents" type="number" min="0" max="1000" step="0.01" required></label>
         <label>Mindestbestellwert für Lieferung (€) <input name="minimumCents" type="number" min="0" max="10000" step="0.01" required></label>
+        <details><summary>Shopbild &amp; Logo</summary><div data-shop-images></div></details>
         <details><summary>Öffnungszeiten</summary>
           <p>Berliner Ortszeit. Ein leeres Feld bedeutet Ruhetag. Ohne Einträge wird kein Öffnungsstatus angezeigt.</p>
           <div data-opening-hours></div>
         </details>
         <details><summary>Kategorien</summary><div data-rules="groups"></div></details>
         <details><summary>Einzelne Artikel</summary><div data-rules="items"></div></details>
-        <button type="submit">Speichern</button>
       </fieldset>
+      <div class="pos-delivery-footer">
+        <p role="status">Einstellungen werden geladen …</p>
+        <button class="primary" type="submit" disabled>Speichern</button>
+      </div>
     </form>`;
     document.body.append(dialog);
     const form = dialog.querySelector('form');
     const fields = form.elements;
     const status = dialog.querySelector('[role=status]');
     const fieldset = dialog.querySelector('fieldset');
-    const close = dialog.querySelector('header button');
+    const close = dialog.querySelector('.pos-delivery-heading button');
+    const save = form.querySelector('button[type=submit]');
     close.onclick = () => dialog.close();
+    let saving = false;
     dialog.addEventListener('close',() => dialog.remove(),{once:true});
     dialog.showModal();
     const current = () => dialog.isConnected && restaurant.value === restaurantId && token() === session;
@@ -62,7 +88,7 @@
         body:settings ? JSON.stringify(settings) : undefined
       });
       const data = await response.json();
-      if (!response.ok) throw Error(data.error || 'Lieferdienst derzeit nicht verfügbar.');
+      if (!response.ok) throw Object.assign(Error(data.error || 'Lieferdienst derzeit nicht verfügbar.'),{status:response.status});
       if (!current()) throw Error('Bitte den Standort erneut öffnen.');
       return data;
     }
@@ -92,6 +118,57 @@
       for (const item of items) {
         const group = groupNames.get(item.categoryId);
         addRule(containers.items,{...item,name:group ? item.name+' · '+group : item.name},settings.items[item.id],true);
+      }
+      const images = {};
+      let processingImages = 0;
+      for (const [key,labelText,size] of [['cover','Shopbild',1280],['logo','Logo',400]]) {
+        const row = document.createElement('div');
+        row.className = 'pos-delivery-image';
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/jpeg,image/png,image/webp';
+        label.append(labelText,input);
+        const preview = document.createElement('img');
+        preview.alt = labelText + ' – Vorschau';
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = labelText + ' entfernen';
+        const message = document.createElement('p');
+        message.className = 'pos-delivery-field-error';
+        message.setAttribute('role','status');
+        function showImage(value) {
+          preview.hidden = remove.hidden = !value;
+          if (value) preview.src = value;
+          else preview.removeAttribute('src');
+        }
+        showImage(settings[key]);
+        input.onchange = async () => {
+          const file = input.files[0];
+          if (!file) return;
+          processingImages++;
+          save.disabled = true;
+          input.disabled = remove.disabled = true;
+          message.textContent = '';
+          try {
+            images[key] = await prepareImage(file,size);
+            showImage(images[key]);
+          } catch (error) {
+            message.textContent = error.message || 'Das Bild konnte nicht geöffnet werden.';
+          } finally {
+            processingImages--;
+            save.disabled = processingImages > 0;
+            input.disabled = remove.disabled = false;
+            input.value = '';
+          }
+        };
+        remove.onclick = () => {
+          images[key] = null;
+          showImage(null);
+          message.textContent = '';
+        };
+        row.append(label,preview,remove,message);
+        form.querySelector('[data-shop-images]').append(row);
       }
       const errors = new Map();
       function validate() {
@@ -156,8 +233,11 @@
       form.addEventListener('change',refreshErrors);
       status.textContent = 'Artikelpreise werden aus der Kasse übernommen.';
       fieldset.disabled = false;
+      save.disabled = false;
       form.onsubmit = async event => {
+        if (event.target !== form) return;
         event.preventDefault();
+        if (saving || processingImages) return;
         validationStarted = true;
         const invalid = validate();
         if (invalid.size) {
@@ -169,7 +249,7 @@
           return;
         }
         validationStarted = false;
-        const draft = {version:revision};
+        const draft = {version:revision,...images};
         for (const key of ['enabled','delivery','pickup']) draft[key] = fields[key].checked;
         for (const key of ['category','postcode']) draft[key] = fields[key].value;
         draft.zones = fields.zones.value.split(/[\s,;]+/).filter(Boolean);
@@ -180,16 +260,24 @@
         for (const key of ['items','groups']) draft[key] = Object.fromEntries(
           [...containers[key].querySelectorAll('select')].filter(select => select.value).map(select => [select.dataset.id,select.value])
         );
-        fieldset.disabled = true;
-        status.textContent = 'Wird gespeichert …';
+        saving = true;
+        fieldset.disabled = save.disabled = true;
         try {
+          if (window.ensurePersonnelAccess && !await window.ensurePersonnelAccess()) {
+            status.textContent = 'Zum Speichern ist die Verwaltungs-PIN erforderlich.';
+            return;
+          }
+          status.textContent = 'Wird gespeichert …';
           revision = (await request(draft)).version;
           status.textContent = 'Einstellungen gespeichert.';
         } catch (error) {
-          status.textContent = error.message;
+          status.textContent = error.status === 409
+            ? 'Die Einstellungen wurden inzwischen geändert. Deine Eingaben stehen noch im Dialog. Öffne den Lieferdienst erneut, um den gespeicherten Stand zu laden.'
+            : error.message;
           status.scrollIntoView?.({block:'nearest'});
         } finally {
-          fieldset.disabled = false;
+          saving = false;
+          fieldset.disabled = save.disabled = false;
         }
       };
     } catch (error) {
