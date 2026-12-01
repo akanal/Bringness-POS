@@ -251,3 +251,25 @@ for (const url of [aliasUrl, aliasUrl.replace('Bringness-Testbetrieb',restaurant
     .map(link => link.dataset.mode),['pickup']);
   pickupPage.window.close();
 }
+
+for (const status of ['open','failed','paid']) {
+  const {window} = new JSDOM(storefront('index.html'),{
+    url:'https://bringness.de/bestellen/#onlinezahlung='+restaurantId,
+    runScripts:'outside-only'
+  });
+  window.fetch = async path => {
+    assert.equal(path,'/api/v1/delivery-portal/payment-status');
+    return {ok:true,json:async()=>({status,orderId:first,orderNumber:'B-42',fulfillmentStatus:'delivered'})};
+  };
+  window.eval(storefront('preview.js'));
+  await new Promise(resolve=>setTimeout(resolve,0));
+  const document = window.document;
+  assert.equal(document.getElementById('orderTrackingNumber').hidden,status !== 'paid');
+  assert.equal(document.getElementById('orderTrackingHeading').textContent,
+    {open:'Zahlung wird geprüft',failed:'Zahlung nicht bestätigt',paid:'Danke für deine Bestellung!'}[status]);
+  if (status === 'paid') {
+    assert.match(document.getElementById('orderTrackingNumber').textContent,/B-42/);
+    assert.match(document.getElementById('testTrackingStatus').textContent,/Zugestellt/);
+  }
+  window.close();
+}

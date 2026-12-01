@@ -1,16 +1,16 @@
 const params = new URLSearchParams(location.search);
-const elements = Object.fromEntries(['back','language','pickup','save-taste-title','status','shops','offers','confirmation','offer-heading','pickup-heading','pickup-instructions']
+const elements = Object.fromEntries(['back','pickup-shop','language','pickup','save-taste-title','status','shops','offers','confirmation','offer-heading','pickup-heading','pickup-instructions']
   .map(id => [id,document.getElementById(id)]));
 const dictionaries = {
   de:{toggle:'English',pickup:'Nur Abholung',shops:'← Alle Shops',loading:'Abholangebote werden geladen …',
     empty:'Dieser Shop hat aktuell keine Abholangebote.',error:'Angebote konnten nicht geladen werden.',
     offers:'Abholangebote',pickupHeading:'So läuft die Abholung',instructions:'Reserviere deine Tüte und zeige deinen Abholcode im angegebenen Zeitfenster vor. Du bezahlst im Shop.',address:'Abholadresse',time:'Abholzeit',reserve:'Eine Tüte reservieren',pay:'Zahlung bei Abholung',
-    confirm:'Reservierung bestätigt',code:'Abholcode',qr:'QR-Code für die Abholung',unavailable:'Dieses Angebot ist gerade nicht mehr verfügbar.',
+    confirm:'Danke für deine Reservierung!',number:'Reservierungsnummer',showCode:'Zeige den QR-Code oder Abholcode bei der Abholung vor.',code:'Abholcode',qr:'QR-Code für die Abholung',unavailable:'Dieses Angebot ist gerade nicht mehr verfügbar.',
     retry:'Die Reservierung konnte nicht bestätigt werden. Bitte versuche es erneut.', count:n=>`Noch verfügbar: ${n}`},
   en:{toggle:'Deutsch',pickup:'Pickup only',shops:'← All shops',loading:'Loading pickup offers …',
     empty:'This shop has no pickup offers right now.',error:'Offers could not be loaded.',
     offers:'Pickup offers',pickupHeading:'How pickup works',instructions:'Reserve your bag and show your pickup code during the pickup window. You pay at the shop.',address:'Pickup address',time:'Pickup window',reserve:'Reserve one bag',pay:'Pay on pickup',
-    confirm:'Reservation confirmed',code:'Pickup code',qr:'Pickup QR code',unavailable:'This offer is no longer available.',
+    confirm:'Thank you for your reservation!',number:'Reservation number',showCode:'Show the QR code or pickup code when collecting your order.',code:'Pickup code',qr:'Pickup QR code',unavailable:'This offer is no longer available.',
     retry:'Your reservation could not be confirmed. Please try again.', count:n=>`Available: ${n}`}
 };
 let lang = localStorage.getItem('bringness-delivery-language') === 'en' ? 'en' : 'de';
@@ -69,10 +69,16 @@ function render() {
     elements.offers.append(card);
   }
   elements.confirmation.hidden = !confirmation;
+  elements['pickup-shop'].hidden = Boolean(confirmation);
   if (confirmation) {
-    elements.confirmation.replaceChildren(node('h2',t.confirm),node('p',confirmation.name+' · '+confirmation.title),
+    const heading = node('h1',t.confirm);
+    heading.id = 'confirmation-heading';
+    const reference = node('p',t.number + ' ');
+    reference.append(node('b','ST-' + confirmation.code));
+    elements.confirmation.replaceChildren(heading,reference,node('p',confirmation.name+' · '+confirmation.title),
       node('p',confirmation.address),node('p',pickupWindow(confirmation)),
-      node('p',`${money(confirmation.price_cents)} · ${t.pay}`),node('strong',t.code+' '+confirmation.code));
+      node('p',`${money(confirmation.price_cents)} · ${t.pay}`),node('p',t.showCode),
+      node('strong',t.code+' '+confirmation.code));
     if (confirmation.pickupQr) {
       const qr = document.createElement('img');
       qr.className = 'pickup-qr';
@@ -81,6 +87,10 @@ function render() {
       qr.width = qr.height = 192;
       elements.confirmation.append(qr);
     }
+    const back = node('a',t.shops);
+    back.href = overview;
+    back.className = 'order-completion-back';
+    elements.confirmation.append(back);
   }
 }
 
@@ -118,7 +128,9 @@ async function reserve(offer,control) {
     if (!response.ok) throw Error();
     confirmation = (await response.json()).reservation;
     requests.delete(offer.id);
-    await load();
+    statusKey = undefined;
+    offers = [];
+    render();
     elements.confirmation.focus({preventScroll:true});
     elements.confirmation.scrollIntoView?.({block:'nearest'});
   } catch {

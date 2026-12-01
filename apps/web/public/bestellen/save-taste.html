@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Save &amp; Taste · Bringness</title>
-  <link rel="stylesheet" href="/bestellen/style.css?v=save-taste-20261201">
-  <link rel="stylesheet" href="/bestellen/save-taste.css?v=pickup-qr-20261201">
+  <link rel="stylesheet" href="/bestellen/style.css?v=order-complete-20261201">
+  <link rel="stylesheet" href="/bestellen/save-taste.css?v=order-complete-20261201">
   <script>
     const legacy = new URLSearchParams(location.search);
     if (!legacy.has('shop')) {
@@ -15,11 +15,12 @@
         : '/bestellen/');
     }
   </script>
-  <script src="/bestellen/save-taste.js?v=pickup-qr-20261201" defer></script>
+  <script src="/bestellen/save-taste.js?v=order-complete-20261201" defer></script>
 </head>
 <body class="save-taste-page search-page">
   <header><a class="brand" id="back" href="/bestellen/">Bringness</a><button class="language-control" type="button" id="language">English</button></header>
   <main class="save-taste-content">
+    <div id="pickup-shop">
     <section class="rescue-heading" aria-labelledby="save-taste-title">
       <div>
         <h1 id="save-taste-title">Save &amp; Taste</h1>
@@ -37,9 +38,11 @@
       <aside class="pickup-shop-summary" aria-labelledby="pickup-heading">
         <h2 id="pickup-heading">So läuft die Abholung</h2>
         <p id="pickup-instructions">Reserviere deine Tüte und zeige deinen Abholcode im angegebenen Zeitfenster vor. Du bezahlst im Shop.</p>
-        <section id="confirmation" role="status" tabindex="-1" hidden></section>
+
       </aside>
     </div>
+    </div>
+    <section id="confirmation" class="order-completion" aria-labelledby="confirmation-heading" tabindex="-1" hidden></section>
     <footer><small><a href="https://www.geonames.org/">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small></footer>
   </main>
 </body>
