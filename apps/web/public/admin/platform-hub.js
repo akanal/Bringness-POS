@@ -47,9 +47,50 @@
   finally{if(current===reportSequence){reportBusy=false;if(host.isConnected)host.removeAttribute('aria-busy');}}
  }
 
+ async function renderDeliveryCategories(host) {
+  const endpoint='/api/v1/platform/control/delivery-offer-categories';
+  const labels={essen:'Restaurants',lebensmittel:'Lebensmittel',kiosk:'Kiosk & Presse',blumen:'Blumen',mode:'Mode'};
+  try {
+   const initial=await api(endpoint);
+   if(!host.isConnected)return;
+   host.innerHTML='<form><label>Shopart <select required></select></label> <label>Rubrikname <input required maxlength="48"></label> <button type="submit">Rubrik anlegen</button></form><p role="status"></p><ul></ul>';
+   const form=host.querySelector('form'), picker=form.querySelector('select'), input=form.querySelector('input');
+   const button=form.querySelector('button'), status=host.querySelector('[role="status"]'), list=host.querySelector('ul');
+   for(const type of initial.shopTypes)picker.add(new Option(labels[type]||type,type));
+   function show(categories) {
+    list.replaceChildren(...categories.map(entry=>{
+     const item=document.createElement('li');
+     item.textContent=(labels[entry.shopType]||entry.shopType)+' · '+entry.name;
+     return item;
+    }));
+   }
+   show(initial.categories);
+   form.onsubmit=async event=>{
+    event.preventDefault();
+    if(button.disabled)return;
+    const name=input.value.trim();
+    if(!name){status.textContent='Bitte einen Rubriknamen eingeben.';return;}
+    button.disabled=true;
+    try {
+     const result=await api(endpoint,{method:'POST',body:JSON.stringify({name,shopType:picker.value})});
+     if(!host.isConnected)return;
+     show(result.categories);
+     input.value='';
+     status.textContent='Rubrik gespeichert.';
+    }catch(error){status.textContent=error.message;}
+    finally{button.disabled=false;}
+   };
+  }catch(error){if(host.isConnected)host.textContent=error.message;}
+ }
+
  async function render(){
   reportBusy=false;++reportSequence;const current=++sequence,p=document.getElementById('platformHub');
   p.innerHTML='<div class="card"><h2>Diagnose & Abgleich</h2><p class="muted">Technische Meldungen und bereits übertragene Offline-Verkäufe prüfen.</p><button type="button" id="hubRefresh">Status aktualisieren</button></div><div class="card"><h2>Automatische Fehlermeldungen</h2><div id="hubDiagnostics">Wird geladen…</div></div><div class="card"><h2>Offline-Verkäufe & Lagerabgleich</h2><div id="hubOffline">Wird geladen…</div></div>';
+  const delivery=document.createElement('section');
+  delivery.className='card';
+  delivery.innerHTML='<h2>Lieferdienst · Angebotsrubriken</h2><div>Wird geladen…</div>';
+  p.prepend(delivery);
+  void renderDeliveryCategories(delivery.lastElementChild);
   p.querySelector('#hubRefresh').onclick=render;void loadReports();
   try{const d=await api('/api/v1/platform/control/offline');if(current!==sequence)return;
    p.querySelector('#hubOffline').innerHTML='<p>'+d.counts.map(c=>esc(c.stock_state)+': <b>'+esc(c.count)+'</b>').join(' · ')+'</p><p class="muted">Zeigt bereits übertragene Verkäufe. Noch lokal wartende Verkäufe sind erst nach einer Online-Verbindung sichtbar.</p>'+(d.limited?'<p>Die neuesten 100 offenen Abgleiche werden gezeigt.</p>':'')+d.sales.map(s=>'<div class="row"><b>'+esc(s.company_name)+' · '+esc(s.restaurant_name)+'</b><p>'+esc(s.device_name)+' · '+esc(s.stock_state)+' · '+esc(s.stock_error||'Abgleich ausstehend')+'</p></div>').join('');

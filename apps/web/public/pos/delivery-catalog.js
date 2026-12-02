@@ -93,7 +93,7 @@
       return data;
     }
     try {
-      const {settings,items,groups,version} = await request();
+      const {settings,items,groups,version,offerCategories=[]} = await request();
       let revision = version;
       for (const key of ['enabled','delivery','pickup']) fields[key].checked = settings[key];
       for (const key of ['category','postcode','minutes']) fields[key].value = settings[key];
@@ -127,11 +127,17 @@
       offerLabel.append('Aktuelles Angebot (Hinweis im Shop)',offer);
       form.querySelector('[data-shop-images]').append(offerLabel);
       const categoryLabel = document.createElement('label');
-      const offerCategory = document.createElement('input');
-      offerCategory.type = 'text';
-      offerCategory.maxLength = 48;
-      offerCategory.value = settings.offerCategory ?? '';
-      categoryLabel.append('Angebotsrubrik (z. B. Mittagstisch)',offerCategory);
+      const offerCategory = document.createElement('select');
+      const updateOfferCategories = preferred => {
+        offerCategory.replaceChildren(new Option('Keine Rubrik',''));
+        for (const entry of offerCategories) {
+          if (entry.shopType === fields.category.value) offerCategory.add(new Option(entry.name,entry.name));
+        }
+        offerCategory.value = [...offerCategory.options].some(option => option.value === preferred) ? preferred : '';
+      };
+      updateOfferCategories(settings.offerCategory);
+      fields.category.addEventListener('change',() => updateOfferCategories(offerCategory.value));
+      categoryLabel.append('Angebotsrubrik',offerCategory);
       offerLabel.after(categoryLabel);
       const images = {};
       let processingImages = 0;
