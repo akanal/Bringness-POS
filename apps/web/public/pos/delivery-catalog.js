@@ -126,6 +126,13 @@
       offer.value = settings.offer ?? '';
       offerLabel.append('Aktuelles Angebot (Hinweis im Shop)',offer);
       form.querySelector('[data-shop-images]').append(offerLabel);
+      const categoryLabel = document.createElement('label');
+      const offerCategory = document.createElement('input');
+      offerCategory.type = 'text';
+      offerCategory.maxLength = 48;
+      offerCategory.value = settings.offerCategory ?? '';
+      categoryLabel.append('Angebotsrubrik (z. B. Mittagstisch)',offerCategory);
+      offerLabel.after(categoryLabel);
       const images = {};
       let processingImages = 0;
       for (const [key,labelText,size] of [['cover','Shopbild',1280],['logo','Logo',400]]) {
@@ -256,7 +263,7 @@
           return;
         }
         validationStarted = false;
-        const draft = {version:revision,offer:offer.value.trim(),...images};
+        const draft = {version:revision,offer:offer.value.trim(),offerCategory:offerCategory.value.trim(),...images};
         for (const key of ['enabled','delivery','pickup']) draft[key] = fields[key].checked;
         for (const key of ['category','postcode']) draft[key] = fields[key].value;
         draft.zones = fields.zones.value.split(/[\s,;]+/).filter(Boolean);
