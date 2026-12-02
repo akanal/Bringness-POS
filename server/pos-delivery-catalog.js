@@ -64,6 +64,10 @@ export function validateDeliveryCatalog(input) {
           (range !== '' && (!hoursPattern.test(range) || range.slice(0,5) === range.slice(6)))))) return null;
     settings.hours = input.hours;
   }
+  if (input.offer !== undefined) {
+    if (typeof input.offer !== 'string' || input.offer.length > 180 || /[\p{Cc}\p{Cf}]/u.test(input.offer)) return null;
+    settings.offer = input.offer.trim();
+  }
   for (const key of ['cover','logo']) {
     if (input[key] !== undefined) settings[key] = registerImage(input[key]);
   }
@@ -128,7 +132,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       (s.settings->>'feeCents')::int AS "feeCents", (s.settings->>'minimumCents')::int AS "minimumCents",
       (s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1 AND menu.delivery) AS delivery,
       (s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 AND menu.pickup) AS pickup,
-      s.settings->'hours' AS hours,
+      s.settings->'hours' AS hours, s.settings->>'offer' AS offer,
       CASE WHEN $4::uuid IS NOT NULL THEN jsonb_build_object('cover',s.settings->'cover','logo',s.settings->'logo') END AS "shopProfile", CASE WHEN $4::uuid IS NOT NULL THEN menu.items END AS menu
     FROM pos_delivery_catalog s JOIN restaurants r ON r.id=s.restaurant_id
     JOIN LATERAL (

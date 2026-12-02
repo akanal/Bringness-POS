@@ -673,3 +673,10 @@ body[data-category=save-taste] [hidden] {display:none!important}
 .order-completion[hidden] {display:none}
 .order-completion :is(h1,h2) {color:var(--sage);margin-block:0 .6rem}
 .order-completion-back {display:inline-flex;margin-top:1rem;background:var(--sage);color:#fff;border-radius:24px;padding:.55rem .9rem;text-decoration:none}
+
+.ordering-cookie-links { padding: 1rem; text-align: center; }
+#orderingCookieNotice { position: fixed; inset-inline: max(1rem, (100% - 44rem) / 2); bottom: 1rem; z-index: 80; padding: 1.15rem; background: #193c32; color: white; border-radius: 1rem; box-shadow: 0 8px 32px #0003; }
+#orderingCookieNotice h2 { font-size: 1.1rem; margin: 0; }
+#orderingCookieNotice a { color: inherit; margin-inline-end: 1rem; }
+#orderingCookieNotice button { padding: .6rem 1rem; }
+.shop-offer { margin-block: .75rem; padding: .65rem .85rem; background: #fff3e4; color: #633b20; border-radius: .65rem; overflow-wrap: anywhere; }
