@@ -4,6 +4,7 @@
  const definitions=[
   {id:'overview',group:'overview',label:'Überblick',tab:'overview'},
   {id:'registers',group:'registers',label:'Betriebe & Geräte',tab:'allRegisters'},
+  {id:'delivery',group:'registers',label:'Lieferdienst',tab:'deliveryAdmin'},
   {id:'online',group:'registers',label:'Online-Kassen & Freigaben',href:'/admin/online-registers.html',requires:'[data-tab="platformHub"]'},
   {id:'modules',group:'registers',label:'Bildschirme, Personal & Center',href:'/admin/systems.html',requires:'[data-tab="platformHub"]'},
   {id:'business',group:'registers',label:'Eigener Betrieb',tab:'controlCenter'},
