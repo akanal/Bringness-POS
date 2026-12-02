@@ -693,6 +693,7 @@ async function search() {
       offer.className = 'shop-offer';
       offer.textContent = restaurant.offer;
       card.dataset.offer = 'true';
+      card.dataset.offerCategory = (restaurant.offerCategory ?? '').trim();
       card.append(offer);
     }
     if (restaurant.openingStatus?.isOpen === false) {
@@ -752,6 +753,29 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   } catch {}
   let onlyFavorites = false;
   let onlyOffers = false;
+  let activeOfferCategory = '';
+  const categoryButtons = new Map();
+  const shortcuts = document.querySelector('#restaurantDiscovery .discovery-shortcuts');
+  shortcuts?.querySelectorAll('[data-offer-category-button]').forEach(button => button.remove());
+  for (const card of cards) {
+    const label = card.dataset.offerCategory;
+    if (!shortcuts || !label) continue;
+    const key = label.toLocaleLowerCase('de');
+    card.dataset.offerCategory = key;
+    if (categoryButtons.has(key)) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.offerCategoryButton = '';
+    button.textContent = label;
+    button.onclick = () => {
+      const next = activeOfferCategory === key ? '' : key;
+      clearFilters();
+      activeOfferCategory = next;
+      update();
+    };
+    categoryButtons.set(key,button);
+    shortcuts.append(button);
+  }
   const offers = document.getElementById('showOffers');
   const affordable = document.getElementById('showAffordable');
   if (offers) offers.hidden = !cards.some(card => card.dataset.offer === 'true');
@@ -789,10 +813,11 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   const updateRestaurantArrows = setUpRailNavigation(results, 'restaurant');
 
   function update() {
-    all.setAttribute('aria-pressed', String(!onlyOffers && !onlyFavorites && sort.value === 'default' && !free.checked && !lowFee.checked && !quick.checked && !query.value.trim()));
+    all.setAttribute('aria-pressed', String(!activeOfferCategory && !onlyOffers && !onlyFavorites && sort.value === 'default' && !free.checked && !lowFee.checked && !quick.checked && !query.value.trim()));
     fast.setAttribute('aria-pressed', String(sort.value === 'time'));
     favoritesOnly.setAttribute('aria-pressed', String(onlyFavorites));
     favoriteSwitch.checked = onlyFavorites;
+    for (const [key,button] of categoryButtons) button.setAttribute('aria-pressed',String(activeOfferCategory===key));
     offers?.setAttribute('aria-pressed',String(onlyOffers));
     affordable?.setAttribute('aria-pressed',String(lowFee.checked));
     const ordered = [...cards];
@@ -806,7 +831,8 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
         (delivery && lowFee.checked && card.dataset.lowFee !== 'true') ||
         (quick.checked && !(Number(card.dataset.maxMinutes) <= 30)) ||
         (onlyFavorites && !favorites.has(card.dataset.restaurantKey)) ||
-        (onlyOffers && card.dataset.offer !== 'true');
+        (onlyOffers && card.dataset.offer !== 'true') ||
+        (activeOfferCategory && card.dataset.offerCategory !== activeOfferCategory);
       if (!card.hidden) shown += 1;
       results.append(card);
     }
@@ -827,6 +853,7 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   if (affordable) affordable.onclick = () => { const next = !lowFee.checked; clearFilters(); lowFee.checked = next; update(); };
   function clearFilters() {
     onlyOffers = false;
+    activeOfferCategory = '';
     query.value = '';
     sort.value = 'default';
     free.checked = false;
