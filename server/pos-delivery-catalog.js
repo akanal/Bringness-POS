@@ -18,8 +18,8 @@ export async function migratePosDeliveryCatalog(db) {
     restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
     settings jsonb NOT NULL,
     version integer NOT NULL DEFAULT 1
-  );
-  CREATE TABLE IF NOT EXISTS delivery_offer_categories (
+  )`);
+  await db.query(`CREATE TABLE IF NOT EXISTS delivery_offer_categories (
     shop_type text NOT NULL,
     name text NOT NULL,
     PRIMARY KEY (shop_type,name)
