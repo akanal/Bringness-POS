@@ -65,6 +65,12 @@
     }));
    }
    show(initial.categories);
+   const starters={essen:'Mittagstisch',lebensmittel:'Wochenangebote',kiosk:'Snack-Angebote',blumen:'Strauß der Woche',mode:'Saisonangebote'};
+   const suggestion=document.createElement('button');
+   suggestion.type='button';
+   suggestion.textContent='Rubrikvorschlag übernehmen';
+   suggestion.onclick=()=>{input.value=starters[picker.value]||'';input.focus();};
+   form.append(suggestion);
    form.onsubmit=async event=>{
     event.preventDefault();
     if(button.disabled)return;
@@ -86,22 +92,33 @@
  async function render(){
   reportBusy=false;++reportSequence;const current=++sequence,p=document.getElementById('platformHub');
   p.innerHTML='<div class="card"><h2>Diagnose & Abgleich</h2><p class="muted">Technische Meldungen und bereits übertragene Offline-Verkäufe prüfen.</p><button type="button" id="hubRefresh">Status aktualisieren</button></div><div class="card"><h2>Automatische Fehlermeldungen</h2><div id="hubDiagnostics">Wird geladen…</div></div><div class="card"><h2>Offline-Verkäufe & Lagerabgleich</h2><div id="hubOffline">Wird geladen…</div></div>';
-  const delivery=document.createElement('section');
-  delivery.className='card';
-  delivery.innerHTML='<h2>Lieferdienst · Angebotsrubriken</h2><div>Wird geladen…</div>';
-  p.prepend(delivery);
-  void renderDeliveryCategories(delivery.lastElementChild);
   p.querySelector('#hubRefresh').onclick=render;void loadReports();
   try{const d=await api('/api/v1/platform/control/offline');if(current!==sequence)return;
    p.querySelector('#hubOffline').innerHTML='<p>'+d.counts.map(c=>esc(c.stock_state)+': <b>'+esc(c.count)+'</b>').join(' · ')+'</p><p class="muted">Zeigt bereits übertragene Verkäufe. Noch lokal wartende Verkäufe sind erst nach einer Online-Verbindung sichtbar.</p>'+(d.limited?'<p>Die neuesten 100 offenen Abgleiche werden gezeigt.</p>':'')+d.sales.map(s=>'<div class="row"><b>'+esc(s.company_name)+' · '+esc(s.restaurant_name)+'</b><p>'+esc(s.device_name)+' · '+esc(s.stock_state)+' · '+esc(s.stock_error||'Abgleich ausstehend')+'</p></div>').join('');
   }catch(error){if(current===sequence)p.querySelector('#hubOffline').textContent=error.message;}
  }
- async function check(){const next=token();if(next===lastToken)return;lastToken=next;document.getElementById('platformHubTab')?.remove();document.getElementById('platformHub')?.remove();mounted=false;++sequence;++reportSequence;reportBusy=false;
+ async function check(){const next=token();if(next===lastToken)return;lastToken=next;document.getElementById('deliveryAdminTab')?.remove();document.getElementById('deliveryAdmin')?.remove();document.getElementById('platformHubTab')?.remove();document.getElementById('platformHub')?.remove();mounted=false;++sequence;++reportSequence;reportBusy=false;
   if(!next){document.getElementById('platformHubTab')?.remove();document.getElementById('platformHub')?.remove();mounted=false;++sequence;return}
   try{await api('/api/v1/platform/control/companies');if(token()!==next)return;if(mounted)return;
    const tabs=document.querySelector('.tabs'),dash=document.getElementById('dash');if(!tabs||!dash){lastToken='';return}
    const button=document.createElement('button');button.type='button';button.id='platformHubTab';button.dataset.tab='platformHub';button.textContent='POS';
    const panel=document.createElement('section');panel.id='platformHub';panel.className='panel';dash.append(panel);tabs.prepend(button);mounted=true;void refreshReportBadge();
+   const deliveryTab=document.createElement('button');
+   deliveryTab.type='button';
+   deliveryTab.id='deliveryAdminTab';
+   deliveryTab.dataset.tab='deliveryAdmin';
+   deliveryTab.textContent='Lieferdienst';
+   const delivery=document.createElement('section');
+   delivery.id='deliveryAdmin';
+   delivery.className='panel';
+   dash.append(delivery);
+   tabs.append(deliveryTab);
+   deliveryTab.onclick=()=>{
+    document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b===deliveryTab));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p===delivery));
+    delivery.innerHTML='<div class="card"><h2>Lieferdienst · Angebotsrubriken</h2><div>Wird geladen…</div></div>';
+    void renderDeliveryCategories(delivery.querySelector('.card > div'));
+   };
    button.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b===button));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p===panel));render()};
   }catch{lastToken=''}
  }

@@ -73,6 +73,7 @@ import { handleBillingStatus } from "./billing-status.js";
 import { handleDeviceLicense, migrateDeviceLicense } from "./device-license.js";
 import {createPlatformAiGateway} from "./platform-ai-gateway.js";
 import { handlePlatformControl } from "./platform-control.js";
+import { handlePosDeliveryCatalog, migratePosDeliveryCatalog } from "./pos-delivery-catalog.js";
 import { createPosAdminOverview } from "./pos-admin-overview.js";
 import {createProductPhotos} from "./product-photos.js";
 import { handleAdminPasswordReset, requireAdminPasswordChange } from "./admin-password-reset.js";
@@ -206,6 +207,16 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handleRemoteSupport(req,res)) return;
       if (appMode!=='ai' && await handlePosDiagnosticReports(req,res)) return;
       if (appMode!=='ai' && await handlePosAdminOverview(req,res)) return;
+      const platformUrl = new URL(req.url, 'http://local');
+      if (appMode !== 'ai' && platformUrl.pathname === '/api/v1/platform/control/delivery-offer-categories') {
+        return await handlePosDeliveryCatalog(req, res, platformUrl, platformGatewayPool, {
+          json(response, status, data) {
+            response.writeHead(status, {'content-type':'application/json; charset=utf-8','cache-control':'no-store'});
+            response.end(JSON.stringify(data));
+            return true;
+          }
+        });
+      }
       if (await handlePlatformControl(req,res)) return;
       if (await handleBillingAccess(req,res)) return;
       if (await handleBillingStatus(req,res)) return;
@@ -273,7 +284,7 @@ fs.createReadStream = function patchedCreateReadStream(filePath, options) {
       if (normalized.endsWith("/apps/web/public/admin/index.html")) {
         if (!html.includes('/admin/support-center.js')) html = html.replace("</body>", '<script src="/admin/support-center.js?v=time24-complete-20261021"></script></body>');
         if (!html.includes('/admin/remote-support.js')) html = html.replace("</body>", '<script src="/admin/remote-support.js?v=online-register-20261113"></script></body>');
-        if (!html.includes('/admin/platform-hub.js')) html = html.replace("</body>", '<script src="/admin/platform-hub.js?v=delivery-categories-20261202"></script></body>');
+        if (!html.includes('/admin/platform-hub.js')) html = html.replace("</body>", '<script src="/admin/platform-hub.js?v=delivery-admin-20261202"></script></body>');
         if (!html.includes('/admin/control-center.js')) html = html.replace("</body>", '<script src="/admin/control-center.js?v=time24-complete-20261021"></script></body>');
       }
       return Readable.from([Buffer.from(html, "utf8")]);
@@ -316,6 +327,7 @@ async function migrateWithRetry(){
       await migratePosSetup(platformGatewayPool);
       await migratePlaceTerminology(platformGatewayPool);
       await migratePosDiagnosticReports(platformGatewayPool);
+      if (appMode !== 'ai') await migratePosDeliveryCatalog(platformGatewayPool);
       await cleanupPosDiagnosticReports(platformGatewayPool);
       setInterval(()=>cleanupPosDiagnosticReports(platformGatewayPool).catch(()=>{}),3600000).unref();
       setInterval(()=>cleanupRemoteSupport(platformGatewayPool).catch(()=>{}),30000).unref();
