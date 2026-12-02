@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {registerImage} from './online-register-tools.js';
 import {readJsonObject} from './http-body.js';
 
@@ -17,6 +18,11 @@ export async function migratePosDeliveryCatalog(db) {
     restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
     settings jsonb NOT NULL,
     version integer NOT NULL DEFAULT 1
+  )`);
+  await db.query(`CREATE TABLE IF NOT EXISTS delivery_offer_categories (
+    shop_type text NOT NULL,
+    name text NOT NULL,
+    PRIMARY KEY (shop_type,name)
   )`);
 }
 
@@ -80,6 +86,38 @@ export function validateDeliveryCatalog(input) {
 
 export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   const path = url.pathname;
+  if (path === '/api/v1/platform/control/delivery-offer-categories') {
+    const token = /^Bearer ([^\s]{1,512})$/i.exec(req.headers.authorization ?? '')?.[1];
+    if (!token) return json(res,401,{error:'Bitte anmelden.'});
+    if (req.method !== 'GET' && req.method !== 'POST') return json(res,405,{error:'Methode nicht erlaubt.'});
+    const input = req.method === 'POST' ? await readJsonObject(req,{maxBytes:2048}) : null;
+    const name = typeof input?.name === 'string' ? input.name.trim() : '';
+    if (input && (!categories.includes(input.shopType) || !name || name.length>48 || /[\p{Cc}\p{Cf}]/u.test(name))) {
+      return json(res,400,{error:'Bitte Shopart und Rubrikname prüfen.'});
+    }
+    const hash = createHash('sha256').update(token).digest('hex');
+    const authorization = `SELECT u.id FROM sessions s JOIN users u ON u.id=s.user_id
+      JOIN platform_admins a ON a.user_id=u.id AND a.active
+      WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND u.status='active'
+        AND NOT coalesce(u.must_change_password,false) FOR SHARE OF s,u,a`;
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const access = await client.query(authorization,[hash]);
+      if (!access.rows.length) {
+        await client.query('ROLLBACK');
+        return json(res,403,{error:'Nur Bringness-Plattformadministratoren.'});
+      }
+      if (input) await client.query(`INSERT INTO delivery_offer_categories(shop_type,name)
+        VALUES ($1,$2) ON CONFLICT DO NOTHING`,[input.shopType,name]);
+      const {rows} = await client.query('SELECT shop_type AS "shopType",name FROM delivery_offer_categories ORDER BY shop_type,name');
+      await client.query('COMMIT');
+      return json(res,200,{categories:rows,shopTypes:categories});
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
+  }
   if (path === '/api/v1/pos/delivery-catalog') {
     const actor = await owner(req,res,db);
     if (!actor) return true;
@@ -92,7 +130,8 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         FROM restaurants r LEFT JOIN pos_delivery_catalog s ON s.restaurant_id=r.id
         WHERE r.id=$1 AND r.company_id=$2`,[restaurantId,actor.company_id])).rows[0];
       if (!row) return json(res,404,{error:'Betrieb nicht gefunden.'});
-      return json(res,200,{...row,settings:row.settings ?? defaults,version:row.version ?? 0});
+      const {rows:offerCategories} = await db.query('SELECT shop_type AS "shopType",name FROM delivery_offer_categories ORDER BY name');
+      return json(res,200,{...row,offerCategories,settings:row.settings ?? defaults,version:row.version ?? 0});
     }
     if (req.method !== 'PUT') return json(res,405,{error:'Methode nicht erlaubt.'});
     const input = await readJsonObject(req,{maxBytes:800000});
@@ -104,6 +143,11 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       return json(res,400,{error:error.message});
     }
     if (!settings || !Number.isInteger(input.version) || input.version < 0) return json(res,400,{error:'Bitte Bestellarten, Postleitzahlen und Sortiment prüfen.'});
+    if (settings.offerCategory) {
+      const match = await db.query('SELECT 1 FROM delivery_offer_categories WHERE shop_type=$1 AND name=$2',
+        [settings.category,settings.offerCategory]);
+      if (!match.rows.length) return json(res,400,{error:'Bitte eine freigegebene Angebotsrubrik auswählen.'});
+    }
     const result = await db.query(`
       WITH allowed AS (
         SELECT r.id FROM restaurants r JOIN users u ON u.company_id=r.company_id
@@ -136,7 +180,8 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       (s.settings->>'feeCents')::int AS "feeCents", (s.settings->>'minimumCents')::int AS "minimumCents",
       (s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1 AND menu.delivery) AS delivery,
       (s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 AND menu.pickup) AS pickup,
-      s.settings->'hours' AS hours, s.settings->>'offer' AS offer, s.settings->>'offerCategory' AS "offerCategory",
+      s.settings->'hours' AS hours, s.settings->>'offer' AS offer, (SELECT a.name FROM delivery_offer_categories a WHERE a.shop_type=s.settings->>'category'
+        AND a.name=s.settings->>'offerCategory') AS "offerCategory" ,
       CASE WHEN $4::uuid IS NOT NULL THEN jsonb_build_object('cover',s.settings->'cover','logo',s.settings->'logo') END AS "shopProfile", CASE WHEN $4::uuid IS NOT NULL THEN menu.items END AS menu
     FROM pos_delivery_catalog s JOIN restaurants r ON r.id=s.restaurant_id
     JOIN LATERAL (
