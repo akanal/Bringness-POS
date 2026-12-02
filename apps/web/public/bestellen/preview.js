@@ -83,6 +83,11 @@ async function renderStorefront(restaurant, mode, postcode) {
   try {
     const menu = restaurant.menu;
     const checkout = {basketPreview:true};
+    const offer = document.getElementById('shopOffer');
+    if (offer) {
+      offer.hidden = !restaurant.offer;
+      offer.textContent = restaurant.offer ?? '';
+    }
     const profile = restaurant.shopProfile ?? {};
     updateStorefrontAvailability(restaurant.openingStatus);
     document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
@@ -683,6 +688,13 @@ async function search() {
       card.append(cover);
     }
     if (!title.parentNode) card.append(title);
+    if (restaurant.offer) {
+      const offer = document.createElement('p');
+      offer.className = 'shop-offer';
+      offer.textContent = restaurant.offer;
+      card.dataset.offer = 'true';
+      card.append(offer);
+    }
     if (restaurant.openingStatus?.isOpen === false) {
       const badge = document.createElement('span');
       badge.className = 'restaurant-closed-badge';
@@ -739,6 +751,11 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
     if (Array.isArray(saved)) favorites = new Set(saved);
   } catch {}
   let onlyFavorites = false;
+  let onlyOffers = false;
+  const offers = document.getElementById('showOffers');
+  const affordable = document.getElementById('showAffordable');
+  if (offers) offers.hidden = !cards.some(card => card.dataset.offer === 'true');
+  if (affordable) affordable.hidden = !delivery || !cards.some(card => card.dataset.lowFee === 'true');
   document.getElementById('restaurantDiscovery').hidden = false;
 
   for (const card of cards) {
@@ -772,10 +789,12 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   const updateRestaurantArrows = setUpRailNavigation(results, 'restaurant');
 
   function update() {
-    all.setAttribute('aria-pressed', String(!onlyFavorites && sort.value === 'default' && !free.checked && !lowFee.checked && !quick.checked && !query.value.trim()));
+    all.setAttribute('aria-pressed', String(!onlyOffers && !onlyFavorites && sort.value === 'default' && !free.checked && !lowFee.checked && !quick.checked && !query.value.trim()));
     fast.setAttribute('aria-pressed', String(sort.value === 'time'));
     favoritesOnly.setAttribute('aria-pressed', String(onlyFavorites));
     favoriteSwitch.checked = onlyFavorites;
+    offers?.setAttribute('aria-pressed',String(onlyOffers));
+    affordable?.setAttribute('aria-pressed',String(lowFee.checked));
     const ordered = [...cards];
     if (sort.value === 'time') ordered.sort((a, b) => Number(a.dataset.minutes) - Number(b.dataset.minutes));
     if (sort.value === 'name') ordered.sort((a, b) => a.dataset.name.localeCompare(b.dataset.name, 'de'));
@@ -786,7 +805,8 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
         (delivery && free.checked && card.dataset.freeDelivery !== 'true') ||
         (delivery && lowFee.checked && card.dataset.lowFee !== 'true') ||
         (quick.checked && !(Number(card.dataset.maxMinutes) <= 30)) ||
-        (onlyFavorites && !favorites.has(card.dataset.restaurantKey));
+        (onlyFavorites && !favorites.has(card.dataset.restaurantKey)) ||
+        (onlyOffers && card.dataset.offer !== 'true');
       if (!card.hidden) shown += 1;
       results.append(card);
     }
@@ -803,7 +823,10 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   lowFee.onchange = update;
   quick.onchange = update;
   favoriteSwitch.onchange = () => { onlyFavorites = favoriteSwitch.checked; update(); };
+  if (offers) offers.onclick = () => { const next = !onlyOffers; clearFilters(); onlyOffers = next; update(); };
+  if (affordable) affordable.onclick = () => { const next = !lowFee.checked; clearFilters(); lowFee.checked = next; update(); };
   function clearFilters() {
+    onlyOffers = false;
     query.value = '';
     sort.value = 'default';
     free.checked = false;

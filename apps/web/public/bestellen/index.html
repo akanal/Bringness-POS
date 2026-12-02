@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=order-complete-20261201">
+  <link rel="stylesheet" href="/bestellen/style.css?v=shop-offers-20261202">
 
 </head>
 <body>
@@ -106,6 +106,7 @@
         <h1 id="storefrontName"></h1>
         <button id="storefrontFavorite" type="button" aria-pressed="false" hidden>Shop als Favorit speichern</button>
         <p id="storefrontTerms"></p>
+        <section id="shopOffer" class="shop-offer" hidden aria-label="Aktuelles Angebot"></section>
         <h2 id="storefrontMenuHeading" hidden>Speisekarte</h2>
         <nav id="storefrontCategories" aria-label="Speisekategorien" hidden></nav>
         <div id="storefrontMenu"></div>
@@ -114,6 +115,8 @@
         <div class="discovery-shortcuts" aria-label="Schnellauswahl">
           <button type="button" id="showAllRestaurants" aria-pressed="true">Alle Restaurants</button>
           <button type="button" id="showFastRestaurants" aria-pressed="false">Kürzeste Wartezeit</button>
+          <button type="button" id="showOffers" hidden aria-pressed="false">Aktuelle Angebote</button>
+          <button type="button" id="showAffordable" hidden aria-pressed="false">Lieferung unter 1 €</button>
           <button type="button" id="showFavorites" aria-pressed="false">Meine Favoriten</button>
         </div>
       </div>
@@ -198,8 +201,16 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=order-complete-20261201" defer></script>
+<script src="/bestellen/preview.js?v=shop-offers-20261202" defer></script>
 <script src="/bestellen/address-search.js?v=pos-domain-fix-20261130" defer></script>
 <script src="/bestellen/language.js?v=save-taste-shop-20261201" defer></script>
+<div class="ordering-cookie-links"><button type="button" id="openCookieNotice">Cookie-Hinweis</button></div>
+<section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">
+  <h2 id="cookieNoticeTitle">Cookies und Browserspeicher</h2>
+  <p>Bringness speichert Einstellungen wie Sprache und Warenkorb in deinem Browser. Deine Auswahl für diesen Hinweis wird ebenfalls gespeichert.</p>
+  <a href="/rechtliches/datenschutz/">Datenschutz</a>
+  <button type="button" id="dismissCookieNotice">Verstanden</button>
+</section>
+<script src="/bestellen/cookie-notice.js" defer></script>
 </body>
 </html>
