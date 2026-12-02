@@ -73,7 +73,7 @@ import { handleBillingStatus } from "./billing-status.js";
 import { handleDeviceLicense, migrateDeviceLicense } from "./device-license.js";
 import {createPlatformAiGateway} from "./platform-ai-gateway.js";
 import { handlePlatformControl } from "./platform-control.js";
-import { handlePosDeliveryCatalog } from "./pos-delivery-catalog.js";
+import { handlePosDeliveryCatalog, migratePosDeliveryCatalog } from "./pos-delivery-catalog.js";
 import { createPosAdminOverview } from "./pos-admin-overview.js";
 import {createProductPhotos} from "./product-photos.js";
 import { handleAdminPasswordReset, requireAdminPasswordChange } from "./admin-password-reset.js";
@@ -327,6 +327,7 @@ async function migrateWithRetry(){
       await migratePosSetup(platformGatewayPool);
       await migratePlaceTerminology(platformGatewayPool);
       await migratePosDiagnosticReports(platformGatewayPool);
+      if (appMode !== 'ai') await migratePosDeliveryCatalog(platformGatewayPool);
       await cleanupPosDiagnosticReports(platformGatewayPool);
       setInterval(()=>cleanupPosDiagnosticReports(platformGatewayPool).catch(()=>{}),3600000).unref();
       setInterval(()=>cleanupRemoteSupport(platformGatewayPool).catch(()=>{}),30000).unref();
