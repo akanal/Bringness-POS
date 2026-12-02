@@ -73,6 +73,7 @@ import { handleBillingStatus } from "./billing-status.js";
 import { handleDeviceLicense, migrateDeviceLicense } from "./device-license.js";
 import {createPlatformAiGateway} from "./platform-ai-gateway.js";
 import { handlePlatformControl } from "./platform-control.js";
+import { handlePosDeliveryCatalog } from "./pos-delivery-catalog.js";
 import { createPosAdminOverview } from "./pos-admin-overview.js";
 import {createProductPhotos} from "./product-photos.js";
 import { handleAdminPasswordReset, requireAdminPasswordChange } from "./admin-password-reset.js";
@@ -206,6 +207,16 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handleRemoteSupport(req,res)) return;
       if (appMode!=='ai' && await handlePosDiagnosticReports(req,res)) return;
       if (appMode!=='ai' && await handlePosAdminOverview(req,res)) return;
+      const platformUrl = new URL(req.url, 'http://local');
+      if (appMode !== 'ai' && platformUrl.pathname === '/api/v1/platform/control/delivery-offer-categories') {
+        return await handlePosDeliveryCatalog(req, res, platformUrl, platformGatewayPool, {
+          json(response, status, data) {
+            response.writeHead(status, {'content-type':'application/json; charset=utf-8','cache-control':'no-store'});
+            response.end(JSON.stringify(data));
+            return true;
+          }
+        });
+      }
       if (await handlePlatformControl(req,res)) return;
       if (await handleBillingAccess(req,res)) return;
       if (await handleBillingStatus(req,res)) return;
