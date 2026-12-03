@@ -114,7 +114,8 @@ const deliveryMollie=appMode!=='ai'&&!isolatedPreview()&&process.env.SAVE_TASTE_
     clientId:process.env.DELIVERY_MOLLIE_CLIENT_ID,clientSecret:process.env.DELIVERY_MOLLIE_CLIENT_SECRET,
     tokenKey:process.env.DELIVERY_MOLLIE_TOKEN_KEY}) : null;
 const saveTasteTestPayments=deliveryMollie?.configured
-  ? {...createSaveTasteTestPayments({...deliveryMollie,publicOrigin:deliveryOrigin}),
+  ? {...createSaveTasteTestPayments({...deliveryMollie,publicOrigin:deliveryOrigin,
+      liveRestaurantId:process.env.SAVE_TASTE_LIVE_RESTAURANT_ID}),
     loadConnection:deliveryMollie.loadConnection} : null;
 const marketplaceRuntime=createMarketplaceRuntime(platformGatewayPool,{enabled:marketplaceEnabled(process.env,appMode),checkoutProviderResolver:marketHost.checkoutProviderResolver,merchantConnections:marketHost.merchantConnections,checkoutReadiness:marketHost.report,storefrontStore:()=>imageStore});
 let marketScheduler=null;

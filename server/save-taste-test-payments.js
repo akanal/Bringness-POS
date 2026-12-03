@@ -6,9 +6,12 @@ const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const amount = cents => ({currency:'EUR',value:(cents / 100).toFixed(2)});
 
 // The reservation and merchant binding originate from server-side records.
-export function createSaveTasteTestPayments({loadConnection,withAccessToken,publicOrigin,fetcher = globalThis.fetch}) {
+export function createSaveTasteTestPayments({loadConnection,withAccessToken,publicOrigin,liveRestaurantId,fetcher = globalThis.fetch}) {
   const origin = new URL(publicOrigin);
   if (origin.protocol !== 'https:' || origin.origin !== publicOrigin) throw Error('INVALID_SAVE_TASTE_ORIGIN');
+
+  const modeForRestaurant = restaurantId =>
+    uuid.test(liveRestaurantId ?? '') && restaurantId === liveRestaurantId ? 'live' : 'test';
 
   async function usingMerchant(order, operation) {
     if (!uuid.test(order.id) || !uuid.test(order.sellerCompanyId) || !uuid.test(order.connectionId) ||
@@ -22,6 +25,7 @@ export function createSaveTasteTestPayments({loadConnection,withAccessToken,publ
         !/^pfl_[a-z0-9]+$/i.test(merchant.profileId) || !/^org_[a-z0-9]+$/i.test(merchant.merchantId)) {
       throw Error('SAVE_TASTE_MERCHANT_NOT_CONNECTED');
     }
+    if (!['test','live'].includes(order.mode)) throw Error('INVALID_SAVE_TASTE_MODE');
     return withAccessToken(order.sellerCompanyId,order.connectionId,async token => {
       async function request(path, body, key) {
         const response = await mollieFetch('https://api.mollie.com/v2/'+path,{
@@ -39,7 +43,7 @@ export function createSaveTasteTestPayments({loadConnection,withAccessToken,publ
   }
 
   function verify(raw,merchant,order,expectedId) {
-    if (raw?.resource !== 'payment' || raw.mode !== 'test' || !paymentId(raw.id) ||
+    if (raw?.resource !== 'payment' || raw.mode !== order.mode || !paymentId(raw.id) ||
         (expectedId && raw.id !== expectedId) || raw.profileId !== merchant.profileId ||
         raw.metadata?.saveTasteReservationId !== order.id || raw.method !== 'creditcard' ||
         providerEuroCents(raw.amount) !== order.priceCents ||
@@ -50,10 +54,19 @@ export function createSaveTasteTestPayments({loadConnection,withAccessToken,publ
   }
 
   return {
+    modeForRestaurant,
     authorize(order) {
       return usingMerchant(order,async (request,merchant) => {
+        if (order.mode === 'live') {
+          if (modeForRestaurant(order.restaurantId) !== 'live') throw Error('SAVE_TASTE_LIVE_DISABLED');
+          const params = new URLSearchParams({profileId:merchant.profileId,testmode:'false'});
+          const methods = (await request('methods?'+params))?._embedded?.methods;
+          if (!Array.isArray(methods) || !methods.some(method=>method?.id === 'creditcard')) {
+            throw Error('SAVE_TASTE_LIVE_CARD_UNAVAILABLE');
+          }
+        }
         const payment = verify(await request('payments',{
-          testmode:true,profileId:merchant.profileId,method:'creditcard',captureMode:'manual',
+          testmode:order.mode === 'test',profileId:merchant.profileId,method:'creditcard',captureMode:'manual',
           amount:amount(order.priceCents),applicationFee:{amount:amount(order.feeCents),description:'Save & Taste'},
           description:'Save & Taste',redirectUrl:new URL('/bestellen/save-taste.html?'+new URLSearchParams({shop:order.restaurantId,postcode:order.postcode,offer:order.offerId,reservation:order.id}),origin).href,
           metadata:{saveTasteReservationId:order.id}
@@ -66,7 +79,7 @@ export function createSaveTasteTestPayments({loadConnection,withAccessToken,publ
     status(order,id) {
       if (!paymentId(id)) throw Error('SAVE_TASTE_PAYMENT_MISMATCH');
       return usingMerchant(order,async (request,merchant) => {
-        const payment = verify(await request('payments/'+id+'?testmode=true'),merchant,order,id);
+        const payment = verify(await request('payments/'+id+'?testmode='+(order.mode === 'test')),merchant,order,id);
         return {
           status:payment.status,
           authorizedUntil:payment.status === 'authorized' && Date.parse(payment.captureBefore) > Date.now()
@@ -78,11 +91,11 @@ export function createSaveTasteTestPayments({loadConnection,withAccessToken,publ
       if (!paymentId(id)) throw Error('SAVE_TASTE_PAYMENT_MISMATCH');
       return usingMerchant(order,async (request,merchant) => {
         const path = 'payments/'+id;
-        const read = async () => verify(await request(path+'?testmode=true'),merchant,order,id);
+        const read = async () => verify(await request(path+'?testmode='+(order.mode === 'test')),merchant,order,id);
         let payment = await read();
         if (payment.status === 'authorized') {
-          if (!(Date.parse(payment.captureBefore) > Date.now())) throw Error('SAVE_TASTE_AUTHORIZATION_EXPIRED');
-          await request(path+'/captures',{testmode:true,amount:amount(order.priceCents)},'save-taste-capture-'+order.id);
+          if (!(Date.parse(order.pickupEnd) > Date.now()) || !(Date.parse(payment.captureBefore) > Date.now())) throw Error('SAVE_TASTE_AUTHORIZATION_EXPIRED');
+          await request(path+'/captures',{testmode:order.mode === 'test',amount:amount(order.priceCents)},'save-taste-capture-'+order.id);
           payment = await read();
         }
         if (payment.status !== 'paid' || providerEuroCents(payment.amountCaptured) !== order.priceCents ||

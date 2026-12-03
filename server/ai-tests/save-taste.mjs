@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
 import {PGlite} from '@electric-sql/pglite';
 import {handleSaveTaste,migrateSaveTaste} from '../save-taste.js';
+import {createSaveTasteTestPayments} from '../save-taste-test-payments.js';
 
 process.env.BRINGNESS_PREVIEW_MODE = 'isolated';
 const db = new PGlite();
@@ -209,5 +210,60 @@ await db.query("UPDATE save_taste_offers SET pickup_start=now()-interval '1 minu
 assert.equal((await call(admin,scanRequest,tenant,fakePayments)).testPayment,true);
 assert.equal((await call(admin,scanRequest,tenant,fakePayments)).testPayment,true);
 assert.equal(captures,1);
+assert.equal((await call(admin,{...offer,title:'Livebereit',retailValueCents:2380,priceCents:780})).status,201);
+const liveOffer = (await call(list)).offers.find(entry=>entry.title === 'Livebereit');
+assert.ok(liveOffer);
+const liveRequest = {offerId:liveOffer.id,requestId:randomUUID()};
+const livePayments = {...fakePayments,modeForRestaurant:()=> 'live',async authorize(order) {
+  assert.equal(order.mode,'live');
+  return {paymentId:'tr_live',checkoutUrl:'https://checkout.mollie.com/live'};
+}};
+assert.equal((await call(publicPath,liveRequest,tenant,livePayments)).status,409);
+assert.equal((await call(publicPath,{...liveRequest,paymentMode:'live'},tenant,livePayments)).status,200);
+assert.equal((await call(publicPath,{...liveRequest,action:'status'},tenant,fakePayments)).reservation.paymentMode,'live');
+
+const calls = [];
+let providerMode = 'live';
+let cardAvailable = true;
+let paid = false;
+const validUntil = new Date(Date.now()+3600000).toISOString();
+const adapter = createSaveTasteTestPayments({
+  publicOrigin:'https://bringness.de',liveRestaurantId:shop,
+  loadConnection:async()=>({kind:'mollie-oauth',mode:'test',status:'verified',connectionId,
+    sellerCompanyId:tenant,profileId:'pfl_fixture',merchantId:'org_fixture'}),
+  withAccessToken:async(_seller,_id,operation)=>operation('fixture'),
+  async fetcher(url,options) {
+    const target = new URL(url);
+    const body = options.body ? JSON.parse(options.body) : undefined;
+    calls.push({path:target.pathname,body,testmode:target.searchParams.get('testmode')});
+    if (target.pathname === '/v2/organizations/me') return Response.json({id:'org_fixture'});
+    if (target.pathname === '/v2/methods') return Response.json({_embedded:{methods:cardAvailable ? [{id:'creditcard'}] : []}});
+    if (target.pathname.endsWith('/captures')) {
+      paid = true;
+      return Response.json({});
+    }
+    const amount = {currency:'EUR',value:'7.80'};
+    return Response.json({id:'tr_fixture',resource:'payment',mode:providerMode,profileId:'pfl_fixture',method:'creditcard',
+      status:paid ? 'paid' : 'authorized',captureBefore:validUntil,amount,amountCaptured:paid ? amount : undefined,
+      metadata:{saveTasteReservationId:liveRequest.requestId},applicationFee:{amount:{currency:'EUR',value:'0.20'}},
+      _links:{checkout:{href:'https://checkout.mollie.com/fixture'}}});
+  }
+});
+const liveOrder = {id:liveRequest.requestId,offerId:liveOffer.id,restaurantId:shop,sellerCompanyId:tenant,connectionId,
+  postcode:'10551',mode:'live',priceCents:780,feeCents:20,pickupEnd:validUntil};
+cardAvailable = false;
+await assert.rejects(adapter.authorize(liveOrder),/LIVE_CARD_UNAVAILABLE/);
+assert.equal(calls.some(call=>call.body),false);
+cardAvailable = true;
+await adapter.authorize(liveOrder);
+assert.equal(calls.find(call=>call.path === '/v2/payments').body.testmode,false);
+assert.equal(calls.find(call=>call.path === '/v2/payments').body.captureMode,'manual');
+providerMode = 'test';
+await assert.rejects(adapter.capture(liveOrder,'tr_fixture'),/PAYMENT_MISMATCH/);
+providerMode = 'live';
+assert.deepEqual(await adapter.capture(liveOrder,'tr_fixture'),{paymentId:'tr_fixture',priceCents:780,bringnessCents:20,merchantCents:760});
+await adapter.capture(liveOrder,'tr_fixture');
+assert.equal(calls.filter(call=>call.path.endsWith('/captures')).length,1);
+assert.equal(calls.find(call=>call.path.endsWith('/captures')).body.testmode,false);
 await db.close();
 console.log('Save & Taste: nearby shops, pickup windows, stock, retry, tenant isolation and collection passed.');

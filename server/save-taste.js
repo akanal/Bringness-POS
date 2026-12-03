@@ -54,6 +54,8 @@ export async function migrateSaveTaste(db) {
     ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS simulated_authorized_at timestamptz;
     ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS simulated_captured_at timestamptz;
     ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS test_connection_id uuid;
+    ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS payment_mode text NOT NULL DEFAULT 'test' CHECK (payment_mode IN ('test','live'));
+    ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS capture_requested_at timestamptz;
     ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS test_payment_id text;
     ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS test_checkout_url text;
     ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS test_hold_expires_at timestamptz;
@@ -97,9 +99,9 @@ async function pickupConfirmation(entry) {
   return {...entry,pickupQr};
 }
 
-function testOrder(row) {
+function paymentOrder(row) {
   return {id:row.reservation_id,offerId:row.id,restaurantId:row.restaurant_id,postcode:row.postcode,
-    sellerCompanyId:row.company_id,connectionId:row.test_connection_id,priceCents:row.price_cents,feeCents:row.platform_fee_cents};
+    mode:row.payment_mode,sellerCompanyId:row.company_id,connectionId:row.test_connection_id,priceCents:row.price_cents,feeCents:row.platform_fee_cents};
 }
 
 async function releaseUnconfirmedTestHolds(db) {
@@ -111,37 +113,40 @@ async function releaseUnconfirmedTestHolds(db) {
   UPDATE save_taste_offers o SET remaining=o.remaining+counts.quantity FROM counts WHERE o.id=counts.offer_id`);
 }
 
-async function handleTestReservation(db,res,json,payments,offerId,requestId,statusOnly) {
+async function handleTestReservation(db,res,json,payments,offerId,requestId,statusOnly,expectedMode) {
   await releaseUnconfirmedTestHolds(db);
   const load = async () => (await db.query(`SELECT ${offerColumns},o.platform_fee_cents,r.company_id,b.id AS reservation_id,b.code,
-      b.test_connection_id,b.test_payment_id,b.test_checkout_url,b.test_authorized_until,b.test_released_at
+      b.payment_mode,b.test_connection_id,b.test_payment_id,b.test_checkout_url,b.test_authorized_until,b.test_released_at
     FROM save_taste_reservations b JOIN save_taste_offers o ON o.id=b.offer_id
     JOIN restaurants r ON r.id=o.restaurant_id WHERE b.id=$1 AND o.id=$2 AND b.test_connection_id IS NOT NULL`,
     [requestId,offerId])).rows[0];
   let row = await load();
   if (!row && !statusOnly) {
-    const offer = (await db.query(`SELECT r.company_id FROM save_taste_offers o
+    const offer = (await db.query(`SELECT o.restaurant_id,r.company_id FROM save_taste_offers o
       JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 AND o.platform_fee_cents BETWEEN 1 AND o.price_cents-1 AND ${activeOffer}`,[offerId])).rows[0];
     if (!offer) return json(res,409,{error:'unavailable'});
+    const mode = payments.modeForRestaurant?.(offer.restaurant_id) ?? 'test';
+    if ((expectedMode ?? 'test') !== mode) return json(res,409,{error:'payment_mode_changed'});
     const merchant = await payments.loadConnection(offer.company_id);
     if (merchant?.status !== 'verified' || merchant?.mode !== 'test') {
-      return json(res,503,{error:'Für diesen Betrieb fehlt die Mollie-Testverbindung.'});
+      return json(res,503,{error:'Für diesen Betrieb fehlt die Mollie-Verbindung.'});
     }
     try {
       await db.query(`WITH available AS (
         UPDATE save_taste_offers o SET remaining=remaining-1
         WHERE id=$1 AND ${activeOffer} RETURNING o.id
       )
-      INSERT INTO save_taste_reservations(id,offer_id,code,test_connection_id,test_hold_expires_at)
-      SELECT $2,id,$3,$4,least(clock_timestamp()+interval '15 minutes',o.pickup_end)
-      FROM available JOIN save_taste_offers o USING(id)`,[offerId,requestId,randomBytes(6).toString('hex').toUpperCase(),merchant.connectionId]);
+      INSERT INTO save_taste_reservations(id,offer_id,code,test_connection_id,payment_mode,test_hold_expires_at)
+      SELECT $2,id,$3,$4,$5,least(clock_timestamp()+interval '15 minutes',o.pickup_end)
+      FROM available JOIN save_taste_offers o USING(id)`,[offerId,requestId,randomBytes(6).toString('hex').toUpperCase(),merchant.connectionId,mode]);
     } catch (error) {
       if (error.code !== '23505') throw error;
     }
     row = await load();
   }
   if (!row || row.test_released_at) return json(res,409,{error:'unavailable'});
-  const order = testOrder(row);
+  if (!statusOnly && (expectedMode ?? 'test') !== row.payment_mode) return json(res,409,{error:'payment_mode_changed'});
+  const order = paymentOrder(row);
   if (!row.test_payment_id) {
     if (statusOnly) return json(res,202,{pending:true});
     const payment = await payments.authorize(order);
@@ -167,8 +172,8 @@ async function handleTestReservation(db,res,json,payments,offerId,requestId,stat
     return json(res,202,{pending:true});
   }
   const {company_id,reservation_id,test_connection_id,test_payment_id,test_checkout_url,
-    test_authorized_until,test_released_at,platform_fee_cents,...publicRow} = row;
-  return json(res,200,{reservation:await pickupConfirmation({...publicRow,testPayment:true})});
+    test_authorized_until,test_released_at,platform_fee_cents,payment_mode,...publicRow} = row;
+  return json(res,200,{reservation:await pickupConfirmation({...publicRow,paymentMode:payment_mode,testPayment:payment_mode === 'test'})});
 }
 
 export async function handleSaveTaste(req,res,url,db,{owner,json,payments}) {
@@ -180,14 +185,14 @@ export async function handleSaveTaste(req,res,url,db,{owner,json,payments}) {
       const distances = nearbyPostcodes(postcode);
       const {rows} = await db.query(`SELECT ${offerColumns} FROM save_taste_offers o JOIN restaurants r ON r.id=o.restaurant_id
         WHERE o.postcode=ANY($1::text[]) AND ${activeOffer} ORDER BY o.pickup_start,o.id`,[[...distances.keys()]]);
-      const offers = rows.map(offer=>({...offer,distanceKm:Math.round(distances.get(offer.postcode)*10)/10}))
+      const offers = rows.map(offer=>({...offer,paymentMode:payments ? payments.modeForRestaurant?.(offer.restaurant_id) ?? 'test' : undefined,distanceKm:Math.round(distances.get(offer.postcode)*10)/10}))
         .sort((a,b)=>a.distanceKm-b.distanceKm || a.pickup_start-b.pickup_start);
       return json(res,200,{offers});
     }
     if (req.method !== 'POST') return json(res,405,{error:'method'});
     if (!isolatedPreview() && !payments) return json(res,503,{error:'Online-Reservierung noch nicht verfügbar.'});
     if (req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res,415,{error:'content_type'});
-    const {offerId,requestId,action} = await readJsonObject(req,{maxBytes:2048});
+    const {offerId,requestId,action,paymentMode} = await readJsonObject(req,{maxBytes:2048});
     if (typeof offerId !== 'string' || typeof requestId !== 'string' || !uuid.test(offerId) || !uuid.test(requestId)) {
       return json(res,400,{error:'invalid_reservation'});
     }
@@ -196,9 +201,9 @@ export async function handleSaveTaste(req,res,url,db,{owner,json,payments}) {
         return json(res,429,{error:'reservation_limit'});
       }
       try {
-        return await handleTestReservation(db,res,json,payments,offerId,requestId,action === 'status');
+        return await handleTestReservation(db,res,json,payments,offerId,requestId,action === 'status',paymentMode);
       } catch {
-        return json(res,502,{error:'Der Mollie-Teststatus konnte nicht bestätigt werden.'});
+        return json(res,502,{error:'Der Mollie-Zahlungsstatus konnte nicht bestätigt werden.'});
       }
     }
     const existing = await reservation(db,offerId,requestId);
@@ -246,21 +251,27 @@ export async function handleSaveTaste(req,res,url,db,{owner,json,payments}) {
   if (input.action === 'collect' && /^[A-F0-9]{12}$/.test(input.code ?? '')) {
     if (payments) {
       const row = (await db.query(`SELECT ${offerColumns},o.platform_fee_cents,r.company_id,b.id AS reservation_id,
-          b.test_connection_id,b.test_payment_id,b.test_captured_at FROM save_taste_reservations b
+          b.payment_mode,b.test_connection_id,b.test_payment_id,b.test_captured_at FROM save_taste_reservations b
         JOIN save_taste_offers o ON o.id=b.offer_id JOIN restaurants r ON r.id=o.restaurant_id
         WHERE o.restaurant_id=$1 AND b.code=$2 AND b.test_released_at IS NULL AND
-          (b.test_captured_at IS NOT NULL OR (b.test_authorized_until>clock_timestamp() AND
+          (b.test_captured_at IS NOT NULL OR b.capture_requested_at IS NOT NULL OR (b.test_authorized_until>clock_timestamp() AND
            clock_timestamp()>=o.pickup_start AND clock_timestamp()<o.pickup_end))`,[restaurantId,input.code])).rows[0];
       if (!row) return json(res,409,{error:'Abholcode ungültig oder außerhalb des Abholfensters.'});
-      if (row.test_captured_at) return json(res,200,{ok:true,testPayment:true});
+      if (row.test_captured_at) return json(res,200,{ok:true,paymentMode:row.payment_mode,testPayment:row.payment_mode === 'test'});
+      const claim = await db.query(`UPDATE save_taste_reservations b
+        SET capture_requested_at=coalesce(b.capture_requested_at,clock_timestamp())
+        FROM save_taste_offers o WHERE b.offer_id=o.id AND b.id=$1 AND b.test_released_at IS NULL
+          AND (b.capture_requested_at IS NOT NULL OR (b.test_authorized_until>clock_timestamp() AND
+            clock_timestamp()>=o.pickup_start AND clock_timestamp()<o.pickup_end)) RETURNING b.id`,[row.reservation_id]);
+      if (!claim.rows.length) return json(res,409,{error:'Abholcode ungültig oder außerhalb des Abholfensters.'});
       try {
-        await payments.capture(testOrder(row),row.test_payment_id);
+        await payments.capture({...paymentOrder(row),pickupEnd:row.pickup_end},row.test_payment_id);
       } catch {
         return json(res,502,{error:'Abbuchung noch nicht bestätigt. Bitte Status erneut prüfen.'});
       }
       await db.query(`UPDATE save_taste_reservations SET collected_at=coalesce(collected_at,now()),
         test_captured_at=coalesce(test_captured_at,now()) WHERE id=$1`,[row.reservation_id]);
-      return json(res,200,{ok:true,testPayment:true});
+      return json(res,200,{ok:true,paymentMode:row.payment_mode,testPayment:row.payment_mode === 'test'});
     }
     if (!isolatedPreview()) return json(res,503,{error:'Online-Abholbestätigung noch nicht verfügbar.'});
     const result = await db.query(`

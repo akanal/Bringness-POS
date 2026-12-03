@@ -126,7 +126,7 @@
           try {
             const {liveCardAvailable} = await connectionRequest({action:'live-card-availability'});
             availability.textContent = liveCardAvailable
-              ? 'Mollie führt Kartenzahlung als aktiv. Save & Taste verarbeitet derzeit Testzahlungen.'
+              ? 'Mollie führt Kartenzahlung für dieses Profil als aktiv.'
               : 'Mollie führt Kartenzahlung für dieses Profil nicht als aktiv.';
           } catch(error) {
             availability.textContent = error.message || 'Kartenfreigabe konnte nicht gelesen werden.';
@@ -209,7 +209,7 @@
         }
         const result = await request(body);
         if (body.action === 'publish') { form.reset(); updatePricePreview(); }
-        message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? (result.testPayment ? 'Abholung und Mollie-Testabbuchung bestätigt.' : 'Abholung bestätigt · Abbuchung simuliert.') : 'Gespeichert.';
+        message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? (result.paymentMode === 'live' ? 'Abholung und Kartenzahlung bestätigt.' : result.testPayment ? 'Abholung und Mollie-Testabbuchung bestätigt.' : 'Abholung bestätigt · Abbuchung simuliert.') : 'Gespeichert.';
         await refresh();
         return true;
       } catch (error) {
