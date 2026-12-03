@@ -52,6 +52,13 @@ export async function handleDeliveryMollie(req,res,db,connections,publicOrigin){
    res.setHeader('Set-Cookie',cookieName+'='+result.browserNonce+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600');
    return send(res,200,{authorizationUrl:result.authorizationUrl});
   }
+  if(body.action==='live-card-availability'){
+   try {
+    return send(res,200,await connections.liveCardAvailability({token}));
+   } catch {
+    return send(res,400,{error:'Kartenverfügbarkeit im Mollie-Liveprofil konnte nicht gelesen werden.'});
+   }
+  }
   if(body.action==='verify'){
    return send(res,200,await connections.verify({token,profileId:body.profileId}));
   }
