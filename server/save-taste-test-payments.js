@@ -55,12 +55,23 @@ export function createSaveTasteTestPayments({loadConnection,withAccessToken,publ
         const payment = verify(await request('payments',{
           testmode:true,profileId:merchant.profileId,method:'creditcard',captureMode:'manual',
           amount:amount(order.priceCents),applicationFee:{amount:amount(feeCents),description:'Save & Taste'},
-          description:'Save & Taste',redirectUrl:new URL('/bestellen/save-taste.html',origin).href,
+          description:'Save & Taste',redirectUrl:new URL('/bestellen/save-taste.html?'+new URLSearchParams({shop:order.restaurantId,postcode:order.postcode,offer:order.offerId,reservation:order.id}),origin).href,
           metadata:{saveTasteReservationId:order.id}
         },'save-taste-auth-'+order.id),merchant,order);
         const checkoutUrl = payment._links?.checkout?.href;
         if (!safeCheckoutUrl(checkoutUrl)) throw Error('SAVE_TASTE_CHECKOUT_URL_INVALID');
         return {paymentId:payment.id,checkoutUrl};
+      });
+    },
+    status(order,id) {
+      if (!paymentId(id)) throw Error('SAVE_TASTE_PAYMENT_MISMATCH');
+      return usingMerchant(order,async (request,merchant) => {
+        const payment = verify(await request('payments/'+id+'?testmode=true'),merchant,order,id);
+        return {
+          status:payment.status,
+          authorizedUntil:payment.status === 'authorized' && Date.parse(payment.captureBefore) > Date.now()
+            ? payment.captureBefore : null
+        };
       });
     },
     capture(order,id) {
