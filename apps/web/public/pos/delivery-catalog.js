@@ -51,6 +51,9 @@
         <label><input type="checkbox" name="pickup"> Abholung</label>
         <label>PLZ des Abholstandorts <input name="postcode" inputmode="numeric" pattern="[0-9]{5}"></label>
         <label><input type="checkbox" name="delivery"> Lieferung</label>
+        <label>Lieferadresse des Betriebs <input name="deliveryCenter" maxlength="200" placeholder="Straße Hausnummer, PLZ Ort"></label>
+        <label>Lieferradius (km) <input name="deliveryRadius" type="number" min="0.1" max="50" step="0.1" placeholder="z. B. 3"></label>
+        <p>Mit Radius wird die Entfernung zur ausgewählten Kundenadresse geprüft. Ohne Radius gelten die Liefer-PLZ.</p>
         <label>Liefer-PLZ (durch Komma oder Leerzeichen getrennt) <textarea name="zones" rows="2" maxlength="4000"></textarea></label>
         <label>Voraussichtliche Dauer (Min.) <input name="minutes" type="number" min="1" max="1440" required></label>
         <label>Liefergebühr (€) <input name="feeCents" type="number" min="0" max="1000" step="0.01" required></label>
@@ -112,6 +115,9 @@
         return input;
       });
       fields.zones.value = settings.zones.join(', ');
+      let savedArea = settings.deliveryArea ?? null;
+      fields.deliveryCenter.value = savedArea?.address ?? '';
+      fields.deliveryRadius.value = savedArea?.radiusKm ?? '';
       const containers = Object.fromEntries(['groups','items'].map(key => [key,form.querySelector('[data-rules="'+key+'"]')]));
       const groupNames = new Map(groups.map(group => [group.id,group.name]));
       for (const group of groups) addRule(containers.groups,group,settings.groups[group.id],false);
@@ -204,9 +210,17 @@
             (fields.enabled.checked && fields.pickup.checked && !fields.postcode.value)) {
           invalid.set(fields.postcode,'Gib die fünfstellige PLZ des Abholstandorts ein.');
         }
+        const radius = fields.deliveryRadius.valueAsNumber;
+        const center = fields.deliveryCenter.value.trim();
+        if (!fields.deliveryRadius.validity.valid || (center && !Number.isFinite(radius))) {
+          invalid.set(fields.deliveryRadius,'Gib einen Radius zwischen 0,1 und 50 km ein.');
+        }
+        if (Number.isFinite(radius) && !/^.+\s+\d+[a-z]?\s*,\s*\d{5}\s+.+$/iu.test(center)) {
+          invalid.set(fields.deliveryCenter,'Gib Straße und Hausnummer, danach PLZ und Ort ein.');
+        }
         if (zones.length > 500) invalid.set(fields.zones,'Gib höchstens 500 Liefer-PLZ ein.');
         else if (zones.some(zone => !postcodePattern.test(zone)) ||
-                 (fields.enabled.checked && fields.delivery.checked && !zones.length)) {
+                 (fields.enabled.checked && fields.delivery.checked && !zones.length && !Number.isFinite(radius))) {
           invalid.set(fields.zones,'Gib fünfstellige PLZ ein, getrennt durch Kommas oder Leerzeichen.');
         }
         for (const [key,message] of [
@@ -254,6 +268,27 @@
       status.textContent = 'Artikelpreise werden aus der Kasse übernommen.';
       fieldset.disabled = false;
       save.disabled = false;
+      async function deliveryArea() {
+        const radiusKm = fields.deliveryRadius.valueAsNumber;
+        if (!Number.isFinite(radiusKm)) return null;
+        const address = fields.deliveryCenter.value.trim();
+        if (savedArea?.address === address) return {...savedArea,radiusKm};
+        const [,street,houseNumber,zip] = address.match(/^(.+)\s+(\d+[a-z]?)\s*,\s*(\d{5})\s+.+$/iu);
+        const query = new URLSearchParams({q:address,countrycode:'DE',lang:'de',limit:'8'});
+        const response = await fetch('https://photon.komoot.io/api/?'+query,{
+          signal:AbortSignal.timeout(6000),referrerPolicy:'no-referrer'
+        });
+        if (!response.ok) throw Error('Adresssuche derzeit nicht erreichbar.');
+        const {features} = await response.json();
+        const normalize = value => String(value ?? '').toLocaleLowerCase('de-DE').replace(/\s+/g,' ').trim();
+        const match = features.find(({properties,geometry}) => properties?.countrycode === 'DE' &&
+          properties.postcode === zip && normalize(properties.street) === normalize(street) &&
+          normalize(properties.housenumber) === normalize(houseNumber) && geometry?.type === 'Point');
+        if (!match) throw Error('Betriebsadresse nicht eindeutig gefunden. Prüfe Straße, Hausnummer und PLZ.');
+        const [longitude,latitude] = match.geometry.coordinates;
+        return {address,radiusKm,latitude,longitude};
+      }
+
       form.onsubmit = async event => {
         if (event.target !== form) return;
         event.preventDefault();
@@ -288,7 +323,9 @@
             return;
           }
           status.textContent = 'Wird gespeichert …';
+          draft.deliveryArea = await deliveryArea();
           revision = (await request(draft)).version;
+          savedArea = draft.deliveryArea;
           status.textContent = 'Einstellungen gespeichert.';
         } catch (error) {
           status.textContent = error.status === 409

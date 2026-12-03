@@ -1,3 +1,4 @@
+import {distanceKm} from './ai-planning-core.js';
 import {createHash} from 'node:crypto';
 import {registerImage} from './online-register-tools.js';
 import {readJsonObject} from './http-body.js';
@@ -5,6 +6,9 @@ import {readJsonObject} from './http-body.js';
 const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const postcode = /^[0-9]{5}$/;
 const categories = ['essen','lebensmittel','kiosk','blumen','mode'];
+const validPoint = point => Number.isFinite(point?.latitude) && Number.isFinite(point?.longitude) &&
+  Math.abs(point.latitude) <= 90 && Math.abs(point.longitude) <= 180;
+
 const modes = ['pickup','delivery'];
 const defaults = {
   enabled:false, pickup:false, delivery:false, postcode:'', zones:[],
@@ -51,6 +55,14 @@ export function validateDeliveryCatalog(input) {
   }
   if (typeof input.postcode !== 'string' || (input.postcode && !postcode.test(input.postcode))) return null;
   if (!Array.isArray(input.zones) || input.zones.length > 500 || input.zones.some(zone => typeof zone !== 'string' || !postcode.test(zone))) return null;
+  if (input.deliveryArea !== undefined) {
+    const area = input.deliveryArea;
+    if (area !== null && (!validPoint(area) || !Number.isFinite(area.radiusKm) || area.radiusKm < 0.1 ||
+        area.radiusKm > 50 || typeof area.address !== 'string' || !area.address.trim() || area.address.length > 200)) return null;
+    settings.deliveryArea = area === null ? null : {
+      latitude:area.latitude, longitude:area.longitude, radiusKm:area.radiusKm, address:area.address.trim()
+    };
+  }
   if (!categories.includes(input.category)) return null;
   for (const [key,min,max] of [['minutes',1,1440],['feeCents',0,100000],['minimumCents',0,1000000]]) {
     if (!Number.isInteger(input[key]) || input[key] < min || input[key] > max) return null;
@@ -63,7 +75,7 @@ export function validateDeliveryCatalog(input) {
     settings[key] = rules;
   }
   if (settings.enabled && ((!settings.delivery && !settings.pickup) ||
-      (settings.pickup && !input.postcode) || (settings.delivery && !input.zones.length))) return null;
+      (settings.pickup && !input.postcode) || (settings.delivery && !input.zones.length && !settings.deliveryArea))) return null;
   if (input.hours !== undefined) {
     if (input.hours !== null && (!Array.isArray(input.hours) || input.hours.length !== 7 ||
         input.hours.some(range => typeof range !== 'string' ||
@@ -175,8 +187,13 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   if (!postcode.test(zip ?? '') || !modes.includes(mode) || !categories.includes(category) || (restaurantId && !id.test(restaurantId))) {
     return json(res,400,{error:'Ungültige Shopsuche.'});
   }
+  const point = {
+    latitude:Number(url.searchParams.get('latitude') ?? NaN),
+    longitude:Number(url.searchParams.get('longitude') ?? NaN)
+  };
   const {rows} = await db.query(`
-    SELECT r.id,r.name, (s.settings->>'minutes')::int AS minutes,
+    SELECT r.id,r.name, s.settings->'deliveryArea' AS "deliveryArea",
+      (s.settings->>'delivery'='true' AND menu.delivery) AS "deliveryEnabled", (s.settings->>'minutes')::int AS minutes,
       (s.settings->>'feeCents')::int AS "feeCents", (s.settings->>'minimumCents')::int AS "minimumCents",
       (s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1 AND menu.delivery) AS delivery,
       (s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 AND menu.pickup) AS pickup,
@@ -200,9 +217,15 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     ) menu ON true
     WHERE s.settings->>'enabled'='true' AND s.settings->>'category'=$3
       AND ($4::uuid IS NULL OR r.id=$4)
-      AND CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1
+      AND CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND ((s.settings->'zones') ? $1 OR ($5 AND jsonb_typeof(s.settings->'deliveryArea')='object'))
         ELSE s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 END
-    ORDER BY r.name,r.id`,[zip,mode,category,restaurantId]);
+    ORDER BY r.name,r.id`,[zip,mode,category,restaurantId,validPoint(point)]);
   const now = new Date();
-  return json(res,200,{restaurants:rows.map(({hours,...row}) => ({...row,openingStatus:deliveryOpeningStatus(hours,now)}))});
+  return json(res,200,{restaurants:rows.map(({hours,deliveryArea,deliveryEnabled,...row}) => {
+    if (deliveryArea) {
+      row.delivery = Boolean(deliveryEnabled && validPoint(point) && validPoint(deliveryArea) &&
+        distanceKm(deliveryArea,point) <= deliveryArea.radiusKm);
+    }
+    return {...row,openingStatus:deliveryOpeningStatus(hours,now)};
+  }).filter(row => mode !== 'delivery' || row.delivery)});
 }

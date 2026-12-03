@@ -13,6 +13,7 @@
   let timer;
   let revision = 0;
   let chosen;
+  const deliveryPointKey = 'bringness-delivery-point';
 
   input.value = postcode.value;
   postcode.required = false;
@@ -45,26 +46,29 @@
       if (current !== revision) return;
 
       const matches = new Map();
-      for (const {properties: place} of result.features) {
+      for (const {properties: place, geometry} of result.features) {
         if (place.countrycode !== 'DE' || !isPostcode(place.postcode)) continue;
         const street = place.street || (place.type === 'street' ? place.name : '');
         if (!street && !place.city) continue;
         const label = [[street, street && place.housenumber].filter(Boolean).join(' '),
           [place.postcode, place.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-        matches.set(label, place.postcode);
+        const [longitude,latitude] = geometry?.type === 'Point' ? geometry.coordinates : [];
+        const point = place.housenumber && Number.isFinite(latitude) && Number.isFinite(longitude) ?
+          {latitude,longitude} : null;
+        matches.set(label, {zip: place.postcode, point});
       }
       if (!matches.size) {
         message.textContent = 'Keine passende Adresse gefunden. Ergänze den Ort oder gib die PLZ ein.';
         return;
       }
-      for (const [label, zip] of matches) {
+      for (const [label, {zip,point}] of matches) {
         const item = document.createElement('li');
         const option = document.createElement('button');
         option.type = 'button';
         option.textContent = label;
         option.addEventListener('click', () => {
           reset();
-          chosen = {label, zip};
+          chosen = {label, zip, point};
           input.value = label;
           postcode.value = zip;
           input.focus();
@@ -108,7 +112,16 @@
   form.addEventListener('submit', event => {
     const value = input.value.trim();
     postcode.value = chosen?.label === value ? chosen.zip : readPostcode(value);
-    if (postcode.value) return;
+    if (postcode.value) {
+      try {
+        if (chosen?.label === value && chosen.point) {
+          sessionStorage.setItem(deliveryPointKey,JSON.stringify({postcode:chosen.zip,...chosen.point}));
+        } else {
+          sessionStorage.removeItem(deliveryPointKey);
+        }
+      } catch {}
+      return;
+    }
 
     event.preventDefault();
     if (!suggestions.hidden) {
