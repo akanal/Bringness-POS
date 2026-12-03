@@ -51,6 +51,13 @@ export async function migrateSaveTaste(db) {
     );
     ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS simulated_authorized_at timestamptz;
     ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS simulated_captured_at timestamptz;
+    ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS test_connection_id uuid;
+    ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS test_payment_id text;
+    ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS test_checkout_url text;
+    ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS test_hold_expires_at timestamptz;
+    ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS test_authorized_until timestamptz;
+    ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS test_released_at timestamptz;
+    ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS test_captured_at timestamptz;
     CREATE INDEX IF NOT EXISTS save_taste_reservations_by_offer ON save_taste_reservations(offer_id);
   `);
 }
@@ -83,11 +90,86 @@ async function pickupConfirmation(entry) {
   return {...entry,pickupQr};
 }
 
-export async function handleSaveTaste(req,res,url,db,{owner,json}) {
+function testOrder(row) {
+  return {id:row.reservation_id,offerId:row.id,restaurantId:row.restaurant_id,postcode:row.postcode,
+    sellerCompanyId:row.company_id,connectionId:row.test_connection_id,priceCents:row.price_cents};
+}
+
+async function releaseUnconfirmedTestHolds(db) {
+  await db.query(`WITH expired AS (
+    UPDATE save_taste_reservations SET test_released_at=now()
+    WHERE test_hold_expires_at<=clock_timestamp() AND test_authorized_until IS NULL AND test_released_at IS NULL
+    RETURNING offer_id
+  ), counts AS (SELECT offer_id,count(*)::int AS quantity FROM expired GROUP BY offer_id)
+  UPDATE save_taste_offers o SET remaining=o.remaining+counts.quantity FROM counts WHERE o.id=counts.offer_id`);
+}
+
+async function handleTestReservation(db,res,json,payments,offerId,requestId,statusOnly) {
+  await releaseUnconfirmedTestHolds(db);
+  const load = async () => (await db.query(`SELECT ${offerColumns},r.company_id,b.id AS reservation_id,b.code,
+      b.test_connection_id,b.test_payment_id,b.test_checkout_url,b.test_authorized_until,b.test_released_at
+    FROM save_taste_reservations b JOIN save_taste_offers o ON o.id=b.offer_id
+    JOIN restaurants r ON r.id=o.restaurant_id WHERE b.id=$1 AND o.id=$2 AND b.test_connection_id IS NOT NULL`,
+    [requestId,offerId])).rows[0];
+  let row = await load();
+  if (!row && !statusOnly) {
+    const offer = (await db.query(`SELECT r.company_id FROM save_taste_offers o
+      JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 AND o.platform_fee_cents=10 AND ${activeOffer}`,[offerId])).rows[0];
+    if (!offer) return json(res,409,{error:'unavailable'});
+    const merchant = await payments.loadConnection(offer.company_id);
+    if (merchant?.status !== 'verified' || merchant?.mode !== 'test') {
+      return json(res,503,{error:'Für diesen Betrieb fehlt die Mollie-Testverbindung.'});
+    }
+    try {
+      await db.query(`WITH available AS (
+        UPDATE save_taste_offers o SET remaining=remaining-1
+        WHERE id=$1 AND ${activeOffer} RETURNING o.id
+      )
+      INSERT INTO save_taste_reservations(id,offer_id,code,test_connection_id,test_hold_expires_at)
+      SELECT $2,id,$3,$4,least(clock_timestamp()+interval '15 minutes',o.pickup_end)
+      FROM available JOIN save_taste_offers o USING(id)`,[offerId,requestId,randomBytes(6).toString('hex').toUpperCase(),merchant.connectionId]);
+    } catch (error) {
+      if (error.code !== '23505') throw error;
+    }
+    row = await load();
+  }
+  if (!row || row.test_released_at) return json(res,409,{error:'unavailable'});
+  const order = testOrder(row);
+  if (!row.test_payment_id) {
+    if (statusOnly) return json(res,202,{pending:true});
+    const payment = await payments.authorize(order);
+    const saved = await db.query(`UPDATE save_taste_reservations SET
+      test_payment_id=coalesce(test_payment_id,$2),test_checkout_url=coalesce(test_checkout_url,$3)
+      WHERE id=$1 AND test_released_at IS NULL AND (test_payment_id IS NULL OR test_payment_id=$2)
+      RETURNING test_checkout_url`,[requestId,payment.paymentId,payment.checkoutUrl]);
+    if (!saved.rows.length) return json(res,409,{error:'unavailable'});
+    return json(res,200,{checkoutUrl:saved.rows[0].test_checkout_url});
+  }
+  if (!statusOnly && !row.test_authorized_until) return json(res,200,{checkoutUrl:row.test_checkout_url});
+  const proof = await payments.status(order,row.test_payment_id);
+  if (['failed','expired','canceled'].includes(proof.status)) {
+    await db.query('UPDATE save_taste_reservations SET test_hold_expires_at=now() WHERE id=$1 AND test_authorized_until IS NULL',[requestId]);
+    await releaseUnconfirmedTestHolds(db);
+    return json(res,409,{error:'unavailable'});
+  }
+  if (proof.authorizedUntil && Date.parse(proof.authorizedUntil) >= Date.parse(row.pickup_end)) {
+    const saved = await db.query(`UPDATE save_taste_reservations SET test_authorized_until=$2
+      WHERE id=$1 AND test_released_at IS NULL RETURNING id`,[requestId,proof.authorizedUntil]);
+    if (!saved.rows.length) return json(res,409,{error:'unavailable'});
+  } else if (!(proof.status === 'paid' && row.test_authorized_until)) {
+    return json(res,202,{pending:true});
+  }
+  const {company_id,reservation_id,test_connection_id,test_payment_id,test_checkout_url,
+    test_authorized_until,test_released_at,...publicRow} = row;
+  return json(res,200,{reservation:await pickupConfirmation({...publicRow,testPayment:true})});
+}
+
+export async function handleSaveTaste(req,res,url,db,{owner,json,payments}) {
   if (url.pathname === '/api/v1/save-taste') {
     if (req.method === 'GET') {
       const postcode = url.searchParams.get('postcode');
       if (!postcodePattern.test(postcode ?? '')) return json(res,400,{error:'invalid_postcode'});
+      if (payments) await releaseUnconfirmedTestHolds(db);
       const distances = nearbyPostcodes(postcode);
       const {rows} = await db.query(`SELECT ${offerColumns} FROM save_taste_offers o JOIN restaurants r ON r.id=o.restaurant_id
         WHERE o.postcode=ANY($1::text[]) AND ${activeOffer} ORDER BY o.pickup_start,o.id`,[[...distances.keys()]]);
@@ -96,11 +178,21 @@ export async function handleSaveTaste(req,res,url,db,{owner,json}) {
       return json(res,200,{offers});
     }
     if (req.method !== 'POST') return json(res,405,{error:'method'});
-    if (!isolatedPreview()) return json(res,503,{error:'Online-Reservierung noch nicht verfügbar.'});
+    if (!isolatedPreview() && !payments) return json(res,503,{error:'Online-Reservierung noch nicht verfügbar.'});
     if (req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res,415,{error:'content_type'});
-    const {offerId,requestId} = await readJsonObject(req,{maxBytes:2048});
+    const {offerId,requestId,action} = await readJsonObject(req,{maxBytes:2048});
     if (typeof offerId !== 'string' || typeof requestId !== 'string' || !uuid.test(offerId) || !uuid.test(requestId)) {
       return json(res,400,{error:'invalid_reservation'});
+    }
+    if (payments) {
+      if (action !== 'status' && !reservationLimiter.admit(req.socket?.remoteAddress ?? 'unknown').allowed) {
+        return json(res,429,{error:'reservation_limit'});
+      }
+      try {
+        return await handleTestReservation(db,res,json,payments,offerId,requestId,action === 'status');
+      } catch {
+        return json(res,502,{error:'Der Mollie-Teststatus konnte nicht bestätigt werden.'});
+      }
     }
     const existing = await reservation(db,offerId,requestId);
     if (existing) return json(res,200,{reservation:await pickupConfirmation(existing)});
@@ -132,7 +224,7 @@ export async function handleSaveTaste(req,res,url,db,{owner,json}) {
   if (req.method === 'GET') {
     const {rows} = await db.query(`SELECT o.*,coalesce(
       jsonb_agg(jsonb_build_object('code',b.code,'collected',b.collected_at IS NOT NULL))
-      FILTER (WHERE b.id IS NOT NULL),'[]') AS reservations
+      FILTER (WHERE b.id IS NOT NULL AND b.test_released_at IS NULL AND (b.test_connection_id IS NULL OR b.test_authorized_until IS NOT NULL)),'[]') AS reservations
       FROM save_taste_offers o LEFT JOIN save_taste_reservations b ON b.offer_id=o.id
       WHERE o.restaurant_id=$1 AND o.pickup_end >= now()-interval '7 days'
       GROUP BY o.id ORDER BY o.pickup_end DESC`,[restaurantId]);
@@ -145,6 +237,24 @@ export async function handleSaveTaste(req,res,url,db,{owner,json}) {
     return result.rows.length ? json(res,200,{ok:true}) : json(res,404,{error:'Angebot nicht gefunden.'});
   }
   if (input.action === 'collect' && /^[A-F0-9]{12}$/.test(input.code ?? '')) {
+    if (payments) {
+      const row = (await db.query(`SELECT ${offerColumns},r.company_id,b.id AS reservation_id,
+          b.test_connection_id,b.test_payment_id,b.test_captured_at FROM save_taste_reservations b
+        JOIN save_taste_offers o ON o.id=b.offer_id JOIN restaurants r ON r.id=o.restaurant_id
+        WHERE o.restaurant_id=$1 AND b.code=$2 AND b.test_released_at IS NULL AND
+          (b.test_captured_at IS NOT NULL OR (b.test_authorized_until>clock_timestamp() AND
+           clock_timestamp()>=o.pickup_start AND clock_timestamp()<o.pickup_end))`,[restaurantId,input.code])).rows[0];
+      if (!row) return json(res,409,{error:'Abholcode ungültig oder außerhalb des Abholfensters.'});
+      if (row.test_captured_at) return json(res,200,{ok:true,testPayment:true});
+      try {
+        await payments.capture(testOrder(row),row.test_payment_id);
+      } catch {
+        return json(res,502,{error:'Abbuchung noch nicht bestätigt. Bitte Status erneut prüfen.'});
+      }
+      await db.query(`UPDATE save_taste_reservations SET collected_at=coalesce(collected_at,now()),
+        test_captured_at=coalesce(test_captured_at,now()) WHERE id=$1`,[row.reservation_id]);
+      return json(res,200,{ok:true,testPayment:true});
+    }
     if (!isolatedPreview()) return json(res,503,{error:'Online-Abholbestätigung noch nicht verfügbar.'});
     const result = await db.query(`
       UPDATE save_taste_reservations b
