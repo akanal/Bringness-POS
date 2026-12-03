@@ -11,6 +11,17 @@
     return element;
   }
   const euros = new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
+  const priceTiers = [
+    {retailValue:890,price:290},
+    {retailValue:1190,price:390},
+    {retailValue:1490,price:490},
+    {retailValue:1790,price:590}
+  ];
+  function priceOptions(field) {
+    return '<option value="">Bitte auswählen</option>' + priceTiers.map(tier =>
+      `<option value="${tier[field]}">${euros.format(tier[field] / 100)}</option>`
+    ).join('');
+  }
   const time = new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'});
 
   async function open() {
@@ -30,9 +41,9 @@
         <label>Beschreibung und Hinweise für die Abholung <textarea name="details" required maxlength="1000" placeholder="z. B. Art der Lebensmittel und Allergenhinweise"></textarea></label>
         <label>Abholadresse <input name="address" required maxlength="220"></label>
         <label>Postleitzahl <input name="postcode" required inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
-        <label>Regulärer Warenwert pro Tüte (€) <input name="retailValue" type="number" min="0.12" max="1000" step="0.01" required placeholder="11,90"></label>
-        <label>Abholpreis pro Tüte (€) <input name="price" type="number" min="0.11" max="1000" step="0.01" required></label>
-        <small>Der Abholpreis wird vorgeschlagen. Du kannst ihn ändern.</small>
+        <label>Regulärer Warenwert pro Tüte <select name="retailValue" required>${priceOptions('retailValue')}</select></label>
+        <label>Abholpreis pro Tüte <select name="price" required>${priceOptions('price')}</select></label>
+        <small>Wähle einen Betrag. Der passende zweite Betrag wird automatisch übernommen.</small>
         <p data-fee-preview></p>
         <p>Lege Tagesmenge und Zeiten für jedes Tagesangebot neu fest. Angebote wiederholen sich nicht automatisch.</p>
         <label>Tüten für diesen Tag <input name="quantity" type="number" min="1" max="200" required></label>
@@ -61,23 +72,25 @@
     const list = dialog.querySelector('[data-save-taste-offers]');
     const form = dialog.querySelector('form');
 
-    let customPrice = false;
-    function updatePrice(event) {
-      const field = form.elements.price;
-      const value = Math.round(form.elements.retailValue.valueAsNumber * 100);
-      if (event?.target === field) customPrice = field.value !== '';
-      if (!customPrice) {
-        field.value = Number.isFinite(value) ? (Math.max(11, Math.round(value*390/1190))/100).toFixed(2) : '';
-      }
-      const price = Math.round(field.valueAsNumber * 100);
-      const fee = Math.max(1,Math.round(price*10/390));
-      field.setCustomValidity(price >= value ? 'Der Abholpreis muss unter dem Warenwert liegen.' : '');
-      form.querySelector('[data-fee-preview]').textContent = price > 10
-        ? `Pro Tüte: ${euros.format((price - fee) / 100)} Händleranteil · ${euros.format(fee / 100)} Bringness-Anteil`
-        : 'Beispiel: Warenwert 11,90 €, Abholpreis 3,90 €, davon 3,80 € für den Händler.';
+    const retailValue = form.elements.retailValue;
+    const price = form.elements.price;
+    const feePreview = form.querySelector('[data-fee-preview]');
+    function updatePricePreview() {
+      const cents = Number(price.value);
+      const fee = Math.max(1,Math.round(cents*10/390));
+      feePreview.textContent = cents
+        ? `Pro Tüte: ${euros.format((cents - fee) / 100)} Händleranteil · ${euros.format(fee / 100)} Bringness-Anteil`
+        : '';
     }
-    form.addEventListener('input',updatePrice);
-    updatePrice();
+    function syncPrice(event) {
+      const field = event.currentTarget;
+      const tier = priceTiers.find(tier => tier[field.name] === Number(field.value));
+      retailValue.value = tier?.retailValue ?? '';
+      price.value = tier?.price ?? '';
+      updatePricePreview();
+    }
+    retailValue.addEventListener('change',syncPrice);
+    price.addEventListener('change',syncPrice);
 
     const connection = dialog.querySelector('[data-delivery-mollie]');
     const connectionUrl = '/api/v1/pos/delivery/mollie?restaurantId='+encodeURIComponent(restaurantId);
@@ -174,7 +187,7 @@
           return;
         }
         const result = await request(body);
-        if (body.action === 'publish') { form.reset(); customPrice = false; updatePrice(); }
+        if (body.action === 'publish') { form.reset(); updatePricePreview(); }
         message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? (result.testPayment ? 'Abholung und Mollie-Testabbuchung bestätigt.' : 'Abholung bestätigt · Abbuchung simuliert.') : 'Gespeichert.';
         await refresh();
         return true;
@@ -187,7 +200,7 @@
     form.onsubmit = event => {
       event.preventDefault();
       const values = Object.fromEntries(new FormData(form));
-      save({...values,action:'publish',priceCents:Math.round(Number(values.price)*100),retailValueCents:Math.round(Number(values.retailValue)*100),quantity:Number(values.quantity),
+      save({...values,action:'publish',priceCents:Number(values.price),retailValueCents:Number(values.retailValue),quantity:Number(values.quantity),
         salesEnd:new Date(values.salesEnd).toISOString(),start:new Date(values.start).toISOString(),end:new Date(values.end).toISOString()},form.querySelector('button'));
     };
     const scan = dialog.querySelector('[data-pickup-scan]');

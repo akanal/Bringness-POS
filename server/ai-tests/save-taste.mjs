@@ -141,6 +141,20 @@ pos.fetch = fetchOffers;
 pos.eval(readFileSync(new URL('../../apps/web/public/pos/save-taste.js',import.meta.url),'utf8'));
 pos.bnRenderSaveTaste(pos.document.getElementById('settings'));
 pos.document.querySelector('[data-pos-save-taste] button').click();
+const priceForm = pos.document.querySelector('.pos-save-taste-dialog form');
+const {retailValue,price} = priceForm.elements;
+function selectAmount(field,value) {
+  field.value = value;
+  field.dispatchEvent(new pos.Event('change',{bubbles:true}));
+}
+selectAmount(retailValue,'1190');
+assert.equal(price.value,'390');
+assert.match(priceForm.querySelector('[data-fee-preview]').textContent,/3,80/);
+selectAmount(price,'590');
+assert.equal(retailValue.value,'1790');
+selectAmount(price,'');
+assert.equal(retailValue.value,'');
+assert.equal(priceForm.checkValidity(),false);
 const scan = pos.document.querySelector('[data-pickup-scan]');
 scan.elements.code.value = pickupCode;
 scan.requestSubmit();
