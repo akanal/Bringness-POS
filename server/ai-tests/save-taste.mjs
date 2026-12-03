@@ -141,6 +141,26 @@ pos.fetch = fetchOffers;
 pos.eval(readFileSync(new URL('../../apps/web/public/pos/save-taste.js',import.meta.url),'utf8'));
 pos.bnRenderSaveTaste(pos.document.getElementById('settings'));
 pos.document.querySelector('[data-pos-save-taste] button').click();
+const priceForm = pos.document.querySelector('.pos-save-taste-dialog form');
+const {retailValue,price} = priceForm.elements;
+function selectAmount(field,value) {
+  field.value = value;
+  field.dispatchEvent(new pos.Event('change',{bubbles:true}));
+}
+selectAmount(retailValue,'1190');
+assert.equal(price.value,'390');
+assert.match(priceForm.querySelector('[data-fee-preview]').textContent,/3,80/);
+selectAmount(price,'590');
+assert.equal(retailValue.value,'1790');
+assert.equal(retailValue.querySelector('option[value="890"]'),null);
+selectAmount(retailValue,'5000');
+assert.equal(price.value,'1650');
+selectAmount(retailValue,'1190');
+selectAmount(price,'1650');
+assert.equal(retailValue.value,'5000');
+selectAmount(price,'');
+assert.equal(retailValue.value,'');
+assert.equal(priceForm.checkValidity(),false);
 const scan = pos.document.querySelector('[data-pickup-scan]');
 scan.elements.code.value = pickupCode;
 scan.requestSubmit();
