@@ -24,7 +24,7 @@
     dialog.innerHTML = `
       <div class="pos-delivery-heading"><h2>Save &amp; Taste</h2><button type="button" aria-label="Schließen">×</button></div>
       <form>
-        <p>Biete überschüssige Lebensmittel als Überraschungstüte zur Abholung an. Der Kunde zahlt vor Ort den Abholpreis. Pro bestätigter Abholung sind 0,10 € für Bringness vorgesehen.</p>
+        <p>Biete überschüssige Lebensmittel als Überraschungstüte zur Abholung an. Im isolierten Testbetrieb wird der Abholpreis vorgemerkt. Ein Scan simuliert die Abbuchung und bestätigt die Abholung.</p>
         <label>Titel <input name="title" required maxlength="100" placeholder="Überraschungstüte"></label>
         <label>Beschreibung und Hinweise für die Abholung <textarea name="details" required maxlength="1000" placeholder="z. B. Art der Lebensmittel und Allergenhinweise"></textarea></label>
         <label>Abholadresse <input name="address" required maxlength="220"></label>
@@ -112,7 +112,7 @@
         }
         await request(body);
         if (body.action === 'publish') { form.reset(); updatePrice(); }
-        message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? 'Abholung bestätigt.' : 'Gespeichert.';
+        message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? 'Abholung bestätigt · Abbuchung simuliert.' : 'Gespeichert.';
         await refresh();
         return true;
       } catch (error) {
