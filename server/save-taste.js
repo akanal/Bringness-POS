@@ -83,7 +83,7 @@ function offerInput(input) {
       !Number.isFinite(start) || !Number.isFinite(end) || end <= start || start <= Date.now() ||
       !Number.isFinite(salesEnd) || salesEnd <= Date.now() || salesEnd > end) return null;
   if (berlinDay.format(salesEnd) !== berlinDay.format(start) || berlinDay.format(end) !== berlinDay.format(start)) return null;
-  return [title,details,address,input.postcode,input.priceCents,input.quantity,new Date(start),new Date(end),input.retailValueCents,new Date(salesEnd)];
+  return [title,details,address,input.postcode,input.priceCents,input.quantity,new Date(start),new Date(end),input.retailValueCents,new Date(salesEnd),Math.max(1,Math.round(input.priceCents*10/390))];
 }
 
 async function reservation(db, offerId, requestId) {
@@ -99,7 +99,7 @@ async function pickupConfirmation(entry) {
 
 function testOrder(row) {
   return {id:row.reservation_id,offerId:row.id,restaurantId:row.restaurant_id,postcode:row.postcode,
-    sellerCompanyId:row.company_id,connectionId:row.test_connection_id,priceCents:row.price_cents};
+    sellerCompanyId:row.company_id,connectionId:row.test_connection_id,priceCents:row.price_cents,feeCents:row.platform_fee_cents};
 }
 
 async function releaseUnconfirmedTestHolds(db) {
@@ -113,7 +113,7 @@ async function releaseUnconfirmedTestHolds(db) {
 
 async function handleTestReservation(db,res,json,payments,offerId,requestId,statusOnly) {
   await releaseUnconfirmedTestHolds(db);
-  const load = async () => (await db.query(`SELECT ${offerColumns},r.company_id,b.id AS reservation_id,b.code,
+  const load = async () => (await db.query(`SELECT ${offerColumns},o.platform_fee_cents,r.company_id,b.id AS reservation_id,b.code,
       b.test_connection_id,b.test_payment_id,b.test_checkout_url,b.test_authorized_until,b.test_released_at
     FROM save_taste_reservations b JOIN save_taste_offers o ON o.id=b.offer_id
     JOIN restaurants r ON r.id=o.restaurant_id WHERE b.id=$1 AND o.id=$2 AND b.test_connection_id IS NOT NULL`,
@@ -121,7 +121,7 @@ async function handleTestReservation(db,res,json,payments,offerId,requestId,stat
   let row = await load();
   if (!row && !statusOnly) {
     const offer = (await db.query(`SELECT r.company_id FROM save_taste_offers o
-      JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 AND o.platform_fee_cents=10 AND ${activeOffer}`,[offerId])).rows[0];
+      JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 AND o.platform_fee_cents BETWEEN 1 AND o.price_cents-1 AND ${activeOffer}`,[offerId])).rows[0];
     if (!offer) return json(res,409,{error:'unavailable'});
     const merchant = await payments.loadConnection(offer.company_id);
     if (merchant?.status !== 'verified' || merchant?.mode !== 'test') {
@@ -167,7 +167,7 @@ async function handleTestReservation(db,res,json,payments,offerId,requestId,stat
     return json(res,202,{pending:true});
   }
   const {company_id,reservation_id,test_connection_id,test_payment_id,test_checkout_url,
-    test_authorized_until,test_released_at,...publicRow} = row;
+    test_authorized_until,test_released_at,platform_fee_cents,...publicRow} = row;
   return json(res,200,{reservation:await pickupConfirmation({...publicRow,testPayment:true})});
 }
 
@@ -245,7 +245,7 @@ export async function handleSaveTaste(req,res,url,db,{owner,json,payments}) {
   }
   if (input.action === 'collect' && /^[A-F0-9]{12}$/.test(input.code ?? '')) {
     if (payments) {
-      const row = (await db.query(`SELECT ${offerColumns},r.company_id,b.id AS reservation_id,
+      const row = (await db.query(`SELECT ${offerColumns},o.platform_fee_cents,r.company_id,b.id AS reservation_id,
           b.test_connection_id,b.test_payment_id,b.test_captured_at FROM save_taste_reservations b
         JOIN save_taste_offers o ON o.id=b.offer_id JOIN restaurants r ON r.id=o.restaurant_id
         WHERE o.restaurant_id=$1 AND b.code=$2 AND b.test_released_at IS NULL AND
@@ -279,6 +279,6 @@ export async function handleSaveTaste(req,res,url,db,{owner,json,payments}) {
   const offer = input.action === 'publish' && offerInput(input);
   if (!offer) return json(res,400,{error:'Bitte Warenwert, Abholpreis, Tagesmenge, Bestellschluss und Abholzeit prüfen. Bestellschluss und Abholung müssen am selben Tag liegen. Der Warenwert muss über dem Abholpreis liegen.'});
   await db.query(`INSERT INTO save_taste_offers(restaurant_id,title,details,address,postcode,price_cents,remaining,pickup_start,pickup_end,retail_value_cents,platform_fee_cents,sales_end,daily_quantity)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,10,$11,$7)`,[restaurantId,...offer]);
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$12,$11,$7)`,[restaurantId,...offer]);
   return json(res,201,{ok:true});
 }
