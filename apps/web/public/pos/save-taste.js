@@ -31,6 +31,7 @@
         <label>Postleitzahl <input name="postcode" required inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
         <label>Regulärer Warenwert pro Tüte (€) <input name="retailValue" type="number" min="0.12" max="1000" step="0.01" required placeholder="11,90"></label>
         <label>Abholpreis pro Tüte (€) <input name="price" type="number" min="0.11" max="1000" step="0.01" required></label>
+        <small>Der Abholpreis wird vorgeschlagen. Du kannst ihn ändern.</small>
         <p data-fee-preview></p>
         <p>Lege Tagesmenge und Zeiten für jedes Tagesangebot neu fest. Angebote wiederholen sich nicht automatisch.</p>
         <label>Tüten für diesen Tag <input name="quantity" type="number" min="1" max="200" required></label>
@@ -59,13 +60,19 @@
     const list = dialog.querySelector('[data-save-taste-offers]');
     const form = dialog.querySelector('form');
 
-    function updatePrice() {
+    let customPrice = false;
+    function updatePrice(event) {
       const field = form.elements.price;
-      const price = Math.round(field.valueAsNumber * 100);
       const value = Math.round(form.elements.retailValue.valueAsNumber * 100);
+      if (event?.target === field) customPrice = field.value !== '';
+      if (!customPrice) {
+        field.value = Number.isFinite(value) ? (Math.max(11, Math.round(value*390/1190))/100).toFixed(2) : '';
+      }
+      const price = Math.round(field.valueAsNumber * 100);
+      const fee = Math.max(1,Math.round(price*10/390));
       field.setCustomValidity(price >= value ? 'Der Abholpreis muss unter dem Warenwert liegen.' : '');
       form.querySelector('[data-fee-preview]').textContent = price > 10
-        ? `Pro Tüte: ${euros.format((price - 10) / 100)} Händleranteil · 0,10 € Bringness-Anteil`
+        ? `Pro Tüte: ${euros.format((price - fee) / 100)} Händleranteil · ${euros.format(fee / 100)} Bringness-Anteil`
         : 'Beispiel: Warenwert 11,90 €, Abholpreis 3,90 €, davon 3,80 € für den Händler.';
     }
     form.addEventListener('input',updatePrice);
@@ -114,7 +121,7 @@
           return;
         }
         const result = await request(body);
-        if (body.action === 'publish') { form.reset(); updatePrice(); }
+        if (body.action === 'publish') { form.reset(); customPrice = false; updatePrice(); }
         message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? (result.testPayment ? 'Abholung und Mollie-Testabbuchung bestätigt.' : 'Abholung bestätigt · Abbuchung simuliert.') : 'Gespeichert.';
         await refresh();
         return true;
