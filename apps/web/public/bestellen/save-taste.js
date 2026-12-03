@@ -66,7 +66,10 @@ function render() {
       node('dd',new Intl.DateTimeFormat(lang,{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(offer.sales_end))));
     const action = node('div','');
     action.className = 'pickup-offer-action';
-    if (offer.retail_value_cents) {
+    if (offer.retail_value_cents > offer.price_cents) {
+      const savings = offer.retail_value_cents - offer.price_cents;
+      const percent = new Intl.NumberFormat(lang,{style:'percent',maximumFractionDigits:0}).format(savings / offer.retail_value_cents);
+      action.append(node('strong', lang === 'de' ? `Du sparst ${money(savings)} (${percent})` : `You save ${money(savings)} (${percent})`));
       action.append(node('small',(document.documentElement.lang === 'en' ? 'Regular value: ' : 'Regulärer Warenwert: ')+money(offer.retail_value_cents)));
     }
     action.append(node('strong',money(offer.price_cents)),reserveButton);
