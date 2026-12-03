@@ -29,6 +29,111 @@
   }
   const time = new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'});
 
+  let decoderLoading;
+  function loadQrDecoder() {
+    decoderLoading ??= new Promise((resolve,reject) => {
+      const script = document.createElement('script');
+      script.src = '/pos/vendor/jsQR-1.4.0.js';
+      script.onload = () => typeof window.jsQR === 'function' ? resolve(window.jsQR) : reject();
+      script.onerror = reject;
+      document.head.append(script);
+    }).catch(() => {
+      decoderLoading = undefined;
+      throw new Error('QR-Scanner konnte nicht geladen werden.');
+    });
+    return decoderLoading;
+  }
+
+  function setupPickupCamera(dialog, form) {
+    const toggle = form.querySelector('[data-pickup-camera]');
+    const video = form.querySelector('video');
+    const status = form.querySelector('[data-scan-status]');
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d',{willReadFrequently:true});
+    let active;
+    const stop = () => {
+      if (!active) return;
+      clearTimeout(active.timer);
+      active.stream?.getTracks().forEach(track => track.stop());
+      active = undefined;
+      video.srcObject = null;
+      video.hidden = true;
+      toggle.textContent = 'Mit Kamera scannen';
+    };
+    form.addEventListener('submit', stop);
+    dialog.addEventListener('close', () => {
+      stop();
+      document.removeEventListener('visibilitychange', stopWhenHidden);
+      window.removeEventListener('pagehide', stop);
+    }, {once:true});
+    const stopWhenHidden = () => { if (document.hidden) stop(); };
+    document.addEventListener('visibilitychange', stopWhenHidden);
+    window.addEventListener('pagehide', stop);
+
+    toggle.onclick = async () => {
+      if (active) {
+        stop();
+        status.textContent = 'Kamera ausgeschaltet.';
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia || !context) {
+        status.textContent = 'Kamera hier nicht verfügbar. Gib den Abholcode ein.';
+        return;
+      }
+      const session = {};
+      active = session;
+      toggle.textContent = 'Kamera ausschalten';
+      status.textContent = 'Kamera wird geöffnet.';
+      try {
+        const decode = await loadQrDecoder();
+        if (active !== session || !dialog.open) return;
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio:false,video:{facingMode:{ideal:'environment'}}
+        });
+        if (active !== session || !dialog.open) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+        session.stream = stream;
+        video.srcObject = stream;
+        video.hidden = false;
+        await video.play();
+        if (active !== session) return;
+        status.textContent = 'Halte den Abhol-QR-Code vor die Kamera.';
+        function readFrame() {
+          if (active !== session) return;
+          if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+            const scale = Math.min(1,640 / Math.max(video.videoWidth,video.videoHeight));
+            canvas.width = Math.max(1,Math.round(video.videoWidth * scale));
+            canvas.height = Math.max(1,Math.round(video.videoHeight * scale));
+            context.drawImage(video,0,0,canvas.width,canvas.height);
+            const frame = context.getImageData(0,0,canvas.width,canvas.height);
+            const code = decode(frame.data,canvas.width,canvas.height,{inversionAttempts:'dontInvert'})?.data;
+            if (/^[A-Fa-f0-9]{12}$/.test(code ?? '')) {
+              form.elements.code.value = code.toUpperCase();
+              stop();
+              status.textContent = 'Code erkannt. Bestätige jetzt die Abholung.';
+              return;
+            }
+          }
+          session.timer = setTimeout(scanFrame,180);
+        }
+        function scanFrame() {
+          try { readFrame(); }
+          catch {
+            stop();
+            status.textContent = 'Kamerascan fehlgeschlagen. Gib den Abholcode ein.';
+          }
+        }
+        scanFrame();
+      } catch {
+        if (active !== session) return;
+        stop();
+        status.textContent = 'Kamera konnte nicht geöffnet werden. Prüfe die Kamerafreigabe oder gib den Abholcode ein.';
+      }
+    };
+  }
+
   async function open() {
     const restaurantId = document.getElementById('restaurant')?.value;
     const token = localStorage.getItem('bringness-pos-token');
@@ -63,7 +168,9 @@
         <label>Abholcode scannen oder eingeben
           <input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" pattern="[A-Fa-f0-9]{12}" aria-describedby="save-taste-scan-hint">
         </label>
-        <small id="save-taste-scan-hint">Verwende einen QR-Scanner mit Tastatureingabe. Ohne Scanner kannst du den Code eingeben oder den Eintrag in der Liste bestätigen.</small>
+        <small id="save-taste-scan-hint">Scanne den QR-Code mit der Handykamera oder gib den Abholcode ein.</small>
+        <button type="button" data-pickup-camera>Mit Kamera scannen</button>
+        <video playsinline muted hidden style="width:100%;max-height:240px"></video>
         <p data-scan-status role="status"></p>
         <button>Abholung bestätigen</button>
       </form>
@@ -225,10 +332,11 @@
         salesEnd:new Date(values.salesEnd).toISOString(),start:new Date(values.start).toISOString(),end:new Date(values.end).toISOString()},form.querySelector('button'));
     };
     const scan = dialog.querySelector('[data-pickup-scan]');
+    setupPickupCamera(dialog,scan);
     scan.onsubmit = async event => {
       event.preventDefault();
       const input = scan.elements.code;
-      const submit = scan.querySelector('button');
+      const submit = scan.querySelector('button:not([type=button])');
       if (submit.disabled) return;
       const code = input.value.toUpperCase();
       const saved = await save({action:'collect',code},submit,scan.querySelector('[data-scan-status]'));
