@@ -2,7 +2,6 @@ import {mollieFetch} from './mollie-request.js';
 import {providerEuroCents} from './provider-money.js';
 import {paymentId, safeCheckoutUrl} from './shop-provider-proof.js';
 
-const feeCents = 10;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const amount = cents => ({currency:'EUR',value:(cents / 100).toFixed(2)});
 
@@ -13,7 +12,8 @@ export function createSaveTasteTestPayments({loadConnection,withAccessToken,publ
 
   async function usingMerchant(order, operation) {
     if (!uuid.test(order.id) || !uuid.test(order.sellerCompanyId) || !uuid.test(order.connectionId) ||
-        !Number.isSafeInteger(order.priceCents) || order.priceCents <= feeCents || order.priceCents > 100000) {
+        !Number.isSafeInteger(order.priceCents) || order.priceCents < 11 || order.priceCents > 100000 ||
+        !Number.isSafeInteger(order.feeCents) || order.feeCents < 1 || order.feeCents >= order.priceCents) {
       throw Error('INVALID_SAVE_TASTE_RESERVATION');
     }
     const merchant = await loadConnection(order.sellerCompanyId);
@@ -43,7 +43,7 @@ export function createSaveTasteTestPayments({loadConnection,withAccessToken,publ
         (expectedId && raw.id !== expectedId) || raw.profileId !== merchant.profileId ||
         raw.metadata?.saveTasteReservationId !== order.id || raw.method !== 'creditcard' ||
         providerEuroCents(raw.amount) !== order.priceCents ||
-        providerEuroCents(raw.applicationFee?.amount) !== feeCents) {
+        providerEuroCents(raw.applicationFee?.amount) !== order.feeCents) {
       throw Error('SAVE_TASTE_PAYMENT_MISMATCH');
     }
     return raw;
@@ -54,7 +54,7 @@ export function createSaveTasteTestPayments({loadConnection,withAccessToken,publ
       return usingMerchant(order,async (request,merchant) => {
         const payment = verify(await request('payments',{
           testmode:true,profileId:merchant.profileId,method:'creditcard',captureMode:'manual',
-          amount:amount(order.priceCents),applicationFee:{amount:amount(feeCents),description:'Save & Taste'},
+          amount:amount(order.priceCents),applicationFee:{amount:amount(order.feeCents),description:'Save & Taste'},
           description:'Save & Taste',redirectUrl:new URL('/bestellen/save-taste.html?'+new URLSearchParams({shop:order.restaurantId,postcode:order.postcode,offer:order.offerId,reservation:order.id}),origin).href,
           metadata:{saveTasteReservationId:order.id}
         },'save-taste-auth-'+order.id),merchant,order);
@@ -90,7 +90,7 @@ export function createSaveTasteTestPayments({loadConnection,withAccessToken,publ
             (payment.amountChargedBack && providerEuroCents(payment.amountChargedBack) !== 0)) {
           throw Error('SAVE_TASTE_CAPTURE_NOT_CONFIRMED');
         }
-        return {paymentId:id,priceCents:order.priceCents,bringnessCents:feeCents,merchantCents:order.priceCents-feeCents};
+        return {paymentId:id,priceCents:order.priceCents,bringnessCents:order.feeCents,merchantCents:order.priceCents-order.feeCents};
       });
     }
   };
