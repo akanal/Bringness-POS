@@ -1,3 +1,4 @@
+import {distanceKm,locateDeliveryPoint} from './delivery-distance.js';
 import {orderNumber} from './order-number.js';
 import {recordPosOnlineSettlement} from './pos-online-settlement.js';
 import {createHash} from 'node:crypto';
@@ -208,6 +209,17 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
       if (!merchant) return {error:'Für diesen Standort fehlt die Mollie-Freigabe.'};
       const price = await priceDeliveryCart(client,cart);
       if (price.error) return {error:price.error};
+      if (address && price.deliveryRadius) {
+        try {
+          const point = await locateDeliveryPoint(address);
+          if (!point) return {error:'Bitte prüfe Straße, Hausnummer, PLZ und Ort der Lieferadresse.'};
+          if (distanceKm(price.deliveryRadius.point,point)>price.deliveryRadius.km) {
+            return {error:'Die Lieferadresse liegt außerhalb des Lieferumkreises.'};
+          }
+        } catch {
+          return {error:'Die Lieferadresse kann gerade nicht geprüft werden. Bitte versuche es erneut.'};
+        }
+      }
       const items = cart.cart.map(({id,qty})=>{
         const product = price.byId.get(id);
         const item = {productId:id,name:product.name,cents:product.price_cents,taxRate:product.tax_rate,qty};

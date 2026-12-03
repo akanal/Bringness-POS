@@ -620,12 +620,12 @@ async function searchSaveTaste(postcode) {
 }
 
 async function search() {
-  const { mode, postcode } = Object.fromEntries(new FormData(form));
+  const { mode, postcode, radius } = Object.fromEntries(new FormData(form));
   const delivery = mode === 'delivery';
   results.replaceChildren();
   if (saveTaste) return searchSaveTaste(postcode);
   status.textContent = 'Restaurants werden gesucht …';
-  const testShops = (category === 'essen' ? samples : []).filter(restaurant => delivery
+  const testShops = (category === 'essen' && (!radius || demo) ? samples : []).filter(restaurant => delivery
     ? restaurant.delivery.includes(postcode)
     : restaurant.pickup && restaurant.postcode === postcode);
   const testAlias = testShops.find(shop => shop.name === restaurantKey);
@@ -633,6 +633,7 @@ async function search() {
   async function loadCatalog(restaurantId, orderMode = mode) {
     const query = new URLSearchParams({postcode,mode:orderMode,category});
     if (restaurantId) query.set('restaurantId',restaurantId);
+    else if (radius) query.set('radius',radius);
     const response = await fetch('/api/v1/delivery-catalog?' + query);
     const data = await response.json();
     if (!response.ok || !Array.isArray(data.restaurants)) throw Error(data.error);
@@ -956,6 +957,7 @@ if (hasSearch) {
   const categoryInput = document.createElement('input');
   categoryInput.type = 'hidden'; categoryInput.name = 'category'; categoryInput.value = category; form.append(categoryInput);
   form.elements.postcode.value = initialPostcode;
+  if (form.elements.radius) form.elements.radius.value = initialSearch.get('radius') ?? '';
   form.elements.mode.value = initialMode;
   if (saveTaste) {
     form.querySelector('fieldset').hidden = true;

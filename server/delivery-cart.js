@@ -51,5 +51,5 @@ export async function priceDeliveryCart(client,{restaurantId,postcode,mode,cart,
       (mode==='delivery' && subtotal<settings.minimumCents)) {
     return {error:'Preis oder Mindestbestellwert hat sich geändert. Bitte prüfe den Warenkorb.'};
   }
-  return {byId,subtotal,fee,totalCents};
+  return {byId,subtotal,fee,totalCents,deliveryRadius:settings.deliveryRadius};
 }

@@ -1,3 +1,4 @@
+import {distanceKm,locateDeliveryPoint} from './delivery-distance.js';
 import {createHash} from 'node:crypto';
 import {registerImage} from './online-register-tools.js';
 import {readJsonObject} from './http-body.js';
@@ -64,6 +65,17 @@ export function validateDeliveryCatalog(input) {
   }
   if (settings.enabled && ((!settings.delivery && !settings.pickup) ||
       (settings.pickup && !input.postcode) || (settings.delivery && !input.zones.length))) return null;
+  if (input.deliveryRadius !== undefined) {
+    const radius = input.deliveryRadius;
+    if (radius===null) settings.deliveryRadius = null;
+    else {
+      if (!radius || !Number.isFinite(radius.km) || radius.km<0.1 || radius.km>50 ||
+          typeof radius.street!=='string' || typeof radius.city!=='string' ||
+          !radius.street.trim() || radius.street.length>140 || !radius.city.trim() ||
+          radius.city.length>100 || !postcode.test(input.postcode)) return null;
+      settings.deliveryRadius = {km:radius.km,street:radius.street.trim(),city:radius.city.trim()};
+    }
+  }
   if (input.hours !== undefined) {
     if (input.hours !== null && (!Array.isArray(input.hours) || input.hours.length !== 7 ||
         input.hours.some(range => typeof range !== 'string' ||
@@ -143,6 +155,16 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       return json(res,400,{error:error.message});
     }
     if (!settings || !Number.isInteger(input.version) || input.version < 0) return json(res,400,{error:'Bitte Bestellarten, Postleitzahlen und Sortiment prüfen.'});
+    if (settings.deliveryRadius) {
+      const {street,city} = settings.deliveryRadius;
+      try {
+        const point = await locateDeliveryPoint({street,city,postcode:settings.postcode});
+        if (!point) return json(res,400,{error:'Die Standortadresse konnte nicht eindeutig gefunden werden.'});
+        settings.deliveryRadius.point = point;
+      } catch {
+        return json(res,503,{error:'Adressprüfung vorübergehend nicht verfügbar.'});
+      }
+    }
     if (settings.offerCategory) {
       const match = await db.query('SELECT 1 FROM delivery_offer_categories WHERE shop_type=$1 AND name=$2',
         [settings.category,settings.offerCategory]);
@@ -180,7 +202,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       (s.settings->>'feeCents')::int AS "feeCents", (s.settings->>'minimumCents')::int AS "minimumCents",
       (s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1 AND menu.delivery) AS delivery,
       (s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 AND menu.pickup) AS pickup,
-      s.settings->'hours' AS hours, s.settings->>'offer' AS offer, (SELECT a.name FROM delivery_offer_categories a WHERE a.shop_type=s.settings->>'category'
+      s.settings->'hours' AS hours, s.settings->'deliveryRadius'->'point' AS "searchPoint", s.settings->>'offer' AS offer, (SELECT a.name FROM delivery_offer_categories a WHERE a.shop_type=s.settings->>'category'
         AND a.name=s.settings->>'offerCategory') AS "offerCategory" ,
       CASE WHEN $4::uuid IS NOT NULL THEN jsonb_build_object('cover',s.settings->'cover','logo',s.settings->'logo') END AS "shopProfile", CASE WHEN $4::uuid IS NOT NULL THEN menu.items END AS menu
     FROM pos_delivery_catalog s JOIN restaurants r ON r.id=s.restaurant_id
@@ -203,6 +225,19 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       AND CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1
         ELSE s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 END
     ORDER BY r.name,r.id`,[zip,mode,category,restaurantId]);
+  const radius = url.searchParams.get('radius');
+  let selected = rows;
+  if (radius!==null && !restaurantId) {
+    const km = Number(radius);
+    if (!Number.isFinite(km) || km<0.1 || km>50) return json(res,400,{error:'Ungültiger Suchradius.'});
+    try {
+      const point = await locateDeliveryPoint({postcode:zip});
+      if (!point) return json(res,400,{error:'Die Postleitzahl konnte nicht eindeutig verortet werden.'});
+      selected = rows.filter(row=>Array.isArray(row.searchPoint) && distanceKm(point,row.searchPoint)<=km);
+    } catch {
+      return json(res,503,{error:'Die Umkreissuche ist vorübergehend nicht verfügbar.'});
+    }
+  }
   const now = new Date();
-  return json(res,200,{restaurants:rows.map(({hours,...row}) => ({...row,openingStatus:deliveryOpeningStatus(hours,now)}))});
+  return json(res,200,{restaurants:selected.map(({hours,searchPoint,...row}) => ({...row,openingStatus:deliveryOpeningStatus(hours,now)}))});
 }
