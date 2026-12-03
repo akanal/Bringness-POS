@@ -12,10 +12,15 @@
   }
   const euros = new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
   const priceTiers = [
-    {retailValue:890,price:290},
     {retailValue:1190,price:390},
     {retailValue:1490,price:490},
-    {retailValue:1790,price:590}
+    {retailValue:1790,price:590},
+    {retailValue:2390,price:790},
+    {retailValue:2990,price:990},
+    {retailValue:3590,price:1190},
+    {retailValue:4190,price:1390},
+    {retailValue:4790,price:1590},
+    {retailValue:5000,price:1650}
   ];
   function priceOptions(field) {
     return '<option value="">Bitte auswählen</option>' + priceTiers.map(tier =>
