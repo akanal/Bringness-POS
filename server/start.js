@@ -14,6 +14,7 @@ import {createMarketplaceAdmin} from './shop-market-admin.js';
 import {createShopLegalRuntime} from './shop-legal.js';
 import {marketplaceImageKey} from './shop-marketplace-images.js';
 import {createMarketplaceImagesRuntime} from './shop-marketplace-images-http.js';
+import {createSaveTasteTestPayments} from './save-taste-test-payments.js';
 import {composeMarketplaceTestHost} from './shop-mollie-marketplace-host.js';
 import {createMarketplaceTestIntegration} from './shop-mollie-marketplace-integration.js';
 import {migrateMerchantCustomerNumbers} from './merchant-customer-numbers.js';
@@ -105,6 +106,9 @@ let shopAssistant={migrate:async()=>{},handle:async()=>false};
 try{shopAssistant=createShopAssistant(platformGatewayPool,{enabled:appMode!=='ai'&&process.env.SHOP_ASSISTANT_ENABLED!=='false',key:process.env.SHOP_ASSISTANT_API_KEY||process.env.OPENAI_API_KEY,model:process.env.SHOP_ASSISTANT_MODEL||process.env.OPENAI_MODEL,publicOrigin:process.env.SHOP_PUBLIC_ORIGIN||'https://bringness.de'});}catch{console.error('Shop assistant configuration unavailable; guided help remains available.');}
 const sellerRuntime=createSellerRuntime(platformGatewayPool,{enabled:appMode!=='ai'&&process.env.SHOP_SELLER_DRAFTS_ENABLED!=='false'});
 const marketHost=composeMarketplaceTestHost(platformGatewayPool,{env:process.env,appMode,isolated:isolatedPreview(),marketplaceEnabled:marketplaceEnabled(process.env,appMode),createIntegration:createMarketplaceTestIntegration});
+const saveTasteTestPayments=process.env.SAVE_TASTE_MOLLIE_TEST === 'true' && marketHost.merchantConnections
+  ? {...createSaveTasteTestPayments({...marketHost.merchantConnections,publicOrigin:'https://bringness.de'}),
+    loadConnection:marketHost.merchantConnections.loadConnection} : null;
 const marketplaceRuntime=createMarketplaceRuntime(platformGatewayPool,{enabled:marketplaceEnabled(process.env,appMode),checkoutProviderResolver:marketHost.checkoutProviderResolver,merchantConnections:marketHost.merchantConnections,checkoutReadiness:marketHost.report,storefrontStore:()=>imageStore});
 let marketScheduler=null;
 
@@ -235,7 +239,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handlePaymentCheckout(req,res)) return;
       if (await handlePaymentReceipt(req,res)) return;
       if (await handlePublicReceipt(req,res)) return;
-      if (await handleRestaurantOwnerFeature(req,res)) return;
+      if (await handleRestaurantOwnerFeature(req,res,{saveTasteTestPayments})) return;
     } catch (error) {
       const inputError=clientInputError(error);
       if(inputError&&!res.headersSent){res.writeHead(inputError.status,{'content-type':'application/json','cache-control':'no-store',...(inputError.status===413?{connection:'close'}:{})});return res.end(JSON.stringify({error:inputError.error}));}
