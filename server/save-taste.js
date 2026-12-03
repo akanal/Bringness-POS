@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {distanceKm} from './ai-planning-core.js';
 import {createShopRegistrationLimiter} from './shop-registration-limiter.js';
+import {isolatedPreview} from './preview-policy.js';
 import {readJsonObject} from './http-body.js';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -48,6 +49,8 @@ export async function migrateSaveTaste(db) {
       code text NOT NULL UNIQUE,
       collected_at timestamptz
     );
+    ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS simulated_authorized_at timestamptz;
+    ALTER TABLE save_taste_reservations ADD COLUMN IF NOT EXISTS simulated_captured_at timestamptz;
     CREATE INDEX IF NOT EXISTS save_taste_reservations_by_offer ON save_taste_reservations(offer_id);
   `);
 }
@@ -72,7 +75,7 @@ function offerInput(input) {
 async function reservation(db, offerId, requestId) {
   return (await db.query(`SELECT ${offerColumns},b.code FROM save_taste_reservations b
     JOIN save_taste_offers o ON o.id=b.offer_id JOIN restaurants r ON r.id=o.restaurant_id
-    WHERE b.id=$1 AND o.id=$2`,[requestId,offerId])).rows[0];
+    WHERE b.id=$1 AND o.id=$2 AND b.simulated_authorized_at IS NOT NULL`,[requestId,offerId])).rows[0];
 }
 
 async function pickupConfirmation(entry) {
@@ -93,6 +96,7 @@ export async function handleSaveTaste(req,res,url,db,{owner,json}) {
       return json(res,200,{offers});
     }
     if (req.method !== 'POST') return json(res,405,{error:'method'});
+    if (!isolatedPreview()) return json(res,503,{error:'Online-Reservierung noch nicht verfügbar.'});
     if (req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res,415,{error:'content_type'});
     const {offerId,requestId} = await readJsonObject(req,{maxBytes:2048});
     if (typeof offerId !== 'string' || typeof requestId !== 'string' || !uuid.test(offerId) || !uuid.test(requestId)) {
@@ -108,8 +112,8 @@ export async function handleSaveTaste(req,res,url,db,{owner,json}) {
         UPDATE save_taste_offers o SET remaining=remaining-1
         WHERE id=$1 AND ${activeOffer} RETURNING o.id
       )
-      INSERT INTO save_taste_reservations(id,offer_id,code)
-      SELECT $2,id,$3 FROM available`,[offerId,requestId,randomBytes(6).toString('hex').toUpperCase()]);
+      INSERT INTO save_taste_reservations(id,offer_id,code,simulated_authorized_at)
+      SELECT $2,id,$3,now() FROM available`,[offerId,requestId,randomBytes(6).toString('hex').toUpperCase()]);
     } catch (error) {
       // A repeated request rolls back its inventory change with the failed insert.
       if (error.code !== '23505') throw error;
@@ -141,9 +145,19 @@ export async function handleSaveTaste(req,res,url,db,{owner,json}) {
     return result.rows.length ? json(res,200,{ok:true}) : json(res,404,{error:'Angebot nicht gefunden.'});
   }
   if (input.action === 'collect' && /^[A-F0-9]{12}$/.test(input.code ?? '')) {
-    const result = await db.query(`UPDATE save_taste_reservations b SET collected_at=coalesce(b.collected_at,now())
-      FROM save_taste_offers o WHERE o.id=b.offer_id AND o.restaurant_id=$1 AND b.code=$2 RETURNING b.id`,[restaurantId,input.code]);
-    return result.rows.length ? json(res,200,{ok:true}) : json(res,404,{error:'Abholcode nicht gefunden.'});
+    if (!isolatedPreview()) return json(res,503,{error:'Online-Abholbestätigung noch nicht verfügbar.'});
+    const result = await db.query(`
+      UPDATE save_taste_reservations b
+      SET collected_at=coalesce(b.collected_at,now()),
+          simulated_captured_at=coalesce(b.simulated_captured_at,now())
+      FROM save_taste_offers o
+      WHERE o.id=b.offer_id AND o.restaurant_id=$1 AND b.code=$2
+        AND b.simulated_authorized_at IS NOT NULL
+        AND (b.simulated_captured_at IS NOT NULL OR
+          (clock_timestamp() >= o.pickup_start AND clock_timestamp() < o.pickup_end))
+      RETURNING b.id`,[restaurantId,input.code]);
+    return result.rows.length ? json(res,200,{ok:true,simulated:true}) :
+      json(res,409,{error:'Abholcode ungültig oder außerhalb des Abholfensters.'});
   }
   const offer = input.action === 'publish' && offerInput(input);
   if (!offer) return json(res,400,{error:'Bitte Warenwert, Abholpreis und zukünftiges Abholfenster prüfen. Der Warenwert muss über dem Abholpreis liegen.'});
