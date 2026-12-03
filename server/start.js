@@ -14,6 +14,8 @@ import {createMarketplaceAdmin} from './shop-market-admin.js';
 import {createShopLegalRuntime} from './shop-legal.js';
 import {marketplaceImageKey} from './shop-marketplace-images.js';
 import {createMarketplaceImagesRuntime} from './shop-marketplace-images-http.js';
+import {createMarketplaceConnections,migrateMarketplaceConnections} from './shop-mollie-marketplace-connection.js';
+import {handleDeliveryMollie} from './delivery-mollie-http.js';
 import {createSaveTasteTestPayments} from './save-taste-test-payments.js';
 import {composeMarketplaceTestHost} from './shop-mollie-marketplace-host.js';
 import {createMarketplaceTestIntegration} from './shop-mollie-marketplace-integration.js';
@@ -106,9 +108,14 @@ let shopAssistant={migrate:async()=>{},handle:async()=>false};
 try{shopAssistant=createShopAssistant(platformGatewayPool,{enabled:appMode!=='ai'&&process.env.SHOP_ASSISTANT_ENABLED!=='false',key:process.env.SHOP_ASSISTANT_API_KEY||process.env.OPENAI_API_KEY,model:process.env.SHOP_ASSISTANT_MODEL||process.env.OPENAI_MODEL,publicOrigin:process.env.SHOP_PUBLIC_ORIGIN||'https://bringness.de'});}catch{console.error('Shop assistant configuration unavailable; guided help remains available.');}
 const sellerRuntime=createSellerRuntime(platformGatewayPool,{enabled:appMode!=='ai'&&process.env.SHOP_SELLER_DRAFTS_ENABLED!=='false'});
 const marketHost=composeMarketplaceTestHost(platformGatewayPool,{env:process.env,appMode,isolated:isolatedPreview(),marketplaceEnabled:marketplaceEnabled(process.env,appMode),createIntegration:createMarketplaceTestIntegration});
-const saveTasteTestPayments=process.env.SAVE_TASTE_MOLLIE_TEST === 'true' && marketHost.merchantConnections
-  ? {...createSaveTasteTestPayments({...marketHost.merchantConnections,publicOrigin:'https://bringness.de'}),
-    loadConnection:marketHost.merchantConnections.loadConnection} : null;
+const deliveryOrigin='https://bringness.de';
+const deliveryMollie=appMode!=='ai'&&!isolatedPreview()&&process.env.SAVE_TASTE_MOLLIE_TEST==='true'
+  ? createMarketplaceConnections(platformGatewayPool,{purpose:'delivery',publicOrigin:deliveryOrigin,
+    clientId:process.env.DELIVERY_MOLLIE_CLIENT_ID,clientSecret:process.env.DELIVERY_MOLLIE_CLIENT_SECRET,
+    tokenKey:process.env.DELIVERY_MOLLIE_TOKEN_KEY}) : null;
+const saveTasteTestPayments=deliveryMollie?.configured
+  ? {...createSaveTasteTestPayments({...deliveryMollie,publicOrigin:deliveryOrigin}),
+    loadConnection:deliveryMollie.loadConnection} : null;
 const marketplaceRuntime=createMarketplaceRuntime(platformGatewayPool,{enabled:marketplaceEnabled(process.env,appMode),checkoutProviderResolver:marketHost.checkoutProviderResolver,merchantConnections:marketHost.merchantConnections,checkoutReadiness:marketHost.report,storefrontStore:()=>imageStore});
 let marketScheduler=null;
 
@@ -239,6 +246,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handlePaymentCheckout(req,res)) return;
       if (await handlePaymentReceipt(req,res)) return;
       if (await handlePublicReceipt(req,res)) return;
+      if (appMode!=='ai' && await handleDeliveryMollie(req,res,platformGatewayPool,deliveryMollie,deliveryOrigin)) return;
       if (await handleRestaurantOwnerFeature(req,res,{saveTasteTestPayments})) return;
     } catch (error) {
       const inputError=clientInputError(error);
@@ -306,6 +314,7 @@ async function migrateWithRetry(){
   for(let attempt=1;attempt<=12;attempt++){
     try{
       await migrateRestaurantOwnerFeatures();
+      if (appMode!=='ai') await migrateMarketplaceConnections(platformGatewayPool,'delivery');
       await migratePosEan(platformGatewayPool);
       await migratePosInventory(platformGatewayPool);
       await migratePosDeviceChecks(platformGatewayPool);
