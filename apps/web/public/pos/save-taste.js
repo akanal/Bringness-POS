@@ -32,7 +32,9 @@
         <label>Regulärer Warenwert pro Tüte (€) <input name="retailValue" type="number" min="0.12" max="1000" step="0.01" required placeholder="11,90"></label>
         <label>Abholpreis pro Tüte (€) <input name="price" type="number" min="0.11" max="1000" step="0.01" required></label>
         <p data-fee-preview></p>
-        <label>Stückzahl <input name="quantity" type="number" min="1" max="200" required></label>
+        <p>Lege Tagesmenge und Zeiten für jedes Tagesangebot neu fest. Angebote wiederholen sich nicht automatisch.</p>
+        <label>Tüten für diesen Tag <input name="quantity" type="number" min="1" max="200" required></label>
+        <label>Bestellschluss (Datum und Uhrzeit) <input name="salesEnd" type="datetime-local" required></label>
         <label>Abholung ab (Ortszeit) <input name="start" type="datetime-local" required></label>
         <label>Abholung bis (Ortszeit) <input name="end" type="datetime-local" required></label>
         <button>Veröffentlichen</button>
@@ -88,9 +90,10 @@
       for (const offer of offers) {
         const card = document.createElement('article');
         card.append(text('h4',offer.title),
-          text('p',`${time.formatRange(new Date(offer.pickup_start),new Date(offer.pickup_end))} · ${offer.remaining} verfügbar`));
+          text('p',`${time.formatRange(new Date(offer.pickup_start),new Date(offer.pickup_end))} · ${offer.remaining}${offer.daily_quantity ? ' von '+offer.daily_quantity : ''} verfügbar`));
+        if (offer.sales_end) card.append(text('p','Bestellschluss: '+time.format(new Date(offer.sales_end))));
         if (offer.paused) card.append(text('p','Für neue Reservierungen geschlossen.'));
-        else if (Date.parse(offer.pickup_end) > Date.now() && offer.remaining) {
+        else if (Date.parse(offer.sales_end ?? offer.pickup_end) > Date.now() && offer.remaining) {
           card.append(button('Neue Reservierungen stoppen',event=>save({action:'pause',offerId:offer.id},event.currentTarget)));
         }
         for (const entry of offer.reservations) {
@@ -125,7 +128,7 @@
       event.preventDefault();
       const values = Object.fromEntries(new FormData(form));
       save({...values,action:'publish',priceCents:Math.round(Number(values.price)*100),retailValueCents:Math.round(Number(values.retailValue)*100),quantity:Number(values.quantity),
-        start:new Date(values.start).toISOString(),end:new Date(values.end).toISOString()},form.querySelector('button'));
+        salesEnd:new Date(values.salesEnd).toISOString(),start:new Date(values.start).toISOString(),end:new Date(values.end).toISOString()},form.querySelector('button'));
     };
     const scan = dialog.querySelector('[data-pickup-scan]');
     scan.onsubmit = async event => {
