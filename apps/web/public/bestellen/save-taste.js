@@ -62,6 +62,8 @@ function render() {
     const details = node('dl','');
     details.append(node('dt',t.address),node('dd',offer.address),
       node('dt',t.time),node('dd',pickupWindow(offer)));
+    if (offer.sales_end) details.append(node('dt',lang === 'de' ? 'Bestellschluss' : 'Order deadline'),
+      node('dd',new Intl.DateTimeFormat(lang,{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(offer.sales_end))));
     const action = node('div','');
     action.className = 'pickup-offer-action';
     if (offer.retail_value_cents) {
