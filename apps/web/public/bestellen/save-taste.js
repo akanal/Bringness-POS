@@ -4,12 +4,12 @@ const elements = Object.fromEntries(['back','pickup-shop','language','pickup','s
 const dictionaries = {
   de:{toggle:'English',pickup:'Nur Abholung',shops:'← Alle Shops',loading:'Abholangebote werden geladen …',
     empty:'Dieser Shop hat aktuell keine Abholangebote.',error:'Angebote konnten nicht geladen werden.',
-    offers:'Abholangebote',pickupHeading:'So läuft die Abholung',instructions:'Reserviere deine Tüte und zeige deinen Abholcode im angegebenen Zeitfenster vor. Du bezahlst im Shop.',address:'Abholadresse',time:'Abholzeit',reserve:'Eine Tüte reservieren',pay:'Zahlung bei Abholung',
+    offers:'Abholangebote',pickupHeading:'So läuft die Abholung',instructions:'Reserviere deine Tüte und zeige deinen Abholcode im angegebenen Zeitfenster vor. Im Test wird die Online-Vormerkung simuliert. Der Scan simuliert die Abbuchung.',address:'Abholadresse',time:'Abholzeit',reserve:'Eine Tüte reservieren',pay:'Simulierte Vormerkung',
     confirm:'Danke für deine Reservierung!',number:'Reservierungsnummer',showCode:'Zeige den QR-Code oder Abholcode bei der Abholung vor.',code:'Abholcode',qr:'QR-Code für die Abholung',unavailable:'Dieses Angebot ist gerade nicht mehr verfügbar.',
     retry:'Die Reservierung konnte nicht bestätigt werden. Bitte versuche es erneut.', count:n=>`Noch verfügbar: ${n}`},
   en:{toggle:'Deutsch',pickup:'Pickup only',shops:'← All shops',loading:'Loading pickup offers …',
     empty:'This shop has no pickup offers right now.',error:'Offers could not be loaded.',
-    offers:'Pickup offers',pickupHeading:'How pickup works',instructions:'Reserve your bag and show your pickup code during the pickup window. You pay at the shop.',address:'Pickup address',time:'Pickup window',reserve:'Reserve one bag',pay:'Pay on pickup',
+    offers:'Pickup offers',pickupHeading:'How pickup works',instructions:'Reserve your bag and show your pickup code during the pickup window. The test simulates online authorization. Scanning simulates the charge.',address:'Pickup address',time:'Pickup window',reserve:'Reserve one bag',pay:'Simulated authorization',
     confirm:'Thank you for your reservation!',number:'Reservation number',showCode:'Show the QR code or pickup code when collecting your order.',code:'Pickup code',qr:'Pickup QR code',unavailable:'This offer is no longer available.',
     retry:'Your reservation could not be confirmed. Please try again.', count:n=>`Available: ${n}`}
 };
