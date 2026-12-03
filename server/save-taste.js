@@ -39,6 +39,8 @@ export async function migrateSaveTaste(db) {
       pickup_end timestamptz NOT NULL CHECK (pickup_end > pickup_start),
       paused boolean NOT NULL DEFAULT false
     );
+    ALTER TABLE save_taste_offers ADD COLUMN IF NOT EXISTS retail_value_cents integer;
+    ALTER TABLE save_taste_offers ADD COLUMN IF NOT EXISTS platform_fee_cents integer;
     CREATE INDEX IF NOT EXISTS save_taste_by_postcode ON save_taste_offers(postcode,pickup_end) WHERE NOT paused AND remaining > 0;
     CREATE TABLE IF NOT EXISTS save_taste_reservations (
       id uuid PRIMARY KEY,
@@ -50,7 +52,7 @@ export async function migrateSaveTaste(db) {
   `);
 }
 
-const offerColumns = 'o.id,o.restaurant_id,r.name,o.title,o.details,o.address,o.postcode,o.price_cents,o.remaining,o.pickup_start,o.pickup_end';
+const offerColumns = 'o.id,o.restaurant_id,r.name,o.title,o.details,o.address,o.postcode,o.price_cents,o.retail_value_cents,o.remaining,o.pickup_start,o.pickup_end';
 const activeOffer = 'NOT o.paused AND o.remaining > 0 AND o.pickup_end > clock_timestamp()';
 
 function offerInput(input) {
@@ -60,10 +62,11 @@ function offerInput(input) {
   const start = Date.parse(input.start);
   const end = Date.parse(input.end);
   if (!title || title.length > 100 || !details || details.length > 1000 || !address || address.length > 220 ||
-      !postcodePattern.test(input.postcode ?? '') || !Number.isInteger(input.priceCents) || input.priceCents < 1 ||
-      input.priceCents > 100000 || !Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 200 ||
+      !postcodePattern.test(input.postcode ?? '') || !Number.isInteger(input.priceCents) || input.priceCents <= 10 ||
+      input.priceCents > 100000 || !Number.isInteger(input.retailValueCents) ||
+      input.retailValueCents <= input.priceCents || input.retailValueCents > 100000 || !Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 200 ||
       !Number.isFinite(start) || !Number.isFinite(end) || end <= start || start <= Date.now()) return null;
-  return [title,details,address,input.postcode,input.priceCents,input.quantity,new Date(start),new Date(end)];
+  return [title,details,address,input.postcode,input.priceCents,input.quantity,new Date(start),new Date(end),input.retailValueCents];
 }
 
 async function reservation(db, offerId, requestId) {
@@ -143,8 +146,8 @@ export async function handleSaveTaste(req,res,url,db,{owner,json}) {
     return result.rows.length ? json(res,200,{ok:true}) : json(res,404,{error:'Abholcode nicht gefunden.'});
   }
   const offer = input.action === 'publish' && offerInput(input);
-  if (!offer) return json(res,400,{error:'Bitte Angaben und zukünftiges Abholfenster prüfen.'});
-  await db.query(`INSERT INTO save_taste_offers(restaurant_id,title,details,address,postcode,price_cents,remaining,pickup_start,pickup_end)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[restaurantId,...offer]);
+  if (!offer) return json(res,400,{error:'Bitte Warenwert, Abholpreis und zukünftiges Abholfenster prüfen. Der Warenwert muss über dem Abholpreis liegen.'});
+  await db.query(`INSERT INTO save_taste_offers(restaurant_id,title,details,address,postcode,price_cents,remaining,pickup_start,pickup_end,retail_value_cents,platform_fee_cents)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,10)`,[restaurantId,...offer]);
   return json(res,201,{ok:true});
 }
