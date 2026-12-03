@@ -626,6 +626,13 @@ async function search() {
   async function loadCatalog(restaurantId, orderMode = mode) {
     const query = new URLSearchParams({postcode,mode:orderMode,category});
     if (restaurantId) query.set('restaurantId',restaurantId);
+    try {
+      const point = JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
+      if (point?.postcode === postcode && Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
+        query.set('latitude',point.latitude);
+        query.set('longitude',point.longitude);
+      }
+    } catch {}
     const response = await fetch('/api/v1/delivery-catalog?' + query);
     const data = await response.json();
     if (!response.ok || !Array.isArray(data.restaurants)) throw Error(data.error);
