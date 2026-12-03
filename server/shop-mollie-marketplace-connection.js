@@ -105,6 +105,23 @@ export function createMarketplaceConnections(pool,{clientId,clientSecret,tokenKe
    const r=(await db.query(`SELECT status,merchant_id,profile_id FROM ${connections} WHERE seller_company_id=$1`,[seller])).rows[0];
    return {configured,paymentMode:'test',status:r?.status||'not_connected',merchantId:r?.merchant_id||null,profileId:r?.profile_id||null,paymentsEnabled:false};
   });},
+  async liveCardAvailability({token}) {
+   requireConfig();
+   if (!delivery) fail('INVALID_CONNECT_PURPOSE');
+   const seller = await tx(sessionHash(token),async(_db,companyId)=>companyId);
+   const binding = await loadConnection(seller);
+   if (binding?.status !== 'verified' || !profilePattern.test(binding.profileId || '')) {
+    fail('MARKET_MERCHANT_NOT_CONNECTED');
+   }
+   return withAccessToken(seller,binding.connectionId,async access=>{
+    const organization = await api(access,'organizations/me');
+    if (organization?.id !== binding.merchantId) fail('MARKET_MERCHANT_CHANGED');
+    const params = new URLSearchParams({profileId:binding.profileId,testmode:'false'});
+    const methods = (await api(access,'methods?'+params))?._embedded?.methods;
+    if (!Array.isArray(methods)) fail('MARKET_CONNECT_FAILED');
+    return {liveCardAvailable:methods.some(method=>method?.id === 'creditcard')};
+   });
+  },
   async begin({token}){requireConfig();const session=sessionHash(token),state=randomBytes(32).toString('hex'),browserNonce=randomBytes(32).toString('hex');
    await tx(session,async(db,seller)=>{
     // Do not silently replace a binding while it owns unresolved/paid test intents.

@@ -136,7 +136,7 @@
    deliveryTab.onclick=()=>{
     document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b===deliveryTab));
     document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p===delivery));
-    delivery.innerHTML='<div class="card"><h2>Lieferdienst · Angebotsrubriken</h2><div>Wird geladen…</div></div><div class="card"><h2>Save &amp; Taste</h2><p>Bis zu 200 aktuelle Angebote und Abholungen der letzten 30 Tage. Der angezeigte Anteil ist berechnet. Die Zahlung erfolgt vor Ort.</p><div data-admin-save-taste>Wird geladen…</div></div>';
+    delivery.innerHTML='<div class="card"><h2>Lieferdienst · Angebotsrubriken</h2><div>Wird geladen…</div></div><div class="card"><h2>Save &amp; Taste</h2><p>Bis zu 200 aktuelle Angebote und Abholungen der letzten 30 Tage. Der angezeigte Anteil ist berechnet. Bei Mollie-Zahlungen wird der Betrag online vorgemerkt und beim Abholscan eingezogen. Der Zahlungsmodus hängt von der Freigabe des Betriebs ab.</p><div data-admin-save-taste>Wird geladen…</div></div>';
     void renderDeliveryCategories(delivery.querySelector('.card > div'));
     void renderSaveTaste(delivery.querySelector('[data-admin-save-taste]'));
    };

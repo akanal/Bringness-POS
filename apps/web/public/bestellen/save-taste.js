@@ -4,12 +4,12 @@ const elements = Object.fromEntries(['back','pickup-shop','language','pickup','s
 const dictionaries = {
   de:{toggle:'English',pickup:'Nur Abholung',shops:'← Alle Shops',loading:'Abholangebote werden geladen …',
     empty:'Dieser Shop hat aktuell keine Abholangebote.',error:'Angebote konnten nicht geladen werden.',
-    offers:'Abholangebote',pickupHeading:'So läuft die Abholung',instructions:'Reserviere deine Tüte und zeige deinen Abholcode im angegebenen Zeitfenster vor. Im Test wird die Online-Vormerkung simuliert. Der Scan simuliert die Abbuchung.',address:'Abholadresse',time:'Abholzeit',reserve:'Eine Tüte reservieren',pay:'Simulierte Vormerkung',
+    offers:'Abholangebote',pickupHeading:'So läuft die Abholung',instructions:'Reserviere deine Tüte und zeige deinen Abholcode im angegebenen Zeitfenster vor.',address:'Abholadresse',time:'Abholzeit',reserve:'Eine Tüte reservieren',pay:'Simulierte Vormerkung',
     confirm:'Danke für deine Reservierung!',number:'Reservierungsnummer',showCode:'Zeige den QR-Code oder Abholcode bei der Abholung vor.',code:'Abholcode',qr:'QR-Code für die Abholung',unavailable:'Dieses Angebot ist gerade nicht mehr verfügbar.',
     retry:'Die Reservierung konnte nicht bestätigt werden. Bitte versuche es erneut.', count:n=>`Noch verfügbar: ${n}`},
   en:{toggle:'Deutsch',pickup:'Pickup only',shops:'← All shops',loading:'Loading pickup offers …',
     empty:'This shop has no pickup offers right now.',error:'Offers could not be loaded.',
-    offers:'Pickup offers',pickupHeading:'How pickup works',instructions:'Reserve your bag and show your pickup code during the pickup window. The test simulates online authorization. Scanning simulates the charge.',address:'Pickup address',time:'Pickup window',reserve:'Reserve one bag',pay:'Simulated authorization',
+    offers:'Pickup offers',pickupHeading:'How pickup works',instructions:'Reserve your bag and show your pickup code during the pickup window.',address:'Pickup address',time:'Pickup window',reserve:'Reserve one bag',pay:'Simulated authorization',
     confirm:'Thank you for your reservation!',number:'Reservation number',showCode:'Show the QR code or pickup code when collecting your order.',code:'Pickup code',qr:'Pickup QR code',unavailable:'This offer is no longer available.',
     retry:'Your reservation could not be confirmed. Please try again.', count:n=>`Available: ${n}`}
 };
@@ -58,6 +58,8 @@ function render() {
   for (const offer of offers) {
     const card = node('article','');
     const reserveButton = button(t.reserve,event=>reserve(offer,event.currentTarget));
+    const live = offer.paymentMode === 'live';
+    if (live) reserveButton.textContent = lang === 'de' ? 'Zahlungspflichtig reservieren' : 'Reserve with obligation to pay';
     reserveButton.disabled = pending.has(offer.id);
     const details = node('dl','');
     details.append(node('dt',t.address),node('dd',offer.address),
@@ -72,6 +74,9 @@ function render() {
       action.append(node('small',(document.documentElement.lang === 'en' ? 'Regular value: ' : 'Regulärer Warenwert: ')+money(offer.retail_value_cents)));
     }
     action.append(node('strong',money(offer.price_cents)),reserveButton);
+    if (live) action.append(node('small',lang === 'de'
+      ? 'Der Betrag wird auf deiner Karte vorgemerkt und beim Abholscan abgebucht.'
+      : 'The amount is authorized on your card and charged when your pickup code is scanned.'));
     card.append(node('h3',offer.title),node('p',offer.details),details,node('p',t.count(offer.remaining)),action);
     elements.offers.append(card);
   }
@@ -84,7 +89,7 @@ function render() {
     reference.append(node('b','ST-' + confirmation.code));
     elements.confirmation.replaceChildren(heading,reference,node('p',confirmation.name+' · '+confirmation.title),
       node('p',confirmation.address),node('p',pickupWindow(confirmation)),
-      node('p',`${money(confirmation.price_cents)} · ${confirmation.testPayment ? (lang === 'de' ? 'Mollie-Testvormerkung · Abbuchung beim Scan' : 'Mollie test authorization · charged on scan') : t.pay}`),node('p',t.showCode),
+      node('p',`${money(confirmation.price_cents)} · ${confirmation.paymentMode === 'live' ? (lang === 'de' ? 'Kartenzahlung vorgemerkt · Abbuchung beim Scan' : 'Card payment authorized · charged on scan') : confirmation.testPayment ? (lang === 'de' ? 'Mollie-Testvormerkung · Abbuchung beim Scan' : 'Mollie test authorization · charged on scan') : t.pay}`),node('p',t.showCode),
       node('strong',t.code+' '+confirmation.code));
     if (confirmation.pickupQr) {
       const qr = document.createElement('img');
@@ -123,7 +128,7 @@ async function reserve(offer,control) {
   requests.set(offer.id,requestId);
   try {
     const response = await fetch('/api/v1/save-taste',{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offerId:offer.id,requestId})
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offerId:offer.id,requestId,paymentMode:offer.paymentMode})
     });
     if (response.status === 409) {
       requests.delete(offer.id);
@@ -167,7 +172,7 @@ async function refreshAuthorization() {
     body:JSON.stringify({offerId:returnedOffer,requestId:returnedReservation,action:'status'})
   });
   if (response.status === 202) {
-    elements.status.textContent = lang === 'de' ? 'Die Testvormerkung wird geprüft.' : 'Checking the test authorization.';
+    elements.status.textContent = lang === 'de' ? 'Die Zahlungsvormerkung wird geprüft.' : 'Checking the payment authorization.';
     const retry = button(lang === 'de' ? 'Status erneut prüfen' : 'Check again',checkReturn);
     elements.status.append(' ',retry);
     return;

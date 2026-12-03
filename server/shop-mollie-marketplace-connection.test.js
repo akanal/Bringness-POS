@@ -268,3 +268,39 @@ test('late HTTP callback cannot erase the browser cookie of a newer consent atte
   assert.equal(current.headers.get('set-cookie'),null);assert.equal((await f.service.status({token:'owner-a'})).status,'pending');assert.equal(f.posts,0);
  }finally{h.release();if(pending)await pending;if(server)await new Promise(r=>server.close(r));await f.db.close();}
 });
+
+test('delivery reads live card availability for the verified merchant without creating a payment',async()=>{
+ const f=await setup();
+ try {
+  await migrateMarketplaceConnections(f.pool,'delivery');
+  await f.db.query('CREATE TABLE IF NOT EXISTS restaurants(id uuid PRIMARY KEY,company_id uuid)');
+  await f.db.query('CREATE TABLE save_taste_offers(id uuid PRIMARY KEY,restaurant_id uuid,pickup_end timestamptz)');
+  await f.db.query('CREATE TABLE save_taste_reservations(offer_id uuid,test_connection_id uuid,test_released_at timestamptz,test_captured_at timestamptz)');
+  let methods=[{id:'creditcard'}];
+  let methodReads=0;
+  let organizationId='org_fixture';
+  const delivery=createMarketplaceConnections(f.pool,{...f.config,purpose:'delivery',fetcher:async(url,options)=>{
+   const target=new URL(url);
+   if(target.pathname==='/v2/organizations/me')return Response.json({id:organizationId});
+   if(target.pathname==='/v2/methods'){
+    assert.equal(options.method??'GET','GET');
+    assert.equal(target.searchParams.get('profileId'),'pfl_fixture');
+    assert.equal(target.searchParams.get('testmode'),'false');
+    methodReads++;
+    return Response.json({_embedded:{methods}});
+   }
+   return f.config.fetcher(url,options);
+  }});
+  await assert.rejects(delivery.liveCardAvailability({token:'owner-a'}),/NOT_CONNECTED/);
+  const start=await delivery.begin({token:'owner-a'});
+  await delivery.complete({state:new URL(start.authorizationUrl).searchParams.get('state'),code:'fixture_code',browserNonce:start.browserNonce});
+  await delivery.verify({token:'owner-a',profileId:'pfl_fixture'});
+  assert.deepEqual(await delivery.liveCardAvailability({token:'owner-a'}),{liveCardAvailable:true});
+  methods=[{id:'ideal'}];
+  assert.deepEqual(await delivery.liveCardAvailability({token:'owner-a'}),{liveCardAvailable:false});
+  organizationId='org_other';
+  await assert.rejects(delivery.liveCardAvailability({token:'owner-a'}),/MERCHANT_CHANGED/);
+  assert.equal(methodReads,2);
+  assert.equal(f.posts,0);
+ }finally{await f.db.close();}
+});

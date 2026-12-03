@@ -118,6 +118,22 @@
         connection.append(text('p','Der Mollie-Testzugang ist serverseitig noch nicht eingerichtet.'));
       } else if (result.status === 'verified') {
         connection.append(text('p','Mollie-Testprofil verifiziert: '+result.profileId));
+        const availability = text('p','');
+        connection.append(button('Kartenfreigabe im Mollie-Liveprofil anzeigen',async event=>{
+          const control = event.currentTarget;
+          control.disabled = true;
+          availability.textContent = 'Wird geladen…';
+          try {
+            const {liveCardAvailable} = await connectionRequest({action:'live-card-availability'});
+            availability.textContent = liveCardAvailable
+              ? 'Mollie führt Kartenzahlung für dieses Profil als aktiv.'
+              : 'Mollie führt Kartenzahlung für dieses Profil nicht als aktiv.';
+          } catch(error) {
+            availability.textContent = error.message || 'Kartenfreigabe konnte nicht gelesen werden.';
+          } finally {
+            control.disabled = false;
+          }
+        }),availability);
       } else if (result.status === 'pending') {
         const profile = document.createElement('input');
         profile.placeholder = 'pfl_…';
@@ -193,7 +209,7 @@
         }
         const result = await request(body);
         if (body.action === 'publish') { form.reset(); updatePricePreview(); }
-        message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? (result.testPayment ? 'Abholung und Mollie-Testabbuchung bestätigt.' : 'Abholung bestätigt · Abbuchung simuliert.') : 'Gespeichert.';
+        message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? (result.paymentMode === 'live' ? 'Abholung und Kartenzahlung bestätigt.' : result.testPayment ? 'Abholung und Mollie-Testabbuchung bestätigt.' : 'Abholung bestätigt · Abbuchung simuliert.') : 'Gespeichert.';
         await refresh();
         return true;
       } catch (error) {
