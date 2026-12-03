@@ -31,6 +31,19 @@ export async function handlePlatformControl(req,res){
   const actor=await platformUser(req);
   if(!actor){send(res,403,{error:"Nur Bringness-Plattformadministratoren"});return true}
   const p=url.pathname;
+  if(p==="/api/v1/platform/control/save-taste"&&req.method==="GET"){
+    const {rows}=await pool.query(`
+      SELECT r.name AS merchant,o.title,o.price_cents,o.retail_value_cents,o.platform_fee_cents,
+             o.pickup_end,o.remaining,o.paused,count(b.id)::int AS reservations,
+             count(b.collected_at)::int AS collected
+      FROM save_taste_offers o
+      JOIN restaurants r ON r.id=o.restaurant_id
+      LEFT JOIN save_taste_reservations b ON b.offer_id=o.id
+      WHERE o.pickup_end >= now()-interval '30 days'
+      GROUP BY r.name,o.id ORDER BY o.pickup_end DESC,o.id LIMIT 200
+    `);
+    send(res,200,{offers:rows});return true;
+  }
   if(p==="/api/v1/platform/control/offline"&&req.method==="GET"){
     const counts=(await pool.query("SELECT stock_state,count(*)::int count FROM pos_offline_sales GROUP BY stock_state")).rows;
     const sales=(await pool.query(`SELECT s.id,s.stock_state,s.stock_error,s.created_at,o.created_at sold_at,o.total_cents,r.name restaurant_name,c.name company_name,d.name device_name

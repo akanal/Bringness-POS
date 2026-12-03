@@ -6,6 +6,7 @@ import {JSDOM} from 'jsdom';
 import {PGlite} from '@electric-sql/pglite';
 import {handleSaveTaste,migrateSaveTaste} from '../save-taste.js';
 
+process.env.BRINGNESS_PREVIEW_MODE = 'isolated';
 const db = new PGlite();
 const [shop,tenant,otherTenant] = Array.from({length:3},randomUUID);
 await db.exec('CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text)');
@@ -13,13 +14,13 @@ await db.query("INSERT INTO restaurants VALUES ($1,$2,'Bäckerei')",[shop,tenant
 await migrateSaveTaste({query:sql=>db.exec(sql)});
 await migrateSaveTaste({query:sql=>db.exec(sql)});
 
-async function call(path,body,company = tenant) {
+async function call(path,body,company = tenant,payments) {
   const request = Readable.from(body ? [JSON.stringify(body)] : []);
   request.headers = {'content-type':'application/json'};
   request.method = body ? 'POST' : 'GET';
   let response;
   await handleSaveTaste(request,{},new URL(path,'http://test'),db,{
-    owner:async()=>({company_id:company}),
+    owner:async()=>({company_id:company}),payments,
     json:(res,status,data)=>{response={status,...data};return true;}
   });
   return response;
@@ -27,9 +28,11 @@ async function call(path,body,company = tenant) {
 const admin = '/api/v1/pos/save-taste?restaurantId='+shop;
 const publicPath = '/api/v1/save-taste';
 const list = publicPath+'?postcode=10551';
+const tomorrow = new Date(Date.now()+86400000).toISOString().slice(0,10);
 const offer = {
   action:'publish',title:'Überraschungstüte',details:'Backwaren',address:'Teststraße 1, Berlin',postcode:'10551',
-  priceCents:399,quantity:1,start:new Date(Date.now()+3600000).toISOString(),end:new Date(Date.now()+7200000).toISOString()
+  priceCents:390,retailValueCents:1190,quantity:1,salesEnd:tomorrow+'T15:00:00Z',
+  start:tomorrow+'T16:00:00Z',end:tomorrow+'T18:00:00Z'
 };
 assert.equal((await call(admin,offer,otherTenant)).status,404);
 assert.equal((await call(admin,{...offer,end:offer.start})).status,400);
@@ -38,7 +41,8 @@ assert.equal((await call(publicPath+'?postcode=20095')).offers.length,0);
 assert.equal((await call(publicPath+'?postcode=10553')).offers.length,1);
 const [published] = (await call(list)).offers;
 assert.equal(published.distanceKm,0);
-assert.equal(published.price_cents,399);
+assert.equal(published.price_cents,390);
+assert.equal(published.retail_value_cents,1190);
 const request = {offerId:published.id,requestId:randomUUID()};
 const requests = [request,{...request,requestId:randomUUID()}];
 const results = await Promise.all(requests.map(body=>call(publicPath,body)));
@@ -49,6 +53,9 @@ const {code} = results[winner].reservation;
 assert.equal((await call(publicPath,winningRequest)).reservation.code,code);
 assert.equal((await call(list)).offers.length,0);
 assert.equal((await call(admin,{action:'collect',code},otherTenant)).status,404);
+assert.equal((await call(admin,{action:'collect',code})).status,409);
+await db.query("UPDATE save_taste_offers SET pickup_start=now()-interval '1 minute',pickup_end=now()+interval '1 hour' WHERE id=$1",[published.id]);
+assert.equal((await call(admin,{action:'collect',code})).status,200);
 assert.equal((await call(admin,{action:'collect',code})).status,200);
 assert.deepEqual((await call(admin)).offers[0].reservations,[{code,collected:true}]);
 await call(admin,offer);
@@ -56,7 +63,7 @@ const [paused] = (await call(list)).offers;
 assert.equal((await call(admin,{action:'pause',offerId:paused.id})).status,200);
 assert.equal((await call(list)).offers.length,0);
 await call(admin,offer);
-await db.query("UPDATE save_taste_offers SET pickup_start=now()-interval '2 hours',pickup_end=now()-interval '1 hour'");
+await db.query("UPDATE save_taste_offers SET sales_end=now()-interval '1 minute',pickup_start=now()-interval '2 hours',pickup_end=now()-interval '1 hour'");
 assert.equal((await call(list)).offers.length,0);
 await call(admin,offer);
 const asset = path => readFileSync(new URL('../../apps/web/public/bestellen/'+path,import.meta.url),'utf8');
@@ -105,6 +112,8 @@ window.eval(asset('save-taste.js'));
 const document = window.document;
 await settle(()=>document.querySelector('#offers button'));
 assert.match(document.querySelector('#offers').textContent,/Überraschungstüte/);
+assert.match(document.querySelector('#offers').textContent,/Du sparst 8,00\s*€/);
+assert.doesNotMatch(document.querySelector('#offers').textContent,/%/);
 assert.equal(document.querySelector('h1').textContent,'Bäckerei');
 assert.match(document.querySelector('#offers dl').textContent,/Abholadresse.*Abholzeit/);
 assert.match(document.querySelector('#shops').href,/category=save-taste/);
@@ -122,6 +131,7 @@ assert.match(document.querySelector('#confirmation').textContent,/Pickup code/);
 const pickupCode = document.querySelector('#confirmation strong').textContent.split(' ').pop();
 window.close();
 
+await db.query("UPDATE save_taste_offers SET pickup_start=now()-interval '1 minute',pickup_end=now()+interval '1 hour' WHERE id=(SELECT offer_id FROM save_taste_reservations WHERE code=$1)",[pickupCode]);
 const pos = new JSDOM(`<select id="restaurant"><option value="${shop}">Shop</option></select>
   <div id="settings"><div class="modulecard"><button data-pos-delivery-catalog></button></div></div>`,
   {url:'https://bringness.de/pos/',runScripts:'outside-only'}).window;
@@ -138,5 +148,46 @@ await settle(()=>scan.elements.code.value === '');
 assert.match(scan.querySelector('[data-scan-status]').textContent,/Abholung bestätigt/);
 assert.ok((await call(admin)).offers.some(entry=>entry.reservations.some(r=>r.code === pickupCode && r.collected)));
 pos.close();
+
+let authorized = false;
+let captures = 0;
+const connectionId = randomUUID();
+const fakePayments = {
+  async loadConnection(company) {
+    assert.equal(company,tenant);
+    return {status:'verified',mode:'test',connectionId};
+  },
+  async authorize(order) {
+    assert.equal(order.priceCents,780);
+    assert.equal(order.feeCents,20);
+    assert.equal(order.connectionId,connectionId);
+    return {paymentId:'tr_test',checkoutUrl:'https://checkout.mollie.com/test'};
+  },
+  async status() {
+    return {status:authorized ? 'authorized' : 'open',authorizedUntil:authorized ? tomorrow+'T20:00:00Z' : null};
+  },
+  async capture(order,paymentId) {
+    assert.equal(order.feeCents,20);
+    assert.equal(paymentId,'tr_test');
+    captures++;
+  }
+};
+assert.equal((await call(admin,{...offer,title:'Große Tüte',retailValueCents:2380,priceCents:780})).status,201);
+const testOffer = (await call(list)).offers.find(entry=>entry.title === 'Große Tüte');
+const testRequest = {offerId:testOffer.id,requestId:randomUUID()};
+const checkout = await call(publicPath,testRequest,tenant,fakePayments);
+assert.equal(checkout.checkoutUrl,'https://checkout.mollie.com/test');
+assert.equal(checkout.reservation,undefined);
+assert.equal((await call(publicPath,{...testRequest,action:'status'},tenant,fakePayments)).status,202);
+authorized = true;
+const confirmed = await call(publicPath,{...testRequest,action:'status'},tenant,fakePayments);
+assert.match(confirmed.reservation.pickupQr,/^data:image\/png;base64,/);
+assert.equal(captures,0);
+const scanRequest = {action:'collect',code:confirmed.reservation.code};
+assert.equal((await call(admin,scanRequest,tenant,fakePayments)).status,409);
+await db.query("UPDATE save_taste_offers SET pickup_start=now()-interval '1 minute',pickup_end=now()+interval '1 hour' WHERE id=$1",[testOffer.id]);
+assert.equal((await call(admin,scanRequest,tenant,fakePayments)).testPayment,true);
+assert.equal((await call(admin,scanRequest,tenant,fakePayments)).testPayment,true);
+assert.equal(captures,1);
 await db.close();
 console.log('Save & Taste: nearby shops, pickup windows, stock, retry, tenant isolation and collection passed.');

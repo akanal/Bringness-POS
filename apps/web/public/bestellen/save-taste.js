@@ -4,12 +4,12 @@ const elements = Object.fromEntries(['back','pickup-shop','language','pickup','s
 const dictionaries = {
   de:{toggle:'English',pickup:'Nur Abholung',shops:'← Alle Shops',loading:'Abholangebote werden geladen …',
     empty:'Dieser Shop hat aktuell keine Abholangebote.',error:'Angebote konnten nicht geladen werden.',
-    offers:'Abholangebote',pickupHeading:'So läuft die Abholung',instructions:'Reserviere deine Tüte und zeige deinen Abholcode im angegebenen Zeitfenster vor. Du bezahlst im Shop.',address:'Abholadresse',time:'Abholzeit',reserve:'Eine Tüte reservieren',pay:'Zahlung bei Abholung',
+    offers:'Abholangebote',pickupHeading:'So läuft die Abholung',instructions:'Reserviere deine Tüte und zeige deinen Abholcode im angegebenen Zeitfenster vor. Im Test wird die Online-Vormerkung simuliert. Der Scan simuliert die Abbuchung.',address:'Abholadresse',time:'Abholzeit',reserve:'Eine Tüte reservieren',pay:'Simulierte Vormerkung',
     confirm:'Danke für deine Reservierung!',number:'Reservierungsnummer',showCode:'Zeige den QR-Code oder Abholcode bei der Abholung vor.',code:'Abholcode',qr:'QR-Code für die Abholung',unavailable:'Dieses Angebot ist gerade nicht mehr verfügbar.',
     retry:'Die Reservierung konnte nicht bestätigt werden. Bitte versuche es erneut.', count:n=>`Noch verfügbar: ${n}`},
   en:{toggle:'Deutsch',pickup:'Pickup only',shops:'← All shops',loading:'Loading pickup offers …',
     empty:'This shop has no pickup offers right now.',error:'Offers could not be loaded.',
-    offers:'Pickup offers',pickupHeading:'How pickup works',instructions:'Reserve your bag and show your pickup code during the pickup window. You pay at the shop.',address:'Pickup address',time:'Pickup window',reserve:'Reserve one bag',pay:'Pay on pickup',
+    offers:'Pickup offers',pickupHeading:'How pickup works',instructions:'Reserve your bag and show your pickup code during the pickup window. The test simulates online authorization. Scanning simulates the charge.',address:'Pickup address',time:'Pickup window',reserve:'Reserve one bag',pay:'Simulated authorization',
     confirm:'Thank you for your reservation!',number:'Reservation number',showCode:'Show the QR code or pickup code when collecting your order.',code:'Pickup code',qr:'Pickup QR code',unavailable:'This offer is no longer available.',
     retry:'Your reservation could not be confirmed. Please try again.', count:n=>`Available: ${n}`}
 };
@@ -62,8 +62,15 @@ function render() {
     const details = node('dl','');
     details.append(node('dt',t.address),node('dd',offer.address),
       node('dt',t.time),node('dd',pickupWindow(offer)));
+    if (offer.sales_end) details.append(node('dt',lang === 'de' ? 'Bestellschluss' : 'Order deadline'),
+      node('dd',new Intl.DateTimeFormat(lang,{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(offer.sales_end))));
     const action = node('div','');
     action.className = 'pickup-offer-action';
+    if (offer.retail_value_cents > offer.price_cents) {
+      const savings = offer.retail_value_cents - offer.price_cents;
+      action.append(node('strong', lang === 'de' ? `Du sparst ${money(savings)}` : `You save ${money(savings)}`));
+      action.append(node('small',(document.documentElement.lang === 'en' ? 'Regular value: ' : 'Regulärer Warenwert: ')+money(offer.retail_value_cents)));
+    }
     action.append(node('strong',money(offer.price_cents)),reserveButton);
     card.append(node('h3',offer.title),node('p',offer.details),details,node('p',t.count(offer.remaining)),action);
     elements.offers.append(card);
@@ -77,7 +84,7 @@ function render() {
     reference.append(node('b','ST-' + confirmation.code));
     elements.confirmation.replaceChildren(heading,reference,node('p',confirmation.name+' · '+confirmation.title),
       node('p',confirmation.address),node('p',pickupWindow(confirmation)),
-      node('p',`${money(confirmation.price_cents)} · ${t.pay}`),node('p',t.showCode),
+      node('p',`${money(confirmation.price_cents)} · ${confirmation.testPayment ? (lang === 'de' ? 'Mollie-Testvormerkung · Abbuchung beim Scan' : 'Mollie test authorization · charged on scan') : t.pay}`),node('p',t.showCode),
       node('strong',t.code+' '+confirmation.code));
     if (confirmation.pickupQr) {
       const qr = document.createElement('img');
@@ -126,7 +133,12 @@ async function reserve(offer,control) {
       return;
     }
     if (!response.ok) throw Error();
-    confirmation = (await response.json()).reservation;
+    const result = await response.json();
+    if (result.checkoutUrl) {
+      location.assign(result.checkoutUrl);
+      return;
+    }
+    confirmation = result.reservation;
     requests.delete(offer.id);
     statusKey = undefined;
     offers = [];
@@ -147,8 +159,34 @@ elements.language.addEventListener('click',()=>{
   localStorage.setItem('bringness-delivery-language',lang);
   render();
 });
+const returnedOffer = params.get('offer');
+const returnedReservation = params.get('reservation');
+async function refreshAuthorization() {
+  const response = await fetch('/api/v1/save-taste',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({offerId:returnedOffer,requestId:returnedReservation,action:'status'})
+  });
+  if (response.status === 202) {
+    elements.status.textContent = lang === 'de' ? 'Die Testvormerkung wird geprüft.' : 'Checking the test authorization.';
+    const retry = button(lang === 'de' ? 'Status erneut prüfen' : 'Check again',checkReturn);
+    elements.status.append(' ',retry);
+    return;
+  }
+  if (!response.ok) throw Error();
+  confirmation = (await response.json()).reservation;
+  statusKey = undefined;
+  render();
+}
+function checkReturn() {
+  void refreshAuthorization().catch(() => {
+    statusKey = 'retry';
+    render();
+    elements.status.append(' ',button(lang === 'de' ? 'Status erneut prüfen' : 'Check again',checkReturn));
+  });
+}
 render();
-if (requestedShop && /^\d{5}$/.test(postcode)) load();
+if (returnedOffer && returnedReservation) checkReturn();
+else if (requestedShop && /^\d{5}$/.test(postcode)) load();
 else {
   statusKey = 'error';
   render();

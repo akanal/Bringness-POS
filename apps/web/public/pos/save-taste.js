@@ -10,6 +10,7 @@
     element.onclick = action;
     return element;
   }
+  const euros = new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
   const time = new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'});
 
   async function open() {
@@ -22,14 +23,20 @@
     dialog.className = 'pos-delivery-dialog pos-save-taste-dialog';
     dialog.innerHTML = `
       <div class="pos-delivery-heading"><h2>Save &amp; Taste</h2><button type="button" aria-label="Schließen">×</button></div>
+      <section data-delivery-mollie></section>
       <form>
-        <p>Nur Abholung · Zahlung vor Ort</p>
+        <p>Biete überschüssige Lebensmittel als Überraschungstüte zur Abholung an. Im isolierten Testbetrieb wird der Abholpreis vorgemerkt. Ein Scan simuliert die Abbuchung und bestätigt die Abholung.</p>
         <label>Titel <input name="title" required maxlength="100" placeholder="Überraschungstüte"></label>
         <label>Beschreibung und Hinweise für die Abholung <textarea name="details" required maxlength="1000" placeholder="z. B. Art der Lebensmittel und Allergenhinweise"></textarea></label>
         <label>Abholadresse <input name="address" required maxlength="220"></label>
         <label>Postleitzahl <input name="postcode" required inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
-        <label>Preis (€) <input name="price" type="number" min="0.01" max="1000" step="0.01" required></label>
-        <label>Stückzahl <input name="quantity" type="number" min="1" max="200" required></label>
+        <label>Regulärer Warenwert pro Tüte (€) <input name="retailValue" type="number" min="0.12" max="1000" step="0.01" required placeholder="11,90"></label>
+        <label>Abholpreis pro Tüte (€) <input name="price" type="number" min="0.11" max="1000" step="0.01" required></label>
+        <small>Der Abholpreis wird vorgeschlagen. Du kannst ihn ändern.</small>
+        <p data-fee-preview></p>
+        <p>Lege Tagesmenge und Zeiten für jedes Tagesangebot neu fest. Angebote wiederholen sich nicht automatisch.</p>
+        <label>Tüten für diesen Tag <input name="quantity" type="number" min="1" max="200" required></label>
+        <label>Bestellschluss (Datum und Uhrzeit) <input name="salesEnd" type="datetime-local" required></label>
         <label>Abholung ab (Ortszeit) <input name="start" type="datetime-local" required></label>
         <label>Abholung bis (Ortszeit) <input name="end" type="datetime-local" required></label>
         <button>Veröffentlichen</button>
@@ -54,6 +61,76 @@
     const list = dialog.querySelector('[data-save-taste-offers]');
     const form = dialog.querySelector('form');
 
+    let customPrice = false;
+    function updatePrice(event) {
+      const field = form.elements.price;
+      const value = Math.round(form.elements.retailValue.valueAsNumber * 100);
+      if (event?.target === field) customPrice = field.value !== '';
+      if (!customPrice) {
+        field.value = Number.isFinite(value) ? (Math.max(11, Math.round(value*390/1190))/100).toFixed(2) : '';
+      }
+      const price = Math.round(field.valueAsNumber * 100);
+      const fee = Math.max(1,Math.round(price*10/390));
+      field.setCustomValidity(price >= value ? 'Der Abholpreis muss unter dem Warenwert liegen.' : '');
+      form.querySelector('[data-fee-preview]').textContent = price > 10
+        ? `Pro Tüte: ${euros.format((price - fee) / 100)} Händleranteil · ${euros.format(fee / 100)} Bringness-Anteil`
+        : 'Beispiel: Warenwert 11,90 €, Abholpreis 3,90 €, davon 3,80 € für den Händler.';
+    }
+    form.addEventListener('input',updatePrice);
+    updatePrice();
+
+    const connection = dialog.querySelector('[data-delivery-mollie]');
+    const connectionUrl = '/api/v1/pos/delivery/mollie?restaurantId='+encodeURIComponent(restaurantId);
+    async function connectionRequest(body) {
+      const response = await fetch(connectionUrl, {
+        headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},
+        ...(body?{method:'POST',body:JSON.stringify(body)}:{})
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error);
+      return result;
+    }
+    function connectionError(error) {
+      connection.append(text('p',error.message || 'Mollie-Teststatus konnte nicht geladen werden.'));
+    }
+    async function refreshConnection() {
+      const result = await connectionRequest();
+      connection.replaceChildren(text('h3','Mollie-Testverbindung für den Lieferdienst'));
+      if (!result.configured) {
+        connection.append(text('p','Der Mollie-Testzugang ist serverseitig noch nicht eingerichtet.'));
+      } else if (result.status === 'verified') {
+        connection.append(text('p','Mollie-Testprofil verifiziert: '+result.profileId));
+      } else if (result.status === 'pending') {
+        const profile = document.createElement('input');
+        profile.placeholder = 'pfl_…';
+        const label = text('label','Mollie-Profil-ID');
+        label.append(profile);
+        connection.append(label,button('Testprofil prüfen',async event=>{
+          const control=event.currentTarget;
+          control.disabled=true;
+          try {
+            await connectionRequest({action:'verify',profileId:profile.value.trim()});
+            await refreshConnection();
+          } catch(error) { connectionError(error); }
+          finally {control.disabled=false;}
+        }));
+      } else {
+        connection.append(button('Mollie-Konto für den Lieferdienst verbinden',async event=>{
+          const control=event.currentTarget;
+          control.disabled=true;
+          try {
+            const {authorizationUrl} = await connectionRequest({action:'connect'});
+            const target = new URL(authorizationUrl);
+            if (target.origin !== 'https://my.mollie.com' || target.pathname !== '/oauth2/authorize') {
+              throw Error('Ungültiger Mollie-Link.');
+            }
+            location.assign(target.href);
+          } catch(error) { connectionError(error);control.disabled=false; }
+        }));
+      }
+    }
+    void refreshConnection().catch(connectionError);
+
     async function request(body) {
       const options = {headers:{Authorization:'Bearer '+token}};
       if (body) {
@@ -73,9 +150,10 @@
       for (const offer of offers) {
         const card = document.createElement('article');
         card.append(text('h4',offer.title),
-          text('p',`${time.formatRange(new Date(offer.pickup_start),new Date(offer.pickup_end))} · ${offer.remaining} verfügbar`));
+          text('p',`${time.formatRange(new Date(offer.pickup_start),new Date(offer.pickup_end))} · ${offer.remaining}${offer.daily_quantity ? ' von '+offer.daily_quantity : ''} verfügbar`));
+        if (offer.sales_end) card.append(text('p','Bestellschluss: '+time.format(new Date(offer.sales_end))));
         if (offer.paused) card.append(text('p','Für neue Reservierungen geschlossen.'));
-        else if (Date.parse(offer.pickup_end) > Date.now() && offer.remaining) {
+        else if (Date.parse(offer.sales_end ?? offer.pickup_end) > Date.now() && offer.remaining) {
           card.append(button('Neue Reservierungen stoppen',event=>save({action:'pause',offerId:offer.id},event.currentTarget)));
         }
         for (const entry of offer.reservations) {
@@ -95,9 +173,9 @@
           message.textContent = 'Bitte den Einstellungsbereich erneut mit der PIN freigeben.';
           return;
         }
-        await request(body);
-        if (body.action === 'publish') form.reset();
-        message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? 'Abholung bestätigt.' : 'Gespeichert.';
+        const result = await request(body);
+        if (body.action === 'publish') { form.reset(); customPrice = false; updatePrice(); }
+        message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? (result.testPayment ? 'Abholung und Mollie-Testabbuchung bestätigt.' : 'Abholung bestätigt · Abbuchung simuliert.') : 'Gespeichert.';
         await refresh();
         return true;
       } catch (error) {
@@ -109,8 +187,8 @@
     form.onsubmit = event => {
       event.preventDefault();
       const values = Object.fromEntries(new FormData(form));
-      save({...values,action:'publish',priceCents:Math.round(Number(values.price)*100),quantity:Number(values.quantity),
-        start:new Date(values.start).toISOString(),end:new Date(values.end).toISOString()},form.querySelector('button'));
+      save({...values,action:'publish',priceCents:Math.round(Number(values.price)*100),retailValueCents:Math.round(Number(values.retailValue)*100),quantity:Number(values.quantity),
+        salesEnd:new Date(values.salesEnd).toISOString(),start:new Date(values.start).toISOString(),end:new Date(values.end).toISOString()},form.querySelector('button'));
     };
     const scan = dialog.querySelector('[data-pickup-scan]');
     scan.onsubmit = async event => {

@@ -84,11 +84,11 @@ async function ensureProductOwner(productId,companyId,db=pool){
   return !!q.rowCount;
 }
 
-export async function handleRestaurantOwnerFeature(req,res,{db=pool}={}){
+export async function handleRestaurantOwnerFeature(req,res,{db=pool,saveTasteTestPayments}={}){
   const pool=db;
   const url=new URL(req.url,"http://local"),p=url.pathname;
 
-  if (await handleSaveTaste(req,res,url,db,{owner,json})) return true;
+  if (await handleSaveTaste(req,res,url,db,{owner,json,payments:saveTasteTestPayments})) return true;
 
   if (await handlePosDeliveryCatalog(req,res,url,db,{
     json,

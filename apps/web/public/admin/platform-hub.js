@@ -47,6 +47,26 @@
   finally{if(current===reportSequence){reportBusy=false;if(host.isConnected)host.removeAttribute('aria-busy');}}
  }
 
+ async function renderSaveTaste(host) {
+  const euros=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
+  try {
+   const {offers}=await api('/api/v1/platform/control/save-taste');
+   if (!host.isConnected) return;
+   host.replaceChildren();
+   if (!offers.length) {host.textContent='Keine Angebote in der Übersicht.';return;}
+   for (const offer of offers) {
+    const row=document.createElement('p');
+    const pricing=offer.platform_fee_cents == null ? ' · Ohne hinterlegten Bringness-Anteil'
+      : ' · Bringness-Anteil aus bestätigten Abholungen '+euros.format(offer.collected*offer.platform_fee_cents/100);
+    row.textContent=offer.merchant+' · '+offer.title+' · '+euros.format(offer.price_cents/100)+
+      ' · '+offer.collected+' von '+offer.reservations+' abgeholt'+pricing;
+    host.append(row);
+   }
+  } catch (error) {
+   if (host.isConnected) host.textContent=error.message;
+  }
+ }
+
  async function renderDeliveryCategories(host) {
   const endpoint='/api/v1/platform/control/delivery-offer-categories';
   const labels={essen:'Restaurants',lebensmittel:'Lebensmittel',kiosk:'Kiosk & Presse',blumen:'Blumen',mode:'Mode'};
@@ -116,8 +136,9 @@
    deliveryTab.onclick=()=>{
     document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b===deliveryTab));
     document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p===delivery));
-    delivery.innerHTML='<div class="card"><h2>Lieferdienst · Angebotsrubriken</h2><div>Wird geladen…</div></div>';
+    delivery.innerHTML='<div class="card"><h2>Lieferdienst · Angebotsrubriken</h2><div>Wird geladen…</div></div><div class="card"><h2>Save &amp; Taste</h2><p>Bis zu 200 aktuelle Angebote und Abholungen der letzten 30 Tage. Der angezeigte Anteil ist berechnet. Die Zahlung erfolgt vor Ort.</p><div data-admin-save-taste>Wird geladen…</div></div>';
     void renderDeliveryCategories(delivery.querySelector('.card > div'));
+    void renderSaveTaste(delivery.querySelector('[data-admin-save-taste]'));
    };
    button.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b===button));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p===panel));render()};
   }catch{lastToken=''}
