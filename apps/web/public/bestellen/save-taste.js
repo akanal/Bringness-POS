@@ -80,7 +80,7 @@ function render() {
     reference.append(node('b','ST-' + confirmation.code));
     elements.confirmation.replaceChildren(heading,reference,node('p',confirmation.name+' · '+confirmation.title),
       node('p',confirmation.address),node('p',pickupWindow(confirmation)),
-      node('p',`${money(confirmation.price_cents)} · ${t.pay}`),node('p',t.showCode),
+      node('p',`${money(confirmation.price_cents)} · ${confirmation.testPayment ? (lang === 'de' ? 'Mollie-Testvormerkung · Abbuchung beim Scan' : 'Mollie test authorization · charged on scan') : t.pay}`),node('p',t.showCode),
       node('strong',t.code+' '+confirmation.code));
     if (confirmation.pickupQr) {
       const qr = document.createElement('img');
@@ -129,7 +129,12 @@ async function reserve(offer,control) {
       return;
     }
     if (!response.ok) throw Error();
-    confirmation = (await response.json()).reservation;
+    const result = await response.json();
+    if (result.checkoutUrl) {
+      location.assign(result.checkoutUrl);
+      return;
+    }
+    confirmation = result.reservation;
     requests.delete(offer.id);
     statusKey = undefined;
     offers = [];
@@ -150,8 +155,34 @@ elements.language.addEventListener('click',()=>{
   localStorage.setItem('bringness-delivery-language',lang);
   render();
 });
+const returnedOffer = params.get('offer');
+const returnedReservation = params.get('reservation');
+async function refreshAuthorization() {
+  const response = await fetch('/api/v1/save-taste',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({offerId:returnedOffer,requestId:returnedReservation,action:'status'})
+  });
+  if (response.status === 202) {
+    elements.status.textContent = lang === 'de' ? 'Die Testvormerkung wird geprüft.' : 'Checking the test authorization.';
+    const retry = button(lang === 'de' ? 'Status erneut prüfen' : 'Check again',checkReturn);
+    elements.status.append(' ',retry);
+    return;
+  }
+  if (!response.ok) throw Error();
+  confirmation = (await response.json()).reservation;
+  statusKey = undefined;
+  render();
+}
+function checkReturn() {
+  void refreshAuthorization().catch(() => {
+    statusKey = 'retry';
+    render();
+    elements.status.append(' ',button(lang === 'de' ? 'Status erneut prüfen' : 'Check again',checkReturn));
+  });
+}
 render();
-if (requestedShop && /^\d{5}$/.test(postcode)) load();
+if (returnedOffer && returnedReservation) checkReturn();
+else if (requestedShop && /^\d{5}$/.test(postcode)) load();
 else {
   statusKey = 'error';
   render();
