@@ -23,6 +23,7 @@
     dialog.className = 'pos-delivery-dialog pos-save-taste-dialog';
     dialog.innerHTML = `
       <div class="pos-delivery-heading"><h2>Save &amp; Taste</h2><button type="button" aria-label="Schließen">×</button></div>
+      <section data-delivery-mollie></section>
       <form>
         <p>Biete überschüssige Lebensmittel als Überraschungstüte zur Abholung an. Im isolierten Testbetrieb wird der Abholpreis vorgemerkt. Ein Scan simuliert die Abbuchung und bestätigt die Abholung.</p>
         <label>Titel <input name="title" required maxlength="100" placeholder="Überraschungstüte"></label>
@@ -77,6 +78,58 @@
     }
     form.addEventListener('input',updatePrice);
     updatePrice();
+
+    const connection = dialog.querySelector('[data-delivery-mollie]');
+    const connectionUrl = '/api/v1/pos/delivery/mollie?restaurantId='+encodeURIComponent(restaurantId);
+    async function connectionRequest(body) {
+      const response = await fetch(connectionUrl, {
+        headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},
+        ...(body?{method:'POST',body:JSON.stringify(body)}:{})
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error);
+      return result;
+    }
+    function connectionError(error) {
+      connection.append(text('p',error.message || 'Mollie-Teststatus konnte nicht geladen werden.'));
+    }
+    async function refreshConnection() {
+      const result = await connectionRequest();
+      connection.replaceChildren(text('h3','Mollie-Testverbindung für den Lieferdienst'));
+      if (!result.configured) {
+        connection.append(text('p','Der Mollie-Testzugang ist serverseitig noch nicht eingerichtet.'));
+      } else if (result.status === 'verified') {
+        connection.append(text('p','Mollie-Testprofil verifiziert: '+result.profileId));
+      } else if (result.status === 'pending') {
+        const profile = document.createElement('input');
+        profile.placeholder = 'pfl_…';
+        const label = text('label','Mollie-Profil-ID');
+        label.append(profile);
+        connection.append(label,button('Testprofil prüfen',async event=>{
+          const control=event.currentTarget;
+          control.disabled=true;
+          try {
+            await connectionRequest({action:'verify',profileId:profile.value.trim()});
+            await refreshConnection();
+          } catch(error) { connectionError(error); }
+          finally {control.disabled=false;}
+        }));
+      } else {
+        connection.append(button('Mollie-Konto für den Lieferdienst verbinden',async event=>{
+          const control=event.currentTarget;
+          control.disabled=true;
+          try {
+            const {authorizationUrl} = await connectionRequest({action:'connect'});
+            const target = new URL(authorizationUrl);
+            if (target.origin !== 'https://my.mollie.com' || target.pathname !== '/oauth2/authorize') {
+              throw Error('Ungültiger Mollie-Link.');
+            }
+            location.assign(target.href);
+          } catch(error) { connectionError(error);control.disabled=false; }
+        }));
+      }
+    }
+    void refreshConnection().catch(connectionError);
 
     async function request(body) {
       const options = {headers:{Authorization:'Bearer '+token}};
