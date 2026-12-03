@@ -64,6 +64,9 @@ function render() {
       node('dt',t.time),node('dd',pickupWindow(offer)));
     const action = node('div','');
     action.className = 'pickup-offer-action';
+    if (offer.retail_value_cents) {
+      action.append(node('small',(document.documentElement.lang === 'en' ? 'Regular value: ' : 'Regulärer Warenwert: ')+money(offer.retail_value_cents)));
+    }
     action.append(node('strong',money(offer.price_cents)),reserveButton);
     card.append(node('h3',offer.title),node('p',offer.details),details,node('p',t.count(offer.remaining)),action);
     elements.offers.append(card);
