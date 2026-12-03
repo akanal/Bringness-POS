@@ -82,7 +82,14 @@ async function renderStorefront(restaurant, mode, postcode) {
 
   try {
     const menu = restaurant.menu;
-    const checkout = {basketPreview:true};
+    const checkout = {basketPreview:true,openingStatus:restaurant.openingStatus};
+    if (!demo && restaurant[mode] === true) {
+      const query = new URLSearchParams({restaurantId:restaurant.id,postcode});
+      const availability = await fetch('/api/v1/delivery-portal/availability?' + query)
+        .then(response => response.ok ? response.json() : null).catch(() => null);
+      checkout.onlineCheckout = (delivery ? availability?.onlineDelivery : availability?.onlinePickup) === true;
+      checkout.basketPreview = !checkout.onlineCheckout;
+    }
     const offer = document.getElementById('shopOffer');
     if (offer) {
       offer.hidden = !restaurant.offer;
@@ -90,7 +97,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     }
     const profile = restaurant.shopProfile ?? {};
     updateStorefrontAvailability(restaurant.openingStatus);
-    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
+    document.querySelector('.shop-checkout-note').textContent = checkout.onlineCheckout ? 'Onlinezahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
     for (const link of document.querySelectorAll('.shop-fulfillment a')) {
       link.setAttribute('aria-current', String(link.dataset.mode === mode));
       link.classList.toggle('active', link.dataset.mode === mode);
@@ -179,7 +186,7 @@ async function renderStorefront(restaurant, mode, postcode) {
         description.textContent = dish.description;
         item.append(description);
       }
-      if (demo || checkout.testOrders || checkout.onlinePickup || checkout.basketPreview) {
+      if (demo || checkout.testOrders || checkout.onlineCheckout || checkout.basketPreview) {
         const add = document.createElement('button');
         add.type = 'button';
         add.textContent = '+';
@@ -187,7 +194,7 @@ async function renderStorefront(restaurant, mode, postcode) {
         add.setAttribute('aria-label', dish.name + ' · Zum Warenkorb hinzufügen');
         add.disabled = checkout.openingStatus?.isOpen === false;
         add.onclick = () => addDish(restaurant, delivery, dish, postcode,
-          checkout.mollieTestCheckout, checkout.onlinePickup, Boolean(checkout.basketPreview));
+          checkout.mollieTestCheckout, checkout.onlineCheckout, Boolean(checkout.basketPreview));
         item.append(add);
       }
       list.append(item);
@@ -388,7 +395,7 @@ function renderBasket() {
   }
   if (basket.hidden) return;
   const {restaurant, delivery} = selection;
-  addressFields.hidden = !delivery || !selection.mollieTestCheckout;
+  addressFields.hidden = !delivery || !(selection.mollieTestCheckout || selection.onlineCheckout);
   addressFields.disabled = addressFields.hidden || Boolean(pendingOrder);
   document.getElementById('basketRestaurant').textContent = restaurant.name + (delivery ? ' · Lieferung' : ' · Abholung');
   let subtotal = 0;
@@ -421,7 +428,7 @@ function renderBasket() {
       const count=document.createElement('span');count.textContent=String(quantity);count.setAttribute('aria-label','Menge');
       const increase=document.createElement('button');increase.type='button';increase.textContent='+';increase.setAttribute('aria-label','Eine Portion '+dish.name+' hinzufügen');
       increase.disabled=Boolean(pendingOrder)||shopClosed||sending;
-      increase.onclick=()=>addDish(restaurant,delivery,dish,selection.postcode,selection.mollieTestCheckout,selection.onlinePickup,selection.basketPreview);
+      increase.onclick=()=>addDish(restaurant,delivery,dish,selection.postcode,selection.mollieTestCheckout,selection.onlineCheckout,selection.basketPreview);
       controls.append(remove,count,increase);row.append(controls);
     } else row.append(remove);
     basketItems.append(row);
@@ -464,8 +471,8 @@ function renderBasket() {
   }
   document.getElementById('basketMinimum').textContent = missing
     ? 'Zum Mindestbestellwert fehlen ' + money.format(missing / 100) + '.' : '';
-  document.getElementById('basketHeading').textContent = restaurantKey || selection.onlinePickup ? 'Warenkorb' : 'Testwarenkorb';
-  finish.textContent = selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
+  document.getElementById('basketHeading').textContent = restaurantKey || selection.onlineCheckout ? 'Warenkorb' : 'Testwarenkorb';
+  finish.textContent = selection.onlineCheckout ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
   finish.hidden = selection.basketPreview;
   finish.disabled = selection.basketPreview || sending || Boolean(missing) || (Boolean(restaurantKey) && shopClosed);
   if (restaurantKey) saveShopBasket();
@@ -480,9 +487,9 @@ finish.addEventListener('click', async () => {
     return;
   }
 
-  const {restaurant, delivery, postcode, onlinePickup} = selection;
+  const {restaurant, delivery, postcode, onlineCheckout} = selection;
   let address;
-  if (delivery && selection.mollieTestCheckout && !pendingOrder) {
+  if (delivery && (selection.mollieTestCheckout || onlineCheckout) && !pendingOrder) {
     for (const field of Object.values(addressInputs)) {
       if (!field.value.trim()) {
         basketMessage.textContent = 'Bitte die Lieferadresse vollständig eingeben.';
@@ -502,9 +509,9 @@ finish.addEventListener('click', async () => {
   };
   sending = true;
   renderBasket();
-  basketMessage.textContent = onlinePickup ? 'Weiterleitung zu Mollie wird vorbereitet …' : 'Testbestellung wird übertragen …';
+  basketMessage.textContent = onlineCheckout ? 'Weiterleitung zu Mollie wird vorbereitet …' : 'Testbestellung wird übertragen …';
   try {
-    const endpoint = onlinePickup ? 'checkout' : selection.mollieTestCheckout ? 'test-checkout' : 'test-order';
+    const endpoint = onlineCheckout ? 'checkout' : selection.mollieTestCheckout ? 'test-checkout' : 'test-order';
     const response = await fetch('/api/v1/delivery-portal/'+endpoint,{
       method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(pendingOrder)
     });
@@ -513,7 +520,7 @@ finish.addEventListener('click', async () => {
       if ([400,404,409].includes(response.status)) pendingOrder = null;
       throw Error(result.error || 'Übertragung fehlgeschlagen.');
     }
-    if (onlinePickup || selection.mollieTestCheckout) {
+    if (onlineCheckout || selection.mollieTestCheckout) {
       if (result.checkoutUrl) location.assign(result.checkoutUrl);
       else basketMessage.textContent = 'Mollie hat den Start noch nicht bestätigt. Erneut klicken, um denselben Vorgang abzurufen.';
       return;
@@ -536,14 +543,14 @@ finish.addEventListener('click', async () => {
   }
 });
 
-function addDish(restaurant, delivery, dish, postcode = '', mollieTestCheckout = false, onlinePickup = false, basketPreview = false) {
+function addDish(restaurant, delivery, dish, postcode = '', mollieTestCheckout = false, onlineCheckout = false, basketPreview = false) {
   if (pendingOrder || sending || (restaurantKey && shopClosed)) return;
   const sameRestaurant = demo ? selection?.restaurant === restaurant : selection?.restaurant.id === restaurant.id;
-  if (!sameRestaurant || selection.delivery !== delivery || selection.postcode !== postcode || selection.onlinePickup !== onlinePickup ||
+  if (!sameRestaurant || selection.delivery !== delivery || selection.postcode !== postcode || selection.onlineCheckout !== onlineCheckout ||
       selection.mollieTestCheckout !== mollieTestCheckout || selection.basketPreview !== basketPreview) {
     if (quantities.size && !window.confirm('Den aktuellen Warenkorb ersetzen?')) return;
     quantities.clear();
-    selection = {restaurant, delivery, postcode, mollieTestCheckout, onlinePickup, basketPreview};
+    selection = {restaurant, delivery, postcode, mollieTestCheckout, onlineCheckout, basketPreview};
   }
   const previousDish = demo ? dish : [...quantities.keys()].find(entry => entry.id === dish.id);
   const previousQuantity = quantities.get(previousDish) ?? 0;
@@ -613,12 +620,12 @@ async function searchSaveTaste(postcode) {
 }
 
 async function search() {
-  const { mode, postcode } = Object.fromEntries(new FormData(form));
+  const { mode, postcode, radius } = Object.fromEntries(new FormData(form));
   const delivery = mode === 'delivery';
   results.replaceChildren();
   if (saveTaste) return searchSaveTaste(postcode);
   status.textContent = 'Restaurants werden gesucht …';
-  const testShops = (category === 'essen' ? samples : []).filter(restaurant => delivery
+  const testShops = (category === 'essen' && (!radius || demo) ? samples : []).filter(restaurant => delivery
     ? restaurant.delivery.includes(postcode)
     : restaurant.pickup && restaurant.postcode === postcode);
   const testAlias = testShops.find(shop => shop.name === restaurantKey);
@@ -626,6 +633,7 @@ async function search() {
   async function loadCatalog(restaurantId, orderMode = mode) {
     const query = new URLSearchParams({postcode,mode:orderMode,category});
     if (restaurantId) query.set('restaurantId',restaurantId);
+    else if (radius) query.set('radius',radius);
     const response = await fetch('/api/v1/delivery-catalog?' + query);
     const data = await response.json();
     if (!response.ok || !Array.isArray(data.restaurants)) throw Error(data.error);
@@ -949,6 +957,7 @@ if (hasSearch) {
   const categoryInput = document.createElement('input');
   categoryInput.type = 'hidden'; categoryInput.name = 'category'; categoryInput.value = category; form.append(categoryInput);
   form.elements.postcode.value = initialPostcode;
+  if (form.elements.radius) form.elements.radius.value = initialSearch.get('radius') ?? '';
   form.elements.mode.value = initialMode;
   if (saveTaste) {
     form.querySelector('fieldset').hidden = true;
@@ -1154,7 +1163,7 @@ function restoreShopBasket(restaurant,delivery,postcode,menu,checkout){
       const dish=menu.find(d=>String(d.id??d.name)===row.id);
       if(dish && Number.isInteger(row.qty) && row.qty>0 && row.qty<=99) quantities.set(dish,row.qty);
     }
-    if(quantities.size) {selection={restaurant,delivery,postcode,mollieTestCheckout:checkout.mollieTestCheckout,onlinePickup:checkout.onlinePickup,basketPreview:Boolean(checkout.basketPreview)};basketMessage.textContent='Warenkorb mit aktuellen Preisen wiederhergestellt. Bitte prüfe die Auswahl.';}
+    if(quantities.size) {selection={restaurant,delivery,postcode,mollieTestCheckout:checkout.mollieTestCheckout,onlineCheckout:checkout.onlineCheckout,basketPreview:Boolean(checkout.basketPreview)};basketMessage.textContent='Warenkorb mit aktuellen Preisen wiederhergestellt. Bitte prüfe die Auswahl.';}
   }catch{}
 }
 

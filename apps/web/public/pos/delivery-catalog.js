@@ -52,6 +52,10 @@
         <label>PLZ des Abholstandorts <input name="postcode" inputmode="numeric" pattern="[0-9]{5}"></label>
         <label><input type="checkbox" name="delivery"> Lieferung</label>
         <label>Liefer-PLZ (durch Komma oder Leerzeichen getrennt) <textarea name="zones" rows="2" maxlength="4000"></textarea></label>
+        <label>Lieferumkreis in km (optional) <input name="deliveryRadiusKm" type="number" min="0.1" max="50" step="0.1"></label>
+        <label>Straße und Hausnummer des Standorts <input name="deliveryRadiusStreet" maxlength="140"></label>
+        <label>Ort des Standorts <input name="deliveryRadiusCity" maxlength="100"></label>
+        <p>Der Lieferumkreis wird zusätzlich zu den Liefer-PLZ geprüft. Als Mittelpunkt gilt die Standortadresse mit der oben angegebenen PLZ.</p>
         <label>Voraussichtliche Dauer (Min.) <input name="minutes" type="number" min="1" max="1440" required></label>
         <label>Liefergebühr (€) <input name="feeCents" type="number" min="0" max="1000" step="0.01" required></label>
         <label>Mindestbestellwert für Lieferung (€) <input name="minimumCents" type="number" min="0" max="10000" step="0.01" required></label>
@@ -112,6 +116,9 @@
         return input;
       });
       fields.zones.value = settings.zones.join(', ');
+      fields.deliveryRadiusKm.value = settings.deliveryRadius?.km ?? '';
+      fields.deliveryRadiusStreet.value = settings.deliveryRadius?.street ?? '';
+      fields.deliveryRadiusCity.value = settings.deliveryRadius?.city ?? '';
       const containers = Object.fromEntries(['groups','items'].map(key => [key,form.querySelector('[data-rules="'+key+'"]')]));
       const groupNames = new Map(groups.map(group => [group.id,group.name]));
       for (const group of groups) addRule(containers.groups,group,settings.groups[group.id],false);
@@ -209,6 +216,12 @@
                  (fields.enabled.checked && fields.delivery.checked && !zones.length)) {
           invalid.set(fields.zones,'Gib fünfstellige PLZ ein, getrennt durch Kommas oder Leerzeichen.');
         }
+        if (fields.deliveryRadiusKm.value) {
+          if (!fields.deliveryRadiusKm.validity.valid) invalid.set(fields.deliveryRadiusKm,'Gib zwischen 0,1 und 50 km ein.');
+          if (!postcodePattern.test(fields.postcode.value)) invalid.set(fields.postcode,'Gib die PLZ des Standorts ein.');
+          if (!fields.deliveryRadiusStreet.value.trim()) invalid.set(fields.deliveryRadiusStreet,'Gib Straße und Hausnummer ein.');
+          if (!fields.deliveryRadiusCity.value.trim()) invalid.set(fields.deliveryRadiusCity,'Gib den Ort ein.');
+        }
         for (const [key,message] of [
           ['minutes','Gib eine ganze Zahl zwischen 1 und 1440 ein.'],
           ['feeCents','Gib einen Betrag zwischen 0 und 1.000 € mit höchstens zwei Nachkommastellen ein.'],
@@ -273,6 +286,11 @@
         for (const key of ['enabled','delivery','pickup']) draft[key] = fields[key].checked;
         for (const key of ['category','postcode']) draft[key] = fields[key].value;
         draft.zones = fields.zones.value.split(/[\s,;]+/).filter(Boolean);
+        draft.deliveryRadius = fields.deliveryRadiusKm.value ? {
+          km:fields.deliveryRadiusKm.valueAsNumber,
+          street:fields.deliveryRadiusStreet.value.trim(),
+          city:fields.deliveryRadiusCity.value.trim()
+        } : null;
         const openingHours = hours.map(input => input.value);
         draft.hours = openingHours.some(Boolean) ? openingHours : null;
         draft.minutes = fields.minutes.valueAsNumber;
