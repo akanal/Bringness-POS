@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
@@ -138,6 +139,32 @@ const pos = new JSDOM(`<select id="restaurant"><option value="${shop}">Shop</opt
   {url:'https://bringness.de/pos/',runScripts:'outside-only'}).window;
 pos.localStorage.setItem('bringness-pos-token','test');
 pos.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+const qr = QRCode.create(pickupCode);
+const pixelScale = 6;
+const frameSize = (qr.modules.size + 8) * pixelScale;
+const pixels = new Uint8ClampedArray(frameSize * frameSize * 4).fill(255);
+for (let y = 0; y < frameSize; y++) {
+  for (let x = 0; x < frameSize; x++) {
+    const row = Math.floor(y / pixelScale) - 4;
+    const column = Math.floor(x / pixelScale) - 4;
+    if (row >= 0 && column >= 0 && row < qr.modules.size && column < qr.modules.size && qr.modules.get(row,column)) {
+      const offset = (y * frameSize + x) * 4;
+      pixels.fill(0,offset,offset + 3);
+    }
+  }
+}
+let cameraStops = 0;
+Object.defineProperty(pos.navigator,'mediaDevices',{value:{
+  getUserMedia: async () => ({getTracks:() => [{stop:() => cameraStops++}]})
+}});
+pos.HTMLCanvasElement.prototype.getContext = () => ({drawImage(){},getImageData:() => ({data:pixels})});
+pos.HTMLMediaElement.prototype.play = async () => {};
+const appendToHead = pos.document.head.append.bind(pos.document.head);
+pos.document.head.append = script => {
+  appendToHead(script);
+  pos.eval(readFileSync(new URL('../../apps/web/public/pos/vendor/jsQR-1.4.0.js',import.meta.url),'utf8'));
+  script.onload();
+};
 pos.fetch = fetchOffers;
 pos.eval(readFileSync(new URL('../../apps/web/public/pos/save-taste.js',import.meta.url),'utf8'));
 pos.bnRenderSaveTaste(pos.document.getElementById('settings'));
@@ -163,7 +190,16 @@ selectAmount(price,'');
 assert.equal(retailValue.value,'');
 assert.equal(priceForm.checkValidity(),false);
 const scan = pos.document.querySelector('[data-pickup-scan]');
-scan.elements.code.value = pickupCode;
+const video = scan.querySelector('video');
+Object.defineProperties(video,{
+  readyState:{value:2},videoWidth:{value:frameSize},videoHeight:{value:frameSize}
+});
+await scan.querySelector('[data-pickup-camera]').onclick();
+assert.equal(scan.elements.code.value,pickupCode);
+assert.equal(cameraStops,1);
+assert.ok(video.hidden);
+assert.ok((await call(admin)).offers.some(entry=>entry.reservations.some(r=>r.code === pickupCode && !r.collected)));
+
 scan.requestSubmit();
 await settle(()=>scan.elements.code.value === '');
 assert.match(scan.querySelector('[data-scan-status]').textContent,/Abholung bestätigt/);
