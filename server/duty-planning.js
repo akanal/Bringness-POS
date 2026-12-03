@@ -69,7 +69,13 @@ export function createDutyPlanning(pool){return async(req,res)=>{
  if(!uuid(b.absenceId))fail('Ungültige Anfrage');const changed=await c.query("UPDATE staff_absences SET state=$3 WHERE id=$1 AND restaurant_id=$2 AND kind='vacation' AND state='pending' RETURNING employee_id",[b.absenceId,rid,kind==='approve'?'approved':'declined']);if(!changed.rowCount)fail('Urlaubsantrag nicht gefunden',404);eventEmployee=changed.rows[0].employee_id;
  }else if(!own&&kind==='availability'){
  if(!uuid(b.employeeId)||typeof b.available!=='boolean')fail('Ungültige Verfügbarkeit');const changed=await c.query('UPDATE employees SET roster_available=$3 WHERE id=$1 AND restaurant_id=$2 AND active=true RETURNING id',[b.employeeId,rid,b.available]);if(!changed.rowCount)fail('Mitarbeiter nicht gefunden',404);
- }else if(!own&&kind==='acknowledge'){await c.query('UPDATE roster_events SET acknowledged_at=now() WHERE restaurant_id=$1',[rid]);}
+ }else if(!own&&kind==='acknowledge'){
+ const ids=b.eventIds;
+ if(ids!==undefined&&(!Array.isArray(ids)||ids.length<1||ids.length>100||!ids.every(uuid)))fail('Ungültige Meldungen');
+ await c.query(`UPDATE roster_events SET acknowledged_at=now() WHERE restaurant_id=$1 AND acknowledged_at IS NULL${ids===undefined?'':' AND id=ANY($2::uuid[])'}`,ids===undefined?[rid]:[rid,ids]);
+ await c.query('COMMIT');
+ return send(res,200,{message:'Meldungen wurden als gelesen markiert.'});
+ }
  else fail('Aktion nicht erlaubt',403);
  const planning=await replanDuty(c,rid);
  if(own||['approve','decline'].includes(kind)){
