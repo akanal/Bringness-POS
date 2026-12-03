@@ -110,9 +110,9 @@
           message.textContent = 'Bitte den Einstellungsbereich erneut mit der PIN freigeben.';
           return;
         }
-        await request(body);
+        const result = await request(body);
         if (body.action === 'publish') { form.reset(); updatePrice(); }
-        message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? 'Abholung bestätigt · Abbuchung simuliert.' : 'Gespeichert.';
+        message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? (result.testPayment ? 'Abholung und Mollie-Testabbuchung bestätigt.' : 'Abholung bestätigt · Abbuchung simuliert.') : 'Gespeichert.';
         await refresh();
         return true;
       } catch (error) {
