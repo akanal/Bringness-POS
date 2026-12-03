@@ -10,6 +10,7 @@
     element.onclick = action;
     return element;
   }
+  const euros = new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
   const time = new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'});
 
   async function open() {
@@ -23,12 +24,14 @@
     dialog.innerHTML = `
       <div class="pos-delivery-heading"><h2>Save &amp; Taste</h2><button type="button" aria-label="Schließen">×</button></div>
       <form>
-        <p>Nur Abholung · Zahlung vor Ort</p>
+        <p>Biete überschüssige Lebensmittel als Überraschungstüte zur Abholung an. Der Kunde zahlt vor Ort den Abholpreis. Pro bestätigter Abholung sind 0,10 € für Bringness vorgesehen.</p>
         <label>Titel <input name="title" required maxlength="100" placeholder="Überraschungstüte"></label>
         <label>Beschreibung und Hinweise für die Abholung <textarea name="details" required maxlength="1000" placeholder="z. B. Art der Lebensmittel und Allergenhinweise"></textarea></label>
         <label>Abholadresse <input name="address" required maxlength="220"></label>
         <label>Postleitzahl <input name="postcode" required inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
-        <label>Preis (€) <input name="price" type="number" min="0.01" max="1000" step="0.01" required></label>
+        <label>Regulärer Warenwert pro Tüte (€) <input name="retailValue" type="number" min="0.12" max="1000" step="0.01" required placeholder="11,90"></label>
+        <label>Abholpreis pro Tüte (€) <input name="price" type="number" min="0.11" max="1000" step="0.01" required></label>
+        <p data-fee-preview></p>
         <label>Stückzahl <input name="quantity" type="number" min="1" max="200" required></label>
         <label>Abholung ab (Ortszeit) <input name="start" type="datetime-local" required></label>
         <label>Abholung bis (Ortszeit) <input name="end" type="datetime-local" required></label>
@@ -53,6 +56,18 @@
     const status = dialog.querySelector('[role=status]');
     const list = dialog.querySelector('[data-save-taste-offers]');
     const form = dialog.querySelector('form');
+
+    function updatePrice() {
+      const field = form.elements.price;
+      const price = Math.round(field.valueAsNumber * 100);
+      const value = Math.round(form.elements.retailValue.valueAsNumber * 100);
+      field.setCustomValidity(price >= value ? 'Der Abholpreis muss unter dem Warenwert liegen.' : '');
+      form.querySelector('[data-fee-preview]').textContent = price > 10
+        ? `Pro Tüte: ${euros.format((price - 10) / 100)} Händleranteil · 0,10 € Bringness-Anteil`
+        : 'Beispiel: Warenwert 11,90 €, Abholpreis 3,90 €, davon 3,80 € für den Händler.';
+    }
+    form.addEventListener('input',updatePrice);
+    updatePrice();
 
     async function request(body) {
       const options = {headers:{Authorization:'Bearer '+token}};
@@ -96,7 +111,7 @@
           return;
         }
         await request(body);
-        if (body.action === 'publish') form.reset();
+        if (body.action === 'publish') { form.reset(); updatePrice(); }
         message.textContent = body.action === 'publish' ? 'Angebot veröffentlicht.' : body.action === 'collect' ? 'Abholung bestätigt.' : 'Gespeichert.';
         await refresh();
         return true;
@@ -109,7 +124,7 @@
     form.onsubmit = event => {
       event.preventDefault();
       const values = Object.fromEntries(new FormData(form));
-      save({...values,action:'publish',priceCents:Math.round(Number(values.price)*100),quantity:Number(values.quantity),
+      save({...values,action:'publish',priceCents:Math.round(Number(values.price)*100),retailValueCents:Math.round(Number(values.retailValue)*100),quantity:Number(values.quantity),
         start:new Date(values.start).toISOString(),end:new Date(values.end).toISOString()},form.querySelector('button'));
     };
     const scan = dialog.querySelector('[data-pickup-scan]');
