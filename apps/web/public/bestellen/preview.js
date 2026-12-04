@@ -522,10 +522,14 @@ finish.addEventListener('click', async () => {
   const {restaurant, delivery, postcode, onlinePickup} = selection;
   let posToken;
   try { posToken = localStorage.getItem('bringness-pos-token'); } catch {}
+  const login = document.getElementById('pickupPosLogin');
   if (!posToken) {
-    basketMessage.textContent = 'Bitte zuerst im selben Browser bei Bringness POS als Betreiber anmelden.';
+    basketMessage.textContent = 'Bitte melde dich auf diesem Gerät als Betreiber an. Dein Warenkorb bleibt erhalten.';
+    login.hidden = false;
+    login.focus();
     return;
   }
+  login.hidden = true;
   let address;
   if (delivery && selection.mollieTestCheckout && !pendingOrder) {
     for (const field of Object.values(addressInputs)) {
@@ -556,6 +560,7 @@ finish.addEventListener('click', async () => {
     const result = await response.json();
     if (!response.ok) {
       if ([400,401,403,404,409].includes(response.status)) pendingOrder = null;
+      if ([401,403].includes(response.status)) login.hidden = false;
       throw Error(result.error || 'Übertragung fehlgeschlagen.');
     }
     if (onlinePickup || selection.mollieTestCheckout) {
@@ -1131,7 +1136,7 @@ if (!hasSearch) {
 
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=article-deposit-20261201'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=mobile-checkout-20261204'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
@@ -1194,6 +1199,11 @@ function setupStorefrontUI() {
     basket.scrollIntoView?.({block:'start'});
   };
   layout.append(mobileBasketButton);
+  if (typeof IntersectionObserver === 'function') {
+    new IntersectionObserver(([entry]) => {
+      mobileBasketButton.classList.toggle('checkout-in-view', entry.isIntersecting);
+    }).observe(finish);
+  }
   basket.hidden=false;finish.hidden=true;document.getElementById('basketHeading').textContent='Warenkorb';
   const disclaimer=document.createElement('p');disclaimer.className='shop-checkout-note';disclaimer.textContent='Verfügbare Bestell- und Zahlungsarten werden vom Shop bereitgestellt.';basket.append(disclaimer);
 }

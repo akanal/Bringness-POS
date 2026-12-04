@@ -41,6 +41,15 @@ await pos.query('UPDATE order_items SET quantity=1 WHERE order_id=$1',[tooMany])
 await assert.rejects(requestPosStockAction(pos,{...user,company_id:crypto.randomUUID()},tooMany,{status:'preparing'}),/nicht gefunden/);await assert.rejects(requestPosStockAction(pos,{...user,role:'cashier'},tooMany,{status:'preparing'}),/Kein Zugriff/);await assert.rejects(requestPosStockAction(pos,{...user,role:'waiter'},tooMany,{status:'preparing'}),/nicht zugeordnet/);checks++;
 await assert.rejects(configurePosStockLink(pos,link,false),/Offene Kassenbestellungen/);await assert.rejects(pos.query("INSERT INTO orders(restaurant_id,status) VALUES($1,'paid')",[restaurant]),/zuerst anlegen/);checks++;
 const pending=await requestPosStockAction(pos,user,tooMany,{status:'preparing'});await ai.query('UPDATE ai_connectors SET active=false');await run();assert.equal(await status(tooMany),'kitchen');assert.equal((await pos.query('SELECT state FROM pos_stock_commands WHERE id=$1',[pending.commandId])).rows[0].state,'pending');await ai.query('UPDATE ai_connectors SET active=true');await pos.query('UPDATE pos_stock_commands SET retry_after=NULL');await run();assert.equal(await status(tooMany),'preparing');checks++;
+await pos.query('UPDATE orders SET table_id=$2 WHERE id=$1',[tooMany,crypto.randomUUID()]);
+const stockBeforeService = await getStock();
+await assert.rejects(requestPosStockAction(pos,user,tooMany,{status:'served'}),/Bestellstatus/);
+await requestPosStockAction(pos,user,tooMany,{status:'ready'});
+assert.equal(await status(tooMany),'ready');
+await requestPosStockAction(pos,user,tooMany,{status:'served'});
+await requestPosStockAction(pos,user,tooMany,{status:'served'});
+assert.equal(await status(tooMany),'served');
+assert.deepEqual(await getStock(),stockBeforeService);
 // A failed POS commit is recovered using the same AI request key.
 const recoveryStart=await requestPosStockAction(pos,user,crash,{status:'preparing'});let failed=true;
 const faulty={query:pos.query,connect:async()=>{const c=await pos.connect();return {...c,query:async(sql,args)=>{if(failed&&sql.startsWith('UPDATE orders SET status=')){failed=false;throw Error('connection lost before POS commit')}return c.query(sql,args)}}}};

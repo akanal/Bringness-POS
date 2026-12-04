@@ -287,7 +287,11 @@ const {window: testPickupWindow} = new JSDOM(storefront('index.html'),{
   url:'https://bringness.de/bestellen/?mode=pickup&postcode=10551&restaurant='+testId,
   runScripts:'outside-only'
 });
-testPickupWindow.localStorage.setItem('bringness-pos-token','fixture');
+let intersectCheckout;
+testPickupWindow.IntersectionObserver = class {
+  constructor(callback) { intersectCheckout = callback; }
+  observe(target) { assert.equal(target.id,'finishDemo'); }
+};
 let sentOrder;
 testPickupWindow.fetch = async (path,options) => {
   if (path === testOrderUrl) {
@@ -302,6 +306,12 @@ testPickupWindow.eval(storefront('preview.js'));
 await new Promise(resolve=>setTimeout(resolve,0));
 const testPickupDocument = testPickupWindow.document;
 testPickupDocument.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').click();
+intersectCheckout([{isIntersecting:true}]);
+assert.equal(testPickupDocument.querySelector('#shopMobileBasket').classList.contains('checkout-in-view'),true);
+testPickupDocument.querySelector('#finishDemo').click();
+assert.equal(sentOrder,undefined);
+assert.equal(testPickupDocument.activeElement.id,'pickupPosLogin');
+testPickupWindow.localStorage.setItem('bringness-pos-token','fixture');
 testPickupDocument.querySelector('#finishDemo').click();
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(sentOrder.restaurantId,testId);
