@@ -61,6 +61,13 @@ assert.equal(delivery.feeCents,150);
 assert.equal(delivery.menu[0].depositCents,50);
 assert.deepEqual(delivery.menu.map(item => [item.id,item.cents,item.taxRate]),[[first,1234,7]]);
 assert.deepEqual((await call(publicUrl+'pickup')).restaurants[0].menu.map(item => item.id),[second]);
+const deliveryArea = {address:'Stromstraße 56, 10551 Berlin',latitude:52.525,longitude:13.345,radiusKm:3};
+assert.equal((await call(privateUrl,{...config,version:1,feeCents:100,deliveryArea})).version,2);
+assert.equal((await call(publicUrl+'delivery&latitude=52.5519&longitude=13.345')).restaurants[0].feeCents,100);
+assert.deepEqual((await call(publicUrl+'delivery&latitude=52.5521&longitude=13.345')).restaurants,[]);
+assert.deepEqual((await call(publicUrl+'delivery')).restaurants,[]);
+assert.equal((await call(publicUrl+'pickup')).restaurants.length,1);
+assert.equal((await call(privateUrl,{...config,version:2,cover:picture,logo:picture,deliveryArea:null})).version,3);
 await db.query('UPDATE products SET price_cents=1500 WHERE id=$1',[first]);
 assert.equal((await call(publicUrl+'delivery')).restaurants[0].menu[0].cents,1500);
 await db.query('UPDATE products SET ai_stock_available=false WHERE id=$1',[second]);
@@ -245,6 +252,7 @@ for (const url of [aliasUrl, aliasUrl.replace('Bringness-Testbetrieb',restaurant
   pickupPage.window.eval(storefront('preview.js'));
   await new Promise(resolve => setTimeout(resolve,0));
   const pickupDocument = pickupPage.window.document;
+  assert.match(pickupDocument.body.textContent,/Lieferung ist für den gewählten Bestellort nicht verfügbar/);
   assert.match(pickupDocument.querySelector('#storefrontMenu').textContent,/Artikel A/);
   assert.equal(pickupDocument.querySelector('#storefrontBack'),null);
   assert.deepEqual([...pickupDocument.querySelectorAll('.shop-fulfillment a:not([hidden])')]
@@ -271,5 +279,31 @@ for (const status of ['open','failed','paid']) {
     assert.match(document.getElementById('orderTrackingNumber').textContent,/B-42/);
     assert.match(document.getElementById('testTrackingStatus').textContent,/Zugestellt/);
   }
+  window.close();
+}
+
+for (const storageAvailable of [true,false]) {
+  const {window} = new JSDOM(storefront('index.html'),{
+    url:'https://sandbox-bestellen.bringness.de/bestellen/#zahlung='+restaurantId,
+    runScripts:'outside-only'
+  });
+  if (!storageAvailable) {
+    Object.defineProperty(window,'sessionStorage',{get(){throw new Error('Storage unavailable');}});
+  }
+  const calls = [];
+  window.fetch = async (path,options) => {
+    calls.push({path,authorization:options.headers.authorization});
+    const body = path.endsWith('/test-payment-status')
+      ? {status:'paid',orderId:first}
+      : {status:'delivered',mode:'delivery'};
+    return {ok:true,json:async()=>body};
+  };
+  window.eval(storefront('preview.js'));
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.deepEqual(calls, ['test-payment-status','test-status'].map(route=>({
+    path:'/api/v1/delivery-portal/'+route,authorization:'Bearer '+restaurantId
+  })));
+  assert.match(window.document.getElementById('testTrackingStatus').textContent,/Zugestellt/);
+  assert.equal(window.location.hash,storageAvailable ? '' : '#zahlung='+restaurantId);
   window.close();
 }
