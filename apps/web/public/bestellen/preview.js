@@ -16,6 +16,27 @@ const saveTaste = category === 'save-taste';
 const restaurantKey = saveTaste ? null : initialSearch.get('restaurant');
 document.body.dataset.category = category;
 const storefront = document.getElementById('storefront');
+const foodShop = category === 'essen';
+const modeDemoImage = '/bestellen/categories/alpakasocken.webp';
+const modeDemoShop = {
+  id: 'mode-testbetrieb',
+  name: 'Alpakasocken · Testbetrieb',
+  postcode: '10551',
+  pickup: true,
+  minutes: '30',
+  shopProfile: {cover: modeDemoImage},
+  menu: [{
+    id: 'melierte-alpakasocken',
+    name: 'Melierte Alpakasocken',
+    category: 'Socken',
+    description: 'Mit Alpakawolle und melierter Optik.',
+    cents: 999,
+    image: modeDemoImage
+  }]
+};
+const modeDemo = demo && category === 'mode'
+  && (!restaurantKey || restaurantKey === modeDemoShop.id);
+
 
 function orderingUrl(filters) {
   const params = new URLSearchParams(filters);
@@ -78,7 +99,7 @@ async function renderStorefront(restaurant, mode, postcode) {
   document.getElementById('storefrontTerms').textContent = delivery
     ? `${restaurant.minutes} Min. · ${money.format(restaurant.feeCents / 100)} Lieferung · Mindestbestellwert ${money.format(restaurant.minimumCents / 100)}`
     : `Abholung in ${restaurant.minutes} Min.`;
-  status.textContent = 'Speisekarte wird geladen …';
+  status.textContent = foodShop ? 'Speisekarte wird geladen …' : 'Sortiment wird geladen …';
 
   try {
     const menu = restaurant.menu;
@@ -94,7 +115,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     for (const link of document.querySelectorAll('.shop-fulfillment a')) {
       link.setAttribute('aria-current', String(link.dataset.mode === mode));
       link.classList.toggle('active', link.dataset.mode === mode);
-      link.hidden = !demo && restaurant[link.dataset.mode] !== true;
+      link.hidden = (!demo || restaurant === modeDemoShop) && restaurant[link.dataset.mode] !== true;
     }
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
@@ -124,11 +145,14 @@ async function renderStorefront(restaurant, mode, postcode) {
     document.getElementById('storefrontOperator').hidden = !contact.childElementCount;
 
     if (!Array.isArray(menu)) throw Error('menu');
-    status.textContent = menu.length ? '' : samples.includes(restaurant) ? 'Für den Testbetrieb ist noch keine Speisekarte im POS-Lieferdienst veröffentlicht.' : 'Derzeit sind keine Gerichte verfügbar.';
-    document.getElementById('storefrontMenuHeading').hidden = !menu.length;
+    status.textContent = menu.length ? '' : samples.includes(restaurant) ? 'Für den Testbetrieb ist noch keine Speisekarte im POS-Lieferdienst veröffentlicht.' : (foodShop ? 'Derzeit sind keine Gerichte verfügbar.' : 'Derzeit sind keine Artikel verfügbar.');
+    const menuHeading = document.getElementById('storefrontMenuHeading');
+    menuHeading.hidden = !menu.length;
+    menuHeading.textContent = foodShop ? 'Speisekarte' : 'Sortiment';
+    categories.setAttribute('aria-label', foodShop ? 'Speisekategorien' : 'Sortimentskategorien');
     const groups = new Map();
     for (const dish of menu) {
-      const category = dish.category || 'Weitere Speisen';
+      const category = dish.category || (foodShop ? 'Weitere Speisen' : 'Weitere Artikel');
       if (!groups.has(category)) {
         const section = document.createElement('section');
         section.id = 'shop-menu-category-' + groups.size;
@@ -248,7 +272,9 @@ async function renderStorefront(restaurant, mode, postcode) {
     renderBasket();
   } catch {
     if (requestVersion !== storefrontRequestVersion) return;
-    status.textContent = 'Speisekarte konnte nicht geladen werden. Bitte lade die Seite erneut.';
+    status.textContent = foodShop
+      ? 'Speisekarte konnte nicht geladen werden. Bitte lade die Seite erneut.'
+      : 'Sortiment konnte nicht geladen werden. Bitte lade die Seite erneut.';
   }
 }
 
@@ -640,7 +666,9 @@ async function search() {
   }
   let matches;
   try {
-    if (testAlias) {
+    if (modeDemo && postcode === modeDemoShop.postcode && !delivery) {
+      matches = [modeDemoShop];
+    } else if (testAlias) {
       const named = (await loadCatalog()).filter(shop => isTestShopName(shop.name));
       matches = named.length === 1 ? await loadCatalog(named[0].id) : [testAlias];
     } else {
