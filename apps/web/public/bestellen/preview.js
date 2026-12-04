@@ -1048,11 +1048,40 @@ if (hasSearch) {
     gifts:['Geschenkkarten','Aktuell bietet diese Testumgebung keine Geschenkkarten zum Kauf oder zur Einlösung an.'],
     help:['So funktioniert Bringness','Wähle zuerst deinen Bestellort und Lieferung oder Abholung. Suche anschließend in der passenden Kategorie. Deine gespeicherten Favoriten findest du im Menü. Warenkorb und Bestellstatus erscheinen, sobald sie in dieser Sitzung verfügbar sind.']
   };
-  document.querySelectorAll('[data-customer-tool]').forEach(button=>button.onclick=()=>{
-    const message=messages[button.dataset.customerTool]; title.textContent=message[0]; copy.textContent=message[1];
-    closePopovers(); tools.hidden=false; document.getElementById('customerToolsClose').focus();
+  const login = document.getElementById('customerToolsLogin');
+  let customerToolRequest = 0;
+  document.querySelectorAll('[data-customer-tool]').forEach(button => {
+    button.onclick = async () => {
+      const request = ++customerToolRequest;
+      const tool = button.dataset.customerTool;
+      const [heading, description] = messages[tool];
+      const needsAccount = ['stamps', 'rewards', 'gifts'].includes(tool);
+      title.textContent = heading;
+      copy.textContent = needsAccount ? 'Anmeldung wird geprüft …' : description;
+      login.hidden = true;
+      closePopovers();
+      tools.hidden = false;
+      document.getElementById('customerToolsClose').focus();
+      if (!needsAccount) return;
+
+      try {
+        const {createCustomerClient} = await import('/shop/customer-client.js');
+        await createCustomerClient({window})();
+        if (request === customerToolRequest && !tools.hidden) copy.textContent = description;
+      } catch (error) {
+        if (request !== customerToolRequest || tools.hidden) return;
+        const needsLogin = ['UNAUTHORIZED', 'FORBIDDEN'].includes(error.code);
+        copy.textContent = needsLogin
+          ? 'Melde dich mit deinem Bringness-Konto an, um diesen Bereich zu öffnen.'
+          : 'Dein Kundenkonto konnte gerade nicht geprüft werden.';
+        login.hidden = !needsLogin;
+      }
+    };
   });
-  document.getElementById('customerToolsClose').onclick=()=>{tools.hidden=true;document.querySelector('#orderingMenu summary').focus();};
+  document.getElementById('customerToolsClose').onclick = () => {
+    tools.hidden = true;
+    document.querySelector('#orderingMenu summary').focus();
+  };
   const themeButton=document.getElementById('menuAppearance');
   function applyAppearance(mode){document.body.classList.toggle('results-soft',mode==='soft');themeButton.setAttribute('aria-pressed',String(mode==='soft'));}
   try {applyAppearance(localStorage.getItem('bringness-results-appearance'));} catch {}
