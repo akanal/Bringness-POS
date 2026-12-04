@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=restaurant-directory-20261204">
+  <link rel="stylesheet" href="/bestellen/style.css?v=pickup-confirmation-20261204">
 
 </head>
 <body>
@@ -174,9 +174,10 @@
       <small id="saveTasteSource" hidden><a href="https://www.geonames.org/">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small>
       </div></div>
       <section id="testTracking" class="order-completion" aria-labelledby="orderTrackingHeading" hidden>
-        <h2 id="orderTrackingHeading">Status der letzten Testbestellung</h2>
+        <h2 id="orderTrackingHeading" tabindex="-1">Status der letzten Testbestellung</h2>
         <p id="orderTrackingNumber" hidden></p>
         <p id="testTrackingStatus" role="status"></p>
+        <a id="pickupConfirmationBack" class="order-completion-back" hidden>Zurück zum Shop</a>
       </section>
       <aside id="demoBasket" hidden aria-labelledby="basketHeading">
         <h2 id="basketHeading">Testwarenkorb</h2>
@@ -201,7 +202,7 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=pickup-test-orders-20261204" defer></script>
+<script src="/bestellen/preview.js?v=pickup-confirmation-20261204" defer></script>
 <script src="/bestellen/address-search.js?v=delivery-radius-20261203" defer></script>
 <script src="/bestellen/language.js?v=save-taste-shop-20261201" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">

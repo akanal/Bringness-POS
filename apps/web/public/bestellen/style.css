@@ -757,3 +757,8 @@ body[data-category=save-taste] [hidden] {display:none!important}
 .search-page[data-category="essen"] .restaurant-cover h3 {
   padding-bottom: 14px;
 }
+
+.pickup-order-confirmed.storefront-page .shop-layout,
+.pickup-order-confirmed #storefrontOperator,
+.order-completion-back[hidden] {display:none}
+.pickup-order-confirmed #orderTrackingNumber {font-size:1.35rem;font-weight:700}

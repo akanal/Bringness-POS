@@ -551,13 +551,24 @@ finish.addEventListener('click', async () => {
       else basketMessage.textContent = 'Mollie hat den Start noch nicht bestätigt. Erneut klicken, um denselben Vorgang abzurufen.';
       return;
     }
-    basketMessage.textContent = 'Testbestellung #' + result.number + ' gespeichert. Du findest sie in der Kasse unter Bestellungen.';
-    if (paymentReturn && location.hash === paymentReturn[0]) history.replaceState(null,'',location.pathname+location.search);
+    if (typeof result.number !== 'string' || !result.number.trim()) throw Error();
+    clearTimeout(trackingTimer);
+    tracked = null;
+    trackingHeading.textContent = 'Danke für Ihre Bestellung!';
+    trackingNumber.textContent = 'Ihre Bestellnummer: ' + result.number;
+    trackingNumber.hidden = false;
+    trackingText.textContent = 'Ihre Abholbestellung ist eingegangen. Es wurde kein Geld abgebucht.';
+    const back = document.getElementById('pickupConfirmationBack');
+    back.href = orderingUrl({category, mode:'pickup', postcode, restaurant:restaurant.id});
+    back.hidden = false;
+    tracking.hidden = false;
+    document.body.classList.add('pickup-order-confirmed');
     pendingOrder = null;
     selection = null;
     quantities.clear();
-    basket.hidden = true;
-    status.textContent = basketMessage.textContent;
+    status.textContent = '';
+    trackingHeading.focus();
+    tracking.scrollIntoView?.({block:'start'});
   } catch (error) {
     basketMessage.textContent = pendingOrder
       ? 'Antwort fehlt. Erneut klicken, um denselben Vorgang abzugleichen.'

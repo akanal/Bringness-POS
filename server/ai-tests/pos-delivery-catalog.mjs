@@ -306,7 +306,11 @@ testPickupDocument.querySelector('#finishDemo').click();
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(sentOrder.restaurantId,testId);
 assert.equal(sentOrder.mode,'pickup');
-assert.match(testPickupDocument.querySelector('#status').textContent,/#001 gespeichert/);
+assert.equal(testPickupDocument.querySelector('#testTracking').hidden,false);
+assert.equal(testPickupDocument.querySelector('#orderTrackingHeading').textContent,'Danke für Ihre Bestellung!');
+assert.equal(testPickupDocument.querySelector('#orderTrackingNumber').textContent,'Ihre Bestellnummer: 001');
+assert.equal(testPickupDocument.querySelector('#pickupConfirmationBack').hidden,false);
+assert.equal(testPickupDocument.activeElement.id,'orderTrackingHeading');
 testPickupWindow.close();
 
 for (const status of ['open','failed','paid']) {
