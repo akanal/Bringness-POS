@@ -9,7 +9,7 @@ const newToken = () => randomBytes(32).toString('hex');
 const validToken = /^[a-f0-9]{64}$/;
 const month = 30 * 24 * 60 * 60;
 
-export function createOrderingAccount(pool, {enabled, origin = 'https://bringness.de', env = process.env} = {}) {
+export function createOrderingAccount(pool, {enabled, origin = 'https://bringness.de', env = process.env, preview = false} = {}) {
   async function migrate() {
     if (!enabled) return;
     await pool.query(`
@@ -28,6 +28,18 @@ export function createOrderingAccount(pool, {enabled, origin = 'https://bringnes
         expires_at timestamptz NOT NULL
       );
       CREATE INDEX IF NOT EXISTS ordering_account_sessions_expiry_idx ON ordering_account_sessions (expires_at);
+    `);
+    if (preview) await pool.query(`
+      CREATE TABLE IF NOT EXISTS ordering_preview_loyalty (
+        account_id uuid PRIMARY KEY REFERENCES ordering_accounts(id) ON DELETE CASCADE,
+        stamps integer NOT NULL DEFAULT 0 CHECK (stamps >= 0),
+        redeemed integer NOT NULL DEFAULT 0 CHECK (redeemed >= 0)
+      );
+      CREATE TABLE IF NOT EXISTS ordering_preview_stamp_events (
+        account_id uuid NOT NULL REFERENCES ordering_accounts(id) ON DELETE CASCADE,
+        event_id uuid NOT NULL,
+        PRIMARY KEY (account_id, event_id)
+      );
     `);
   }
 
@@ -60,18 +72,59 @@ export function createOrderingAccount(pool, {enabled, origin = 'https://bringnes
       .find(part => part.startsWith(cookie + '='))?.slice(cookie.length + 1);
     const sessionHash = value && validToken.test(value) ? digest(value) : null;
     const action = url.pathname.slice(path.length);
+    const findAccount = async db => sessionHash && (await db.query(
+      'SELECT a.id,a.email FROM ordering_account_sessions s JOIN ordering_accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now()',
+      [sessionHash])).rows[0];
+
     try {
       if (req.headers['sec-fetch-site'] === 'cross-site' ||
           (req.method === 'POST' && req.headers.origin !== origin)) return send(403, {error: 'Anfrage abgelehnt.'});
       if (req.method === 'GET' && (!action || action === '/benefits')) {
-        const account = sessionHash && (await pool.query(
-          'SELECT a.email FROM ordering_account_sessions s JOIN ordering_accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now()',
-          [sessionHash])).rows[0];
-        if (!action) return send(200, {account: account || null});
+        const account = await findAccount(pool);
+        if (!action) return send(200, {account: account ? {email: account.email} : null, preview});
         if (!account) return send(401, {error: 'Bitte melde dich zuerst an.'});
-        return send(200, {available: false});
+        if (!preview) return send(200, {available: false});
+        const progress = (await pool.query(
+          'SELECT stamps, redeemed FROM ordering_preview_loyalty WHERE account_id=$1', [account.id]
+        )).rows[0];
+        return send(200, {available: true, stamps: progress?.stamps ?? 0, redeemed: progress?.redeemed ?? 0, target: 3});
       }
       if (req.method !== 'POST') return send(405, {error: 'Methode nicht verfügbar.'});
+      if (preview && action === '/preview-login') {
+        const session = newToken();
+        const account = await transaction(async db => {
+          const email = 'test-' + randomBytes(12).toString('hex') + '@example.test';
+          const {id} = (await db.query('INSERT INTO ordering_accounts(email) VALUES($1) RETURNING id', [email])).rows[0];
+          await db.query("INSERT INTO ordering_account_sessions(token_hash,account_id,expires_at) VALUES($1,$2,now()+interval '1 hour')", [digest(session),id]);
+          return {email};
+        });
+        setSession(session, 3600);
+        return send(200, {account});
+      }
+      if (preview && ['/preview-stamp', '/preview-redeem'].includes(action)) {
+        const input = await readJsonObject(req, {maxBytes: 1024});
+        const stamp = action === '/preview-stamp';
+        if (stamp && (typeof input.eventId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.eventId))) {
+          return send(400, {error: 'Ungültige Testbestellung.'});
+        }
+        const result = await transaction(async db => {
+          const account = await findAccount(db);
+          if (!account) return 401;
+          await db.query('INSERT INTO ordering_preview_loyalty(account_id) VALUES($1) ON CONFLICT DO NOTHING', [account.id]);
+          if (stamp) {
+            const event = await db.query('INSERT INTO ordering_preview_stamp_events VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING event_id',
+              [account.id,input.eventId]);
+            if (event.rows.length) await db.query('UPDATE ordering_preview_loyalty SET stamps=stamps+1 WHERE account_id=$1', [account.id]);
+            return 200;
+          }
+          const update = await db.query('UPDATE ordering_preview_loyalty SET stamps=stamps-3, redeemed=redeemed+1 WHERE account_id=$1 AND stamps>=3 RETURNING redeemed',
+            [account.id]);
+          return update.rows.length ? 200 : 409;
+        });
+        if (result === 401) return send(401, {error: 'Bitte melde dich zuerst an.'});
+        if (result === 409) return send(409, {error: 'Für eine Testprämie brauchst du drei Stempel.'});
+        return send(200, {ok: true});
+      }
       if (action === '/logout') {
         if (sessionHash) await pool.query('DELETE FROM ordering_account_sessions WHERE token_hash=$1', [sessionHash]);
         setSession('', 0);

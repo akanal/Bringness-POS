@@ -9,11 +9,10 @@
   const support = document.getElementById('orderingSupport');
   const status = document.getElementById('orderingAccountStatus');
   const close = document.getElementById('customerToolsClose');
-  const labels = {account: 'Kundenkonto', rewards: 'Prämien', stamps: 'Stempelkarten', gifts: 'Geschenkkarten', help: 'Hilfe'};
+  const labels = {account: 'Kundenkonto', rewards: 'Prämien', stamps: 'Stempelkarten', help: 'Hilfe'};
   const empty = {
     rewards: 'Für dein Kundenkonto sind derzeit keine Prämien verfügbar.',
-    stamps: 'Für dein Kundenkonto sind derzeit keine Stempelkarten verfügbar.',
-    gifts: 'Derzeit sind keine Geschenkkarten für dein Kundenkonto verfügbar.'
+    stamps: 'Für dein Kundenkonto sind derzeit keine Stempelkarten verfügbar.'
   };
   let view = 0;
 
@@ -34,7 +33,12 @@
     status.hidden = !message;
   }
 
-  function showLogin() {
+  function showLogin(preview = false) {
+    if (preview) {
+      copy.textContent = 'Melde dich für die Vorschau mit einem neuen Testkonto an.';
+      setAction('Mit Testkonto anmelden', () => perform('/preview-login', {}, 'account'));
+      return;
+    }
     copy.textContent = 'Melde dich mit einem einmaligen Link per E-Mail an.';
     form.hidden = false;
   }
@@ -43,6 +47,19 @@
     action.textContent = label;
     action.onclick = handler;
     action.hidden = false;
+  }
+
+  async function perform(route, payload, key) {
+    const current = view;
+    action.disabled = true;
+    try {
+      await request(route, payload);
+      if (view === current) await open(key);
+    } catch (error) {
+      if (view === current) report(error.status && error.message || 'Die Testaktion konnte nicht bestätigt werden.');
+    } finally {
+      action.disabled = false;
+    }
   }
 
   async function open(key) {
@@ -62,14 +79,27 @@
     copy.textContent = 'Wird geladen …';
     try {
       if (key !== 'account') {
-        await request('/benefits');
-        if (view === current) copy.textContent = empty[key];
+        const progress = await request('/benefits');
+        if (view !== current) return;
+        if (!progress.available) {
+          copy.textContent = empty[key];
+          return;
+        }
+        copy.textContent = key === 'stamps'
+          ? `${progress.stamps} von ${progress.target} Stempeln für eine Testprämie.`
+          : `${Math.floor(progress.stamps / progress.target)} Testprämien verfügbar. ${progress.redeemed} eingelöst.`;
+        if (key === 'stamps') {
+          const eventId = crypto.randomUUID();
+          setAction('Testbestellung abschließen', () => perform('/preview-stamp', {eventId}, key));
+        } else if (progress.stamps >= progress.target) {
+          setAction('Testprämie einlösen', () => perform('/preview-redeem', {}, key));
+        }
         return;
       }
-      const {account} = await request();
+      const {account, preview} = await request();
       if (view !== current) return;
-      if (!account) return showLogin();
-      copy.textContent = 'Angemeldet als ' + account.email;
+      if (!account) return showLogin(preview);
+      copy.textContent = preview ? 'Mit einem Testkonto angemeldet.' : 'Angemeldet als ' + account.email;
       setAction('Abmelden', async () => {
         action.disabled = true;
         try {
@@ -83,7 +113,7 @@
       });
     } catch (error) {
       if (view !== current) return;
-      if (error.status === 401) return showLogin();
+      if (error.status === 401 && key !== 'account') return open('account');
       copy.textContent = 'Das Kundenkonto ist derzeit nicht erreichbar.';
     }
   }

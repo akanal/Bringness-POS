@@ -153,7 +153,7 @@ const handleMailStatus=createMailStatus(platformGatewayPool);
 const handleMailComposer=createMailComposer(platformGatewayPool);
 const handleSystemDirectory=createSystemDirectory(platformGatewayPool);
 const handleMarketplaceAdmin=createMarketplaceAdmin(platformGatewayPool);
-const orderingAccount = createOrderingAccount(platformGatewayPool, {enabled: appMode !== 'ai'});
+const orderingAccount = createOrderingAccount(platformGatewayPool, {enabled: appMode !== 'ai', preview: isolatedPreview(), origin: isolatedPreview() ? process.env.PUBLIC_BASE_URL : undefined});
 const customerAccountRuntime=createShopCustomerAccount(platformGatewayPool,{enabled:appMode!=='ai'});
 const handleFiskalyTest=createFiskalyTest(platformGatewayPool,{sandboxStatus:companyId=>sandboxStatus(platformGatewayPool,companyId),requestSetup:(companyId,credentials)=>requestFiskalySetup(platformGatewayPool,companyId,credentials)});
 
