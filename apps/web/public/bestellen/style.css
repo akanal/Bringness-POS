@@ -741,3 +741,10 @@ body[data-category=save-taste] [hidden] {display:none!important}
     padding-block-start: 10px;
   }
 }
+
+dialog.customer-tools { inset: 0; margin: auto; max-height: calc(100% - 32px); overflow: auto; }
+dialog.customer-tools::backdrop { background: #192b2460; }
+#orderingLoginForm:not([hidden]) { display: grid; gap: 12px; }
+#orderingLoginForm label { display: grid; gap: 4px; }
+#orderingLoginForm input { width: 100%; box-sizing: border-box; }
+#customerTools [hidden] { display: none; }

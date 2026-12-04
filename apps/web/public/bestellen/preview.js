@@ -758,7 +758,7 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
     if (Array.isArray(saved)) favorites = new Set(saved);
   } catch {}
-  let onlyFavorites = false;
+  let onlyFavorites = initialSearch.get('favorites') === '1';
   let onlyOffers = false;
   let activeOfferCategory = '';
   const categoryButtons = new Map();
@@ -947,6 +947,13 @@ if (hasSearch) {
   document.getElementById('menuTracking').onclick = () => openMenuSection(tracking, 'Es gibt noch keine Bestellung in dieser Sitzung.');
   document.getElementById('menuFavorites').onclick = () => {
     const discovery = document.getElementById('restaurantDiscovery');
+    if (restaurantKey) {
+      const filters = new URLSearchParams(location.search);
+      filters.delete('restaurant');
+      filters.set('favorites', '1');
+      location.assign(orderingUrl(filters));
+      return;
+    }
     if (!discovery.hidden) {
       const favoriteFilter = document.getElementById('showFavorites');
       if (favoriteFilter.getAttribute('aria-pressed') !== 'true') favoriteFilter.click();
@@ -979,7 +986,7 @@ if (hasSearch) {
     document.body.classList.add('storefront-page');
     storefront.hidden = false;
     setupStorefrontUI();
-    document.getElementById('menuFavorites').hidden = true;
+
   }
   if (marketCategory) {
     const allLabel = document.getElementById('showAllRestaurants');
@@ -1038,21 +1045,7 @@ if (hasSearch) {
     });
   });
   document.addEventListener('click',event => {if (!popovers.some(p=>p.contains(event.target))) closePopovers();});
-  document.addEventListener('keydown',event => {if (event.key === 'Escape') {closePopovers(); document.getElementById('customerTools').hidden = true;}});
-  const tools = document.getElementById('customerTools');
-  const title = document.getElementById('customerToolsTitle');
-  const copy = document.getElementById('customerToolsCopy');
-  const messages = {
-    rewards:['Prämien','Aktuell sind in dieser Testumgebung keine Prämienprogramme von Shops freigeschaltet.'],
-    stamps:['Stempelkarten','Aktuell sind keine Stempelkarten von Shops freigeschaltet. Es werden noch keine Stempel gesammelt.'],
-    gifts:['Geschenkkarten','Aktuell bietet diese Testumgebung keine Geschenkkarten zum Kauf oder zur Einlösung an.'],
-    help:['So funktioniert Bringness','Wähle zuerst deinen Bestellort und Lieferung oder Abholung. Suche anschließend in der passenden Kategorie. Deine gespeicherten Favoriten findest du im Menü. Warenkorb und Bestellstatus erscheinen, sobald sie in dieser Sitzung verfügbar sind.']
-  };
-  document.querySelectorAll('[data-customer-tool]').forEach(button=>button.onclick=()=>{
-    const message=messages[button.dataset.customerTool]; title.textContent=message[0]; copy.textContent=message[1];
-    closePopovers(); tools.hidden=false; document.getElementById('customerToolsClose').focus();
-  });
-  document.getElementById('customerToolsClose').onclick=()=>{tools.hidden=true;document.querySelector('#orderingMenu summary').focus();};
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') closePopovers(); });
   const themeButton=document.getElementById('menuAppearance');
   function applyAppearance(mode){document.body.classList.toggle('results-soft',mode==='soft');themeButton.setAttribute('aria-pressed',String(mode==='soft'));}
   try {applyAppearance(localStorage.getItem('bringness-results-appearance'));} catch {}

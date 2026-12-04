@@ -354,5 +354,6 @@
     card.append(button);
     area.prepend(card);
     window.bnRenderSaveTaste?.(area);
+    void window.bnRenderLoyaltyPreview?.(area);
   };
 })();
