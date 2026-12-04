@@ -51,3 +51,17 @@ test('an ordering session authorizes benefits and logout revokes it', async () =
   assert.match(queries[1].sql, /^DELETE FROM ordering_account_sessions/);
   assert.equal(queries[0].params[0], queries[1].params[0]);
 });
+
+test('accepts originless same-origin browser JSON and rejects other originless writes', async () => {
+  const account = createOrderingAccount({}, {enabled: true});
+  for (const [headers, expected] of [
+    [{'sec-fetch-site': 'same-origin', 'content-type': 'application/json'}, 200],
+    [{'sec-fetch-site': 'same-site', 'content-type': 'application/json'}, 403],
+    [{'sec-fetch-site': 'same-origin', 'content-type': 'text/plain'}, 403],
+    [{'sec-fetch-site': 'same-origin', 'content-type': 'application/json', origin: 'https://other.example'}, 403]
+  ]) {
+    const res = response();
+    await account.handle({method: 'POST', url: '/api/v1/ordering-account/logout', headers}, res);
+    assert.equal(res.status, expected);
+  }
+});

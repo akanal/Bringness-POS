@@ -94,8 +94,17 @@ export function createOrderingAccount(pool, {enabled, origin = 'https://bringnes
       [sessionHash])).rows[0];
 
     try {
-      if (req.headers['sec-fetch-site'] === 'cross-site' ||
-          (req.method === 'POST' && req.headers.origin !== origin)) return send(403, {error: 'Anfrage abgelehnt.'});
+      const requestOrigin = req.headers.origin;
+      const fetchSite = req.headers['sec-fetch-site'];
+      // Referrer policy can omit Origin on same-origin requests. Accept that
+      // fallback only with browser-supplied same-origin metadata and JSON.
+      const sameOrigin = requestOrigin === origin || (
+        !requestOrigin && fetchSite === 'same-origin' &&
+        /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')
+      );
+      if (fetchSite === 'cross-site' || (req.method === 'POST' && !sameOrigin)) {
+        return send(403, {error: 'Anfrage abgelehnt.'});
+      }
       if (preview && action === '/preview-card-settings') {
         if (!['GET','POST'].includes(req.method)) return send(405, {error: 'Methode nicht verfügbar.'});
         const bearer = /^Bearer ([^\s]{1,512})$/i.exec(req.headers.authorization || '');
