@@ -309,8 +309,13 @@ assert.equal(sentOrder.mode,'pickup');
 assert.equal(testPickupDocument.querySelector('#testTracking').hidden,false);
 assert.equal(testPickupDocument.querySelector('#orderTrackingHeading').textContent,'Danke für Ihre Bestellung!');
 assert.equal(testPickupDocument.querySelector('#orderTrackingNumber').textContent,'Ihre Bestellnummer: 001');
-assert.equal(testPickupDocument.querySelector('#pickupConfirmationBack').hidden,false);
+assert.equal(testPickupDocument.querySelector('#pickupConfirmationDetails').hidden,false);
 assert.equal(testPickupDocument.activeElement.id,'orderTrackingHeading');
+assert.match(testPickupDocument.querySelector('#pickupConfirmationTotal').textContent,/12,84/);
+testPickupDocument.querySelector('#pickupConfirmationClose').click();
+assert.equal(testPickupDocument.querySelector('#testTracking').hidden,true);
+assert.equal(testPickupDocument.body.classList.contains('pickup-order-confirmed'),false);
+assert.equal(testPickupDocument.activeElement.id,'shopProductQuery');
 testPickupWindow.close();
 
 for (const status of ['open','failed','paid']) {
