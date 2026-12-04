@@ -727,12 +727,14 @@ async function search() {
     }
     if (!title.parentNode) card.append(title);
     if (restaurant.offer) {
-      const offer = document.createElement('p');
-      offer.className = 'shop-offer';
-      offer.textContent = restaurant.offer;
       card.dataset.offer = 'true';
       card.dataset.offerCategory = (restaurant.offerCategory ?? '').trim();
-      card.append(offer);
+      if (category !== 'essen') {
+        const offer = document.createElement('p');
+        offer.className = 'shop-offer';
+        offer.textContent = restaurant.offer;
+        card.append(offer);
+      }
     }
     if (restaurant.openingStatus?.isOpen === false) {
       const badge = document.createElement('span');
