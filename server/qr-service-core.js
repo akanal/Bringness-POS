@@ -85,10 +85,10 @@ export function createQrService(pool) {
       const c=await pool.connect();
       try{
         await c.query("BEGIN");
-        const q=await c.query("SELECT o.id,to_jsonb(o)->>'pickup_number' pickup_number,o.restaurant_id,o.table_id,o.status,o.qr_service_mode,o.qr_ready_at,o.pickup_collected_at FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 AND r.company_id=$2 AND o.source='qr' FOR UPDATE OF o",[ready[1],u.company_id]);
+        const q=await c.query("SELECT o.id,to_jsonb(o)->>'pickup_number' pickup_number,o.restaurant_id,o.table_id,o.status,o.qr_service_mode,o.qr_ready_at,o.pickup_collected_at,o.source FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 AND r.company_id=$2 AND o.source IN ('qr','shop_pickup_test') FOR UPDATE OF o",[ready[1],u.company_id]);
         if(!q.rowCount){await c.query("ROLLBACK");return send(res,404,{error:"Bestellung nicht gefunden"})}
         const o=q.rows[0];
-        if(!await allowed(c,u,o.restaurant_id,o.table_id)){await c.query("ROLLBACK");return send(res,403,{error:"Kein Zugriff auf diese Bestellung"})}
+        if((o.source==="shop_pickup_test"&&u.role==="waiter")||!await allowed(c,u,o.restaurant_id,o.table_id)){await c.query("ROLLBACK");return send(res,403,{error:"Kein Zugriff auf diese Bestellung"})}
         if(o.qr_service_mode!=="pickup"||o.status==="cancelled"){await c.query("ROLLBACK");return send(res,409,{error:"Keine abholbare Tresenbestellung"})}
         if(ready[2]==='collected'){
           if(!o.qr_ready_at&&!o.pickup_collected_at){await c.query('ROLLBACK');return send(res,409,{error:'Bestellung ist noch nicht abholbereit'})}
