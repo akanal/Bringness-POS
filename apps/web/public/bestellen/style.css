@@ -741,3 +741,19 @@ body[data-category=save-taste] [hidden] {display:none!important}
     padding-block-start: 10px;
   }
 }
+
+/* The restaurant directory opens with the search and sidebar filters. */
+.search-page[data-category="essen"]:not(.storefront-page) #results-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.search-page[data-category="essen"] #restaurantDiscovery {
+  display: none;
+}
+.search-page[data-category="essen"] .restaurant-cover h3 {
+  padding-bottom: 14px;
+}
