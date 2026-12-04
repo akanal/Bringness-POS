@@ -17,6 +17,11 @@ const restaurantKey = saveTaste ? null : initialSearch.get('restaurant');
 document.body.dataset.category = category;
 const storefront = document.getElementById('storefront');
 const foodShop = category === 'essen';
+const orderingTestShopId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
+
+function hasSimulatedCheckout(restaurant) {
+  return demo || (foodShop && restaurant.id === orderingTestShopId);
+}
 const modeDemoImage = '/bestellen/categories/alpakasocken.webp';
 const modeDemoShop = {
   id: 'mode-testbetrieb',
@@ -103,7 +108,7 @@ async function renderStorefront(restaurant, mode, postcode) {
 
   try {
     const menu = restaurant.menu;
-    const checkout = {basketPreview:true};
+    const checkout = {basketPreview: !hasSimulatedCheckout(restaurant)};
     const offer = document.getElementById('shopOffer');
     if (offer) {
       offer.hidden = !restaurant.offer;
@@ -111,7 +116,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     }
     const profile = restaurant.shopProfile ?? {};
     updateStorefrontAvailability(restaurant.openingStatus);
-    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : 'Testumgebung: Hier werden ausschließlich Testbestellungen vorbereitet.';
+    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     for (const link of document.querySelectorAll('.shop-fulfillment a')) {
       link.setAttribute('aria-current', String(link.dataset.mode === mode));
       link.classList.toggle('active', link.dataset.mode === mode);
@@ -203,17 +208,15 @@ async function renderStorefront(restaurant, mode, postcode) {
         description.textContent = dish.description;
         item.append(description);
       }
-      if (demo || checkout.testOrders || checkout.onlinePickup || checkout.basketPreview) {
-        const add = document.createElement('button');
-        add.type = 'button';
-        add.textContent = '+';
-        add.title = 'Zum Warenkorb hinzufügen';
-        add.setAttribute('aria-label', dish.name + ' · Zum Warenkorb hinzufügen');
-        add.disabled = checkout.openingStatus?.isOpen === false;
-        add.onclick = () => addDish(restaurant, delivery, dish, postcode,
-          checkout.mollieTestCheckout, checkout.onlinePickup, Boolean(checkout.basketPreview));
-        item.append(add);
-      }
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.textContent = '+';
+      add.title = 'Zum Warenkorb hinzufügen';
+      add.setAttribute('aria-label', dish.name + ' · Zum Warenkorb hinzufügen');
+      add.disabled = checkout.openingStatus?.isOpen === false;
+      add.onclick = () => addDish(restaurant, delivery, dish, postcode,
+        checkout.mollieTestCheckout, checkout.onlinePickup, Boolean(checkout.basketPreview));
+      item.append(add);
       list.append(item);
     }
     categories.hidden = !groups.size;
@@ -491,8 +494,8 @@ function renderBasket() {
   document.getElementById('basketMinimum').textContent = missing
     ? 'Zum Mindestbestellwert fehlen ' + money.format(missing / 100) + '.' : '';
   document.getElementById('basketHeading').textContent = restaurantKey || selection.onlinePickup ? 'Warenkorb' : 'Testwarenkorb';
-  finish.textContent = selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
-  finish.hidden = selection.basketPreview;
+  finish.textContent = selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
+  finish.hidden = false;
   finish.disabled = selection.basketPreview || sending || Boolean(missing) || (Boolean(restaurantKey) && shopClosed);
   if (restaurantKey) saveShopBasket();
   document.getElementById('basketPreviewNotice').hidden = !selection.basketPreview;
@@ -500,7 +503,7 @@ function renderBasket() {
 
 finish.addEventListener('click', async () => {
   if (basket.hidden || finish.disabled || sending || selection.basketPreview || (restaurantKey && shopClosed)) return;
-  if (demo) {
+  if (hasSimulatedCheckout(selection.restaurant)) {
     basketMessage.textContent = 'Testbestellung abgeschlossen. Es wird nichts bezahlt oder an das Restaurant gesendet.';
     finish.disabled = true;
     return;
