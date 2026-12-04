@@ -9,6 +9,7 @@ import {createOnlineRegisters,migrateOnlineRegisters} from './online-registers.j
 import {createPosDeviceChecks,migratePosDeviceChecks} from './pos-device-checks.js';
 import {createOwnerMfa} from './owner-mfa.js';
 import {createPosInventory,migratePosInventory} from './pos-inventory.js';
+import {createOrderingAccount} from './ordering-account.js';
 import {createShopCustomerAccount} from './shop-customer-account.js';
 import {createMarketplaceAdmin} from './shop-market-admin.js';
 import {createShopLegalRuntime} from './shop-legal.js';
@@ -152,6 +153,7 @@ const handleMailStatus=createMailStatus(platformGatewayPool);
 const handleMailComposer=createMailComposer(platformGatewayPool);
 const handleSystemDirectory=createSystemDirectory(platformGatewayPool);
 const handleMarketplaceAdmin=createMarketplaceAdmin(platformGatewayPool);
+const orderingAccount = createOrderingAccount(platformGatewayPool, {enabled: appMode !== 'ai'});
 const customerAccountRuntime=createShopCustomerAccount(platformGatewayPool,{enabled:appMode!=='ai'});
 const handleFiskalyTest=createFiskalyTest(platformGatewayPool,{sandboxStatus:companyId=>sandboxStatus(platformGatewayPool,companyId),requestSetup:(companyId,credentials)=>requestFiskalySetup(platformGatewayPool,companyId,credentials)});
 
@@ -170,6 +172,7 @@ http.createServer = function patchedCreateServer(listener) {
         return res.end(JSON.stringify({mode:'TEST',state:row?.state||'waiting',signatureConfirmed:row?.state==='complete',phase:row?.phase||null,errorCode:row?.last_error||null}));
       }
       if (appMode!=='ai' && await handleSystemDirectory(req,res)) return;
+      if (await orderingAccount.handle(req,res)) return;
       if (await customerAccountRuntime.handle(req,res)) return;
       if (await shopLegalRuntime.handle(req,res)) return;
       if (appMode!=='ai' && await handleMarketplaceAdmin(req,res)) return;
@@ -349,6 +352,7 @@ async function migrateWithRetry(){
       await migrateAccountantAccess();
       await migrateBillingTerms();
       await migrateTransactionalMail(platformGatewayPool);
+      await orderingAccount.migrate();
       await migratePaymentCheckout(platformGatewayPool);
       await migrateTableSettlement(platformGatewayPool);
       await migrateCashReversal(platformGatewayPool);
