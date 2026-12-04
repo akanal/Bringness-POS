@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=pickup-confirmation-20261204">
+  <link rel="stylesheet" href="/bestellen/style.css?v=pickup-confirmation-mobile-20261204">
 
 </head>
 <body>
@@ -177,7 +177,11 @@
         <h2 id="orderTrackingHeading" tabindex="-1">Status der letzten Testbestellung</h2>
         <p id="orderTrackingNumber" hidden></p>
         <p id="testTrackingStatus" role="status"></p>
-        <a id="pickupConfirmationBack" class="order-completion-back" hidden>Zurück zum Shop</a>
+        <div id="pickupConfirmationDetails" hidden>
+          <dl><div><dt>Abholung bei</dt><dd id="pickupConfirmationShop"></dd></div><div><dt>Bei Abholung zu zahlen</dt><dd id="pickupConfirmationTotal"></dd></div></dl>
+          <button type="button" id="pickupConfirmationBack" class="order-completion-back">Zurück zum Shop</button>
+          <button type="button" id="pickupConfirmationClose" aria-label="Bestellbestätigung schließen">×</button>
+        </div>
       </section>
       <aside id="demoBasket" hidden aria-labelledby="basketHeading">
         <h2 id="basketHeading">Testwarenkorb</h2>
@@ -202,7 +206,7 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=pickup-test-kitchen-20261204" defer></script>
+<script src="/bestellen/preview.js?v=pickup-confirmation-mobile-20261204" defer></script>
 <script src="/bestellen/address-search.js?v=delivery-radius-20261203" defer></script>
 <script src="/bestellen/language.js?v=save-taste-shop-20261201" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">
