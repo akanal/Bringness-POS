@@ -293,7 +293,11 @@ function followTestOrder(order) {
   tracking.hidden = false;
   showOrderConfirmation(order.orderId,order.orderNumber);
   trackingText.textContent = 'Testbestellung eingegangen';
-  try { sessionStorage.setItem(trackingKey,JSON.stringify(order)); } catch {}
+  let saved = false;
+  try {
+    sessionStorage.setItem(trackingKey,JSON.stringify(order));
+    saved = true;
+  } catch {}
 
   async function refresh() {
     let terminal = false;
@@ -318,6 +322,7 @@ function followTestOrder(order) {
     if (!terminal && tracked === order) trackingTimer = setTimeout(refresh,4000);
   }
   void refresh();
+  return saved;
 }
 const paymentReturn = !demo && /^#(onlinezahlung|zahlung)=([a-f0-9-]{36})$/i.exec(location.hash);
 if (!paymentReturn && tracked?.orderId && tracked.requestId) followTestOrder(tracked);
@@ -348,8 +353,9 @@ if (paymentReturn) {
       if (payment.status==='paid') {
         if (typeof payment.orderId !== 'string' || !payment.orderId) throw Error();
         if (!live) {
-          history.replaceState(null,'',location.pathname+location.search);
-          followTestOrder({orderId:payment.orderId,requestId:paymentRequest});
+          if (followTestOrder({orderId:payment.orderId,requestId:paymentRequest})) {
+            history.replaceState(null,'',location.pathname+location.search);
+          }
           return;
         }
         showOrderConfirmation(payment.orderId,payment.orderNumber);
@@ -654,7 +660,7 @@ async function search() {
         && (testAlias ? isTestShopName(shop.name) : String(shop.id) === restaurantKey));
       if (available.length === 1) {
         location.replace('/bestellen/?' + new URLSearchParams({
-          category, postcode, mode:'pickup', restaurant:available[0].id
+          category, postcode, mode:'pickup', restaurant:available[0].id, deliveryUnavailable:'1'
         }));
         return;
       }
@@ -1081,6 +1087,12 @@ function setupStorefrontUI() {
   const name=document.getElementById('storefrontName');name.before(header);header.append(name,document.getElementById('storefrontFavorite'));
   const notice=document.createElement('p');notice.id='shopOpeningNotice';notice.setAttribute('role','status');notice.textContent='Öffnungszeiten werden geprüft …';
   document.getElementById('storefrontTerms').after(notice);
+  if (initialMode === 'pickup' && initialSearch.get('deliveryUnavailable') === '1') {
+    const deliveryNotice = document.createElement('p');
+    deliveryNotice.setAttribute('role','status');
+    deliveryNotice.textContent = 'Lieferung ist für den gewählten Bestellort nicht verfügbar. Du kannst zur Abholung bestellen.';
+    notice.before(deliveryNotice);
+  }
   const searchLabel=document.createElement('label');searchLabel.className='shop-search';searchLabel.textContent='Im Shop suchen';
   const input=document.createElement('input');input.id='shopProductQuery';input.type='search';input.placeholder='Gericht oder Artikel suchen';searchLabel.append(input);
   document.getElementById('storefrontCategories').before(searchLabel);
