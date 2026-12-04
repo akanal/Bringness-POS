@@ -1038,21 +1038,54 @@ if (hasSearch) {
     });
   });
   document.addEventListener('click',event => {if (!popovers.some(p=>p.contains(event.target))) closePopovers();});
-  document.addEventListener('keydown',event => {if (event.key === 'Escape') {closePopovers(); document.getElementById('customerTools').hidden = true;}});
+  document.addEventListener('keydown',event => {
+    if (event.key !== 'Escape') return;
+    closePopovers();
+    if (!tools.hidden) closeCustomerTools();
+  });
   const tools = document.getElementById('customerTools');
   const title = document.getElementById('customerToolsTitle');
   const copy = document.getElementById('customerToolsCopy');
   const messages = {
     rewards:['Prämien','Aktuell sind in dieser Testumgebung keine Prämienprogramme von Shops freigeschaltet.'],
     stamps:['Stempelkarten','Aktuell sind keine Stempelkarten von Shops freigeschaltet. Es werden noch keine Stempel gesammelt.'],
-    gifts:['Geschenkkarten','Aktuell bietet diese Testumgebung keine Geschenkkarten zum Kauf oder zur Einlösung an.'],
     help:['So funktioniert Bringness','Wähle zuerst deinen Bestellort und Lieferung oder Abholung. Suche anschließend in der passenden Kategorie. Deine gespeicherten Favoriten findest du im Menü. Warenkorb und Bestellstatus erscheinen, sobald sie in dieser Sitzung verfügbar sind.']
   };
-  document.querySelectorAll('[data-customer-tool]').forEach(button=>button.onclick=()=>{
-    const message=messages[button.dataset.customerTool]; title.textContent=message[0]; copy.textContent=message[1];
-    closePopovers(); tools.hidden=false; document.getElementById('customerToolsClose').focus();
+  const login = document.getElementById('customerToolsLogin');
+  const closeButton = document.getElementById('customerToolsClose');
+  let dialogVersion = 0;
+  function closeCustomerTools() {
+    dialogVersion++;
+    tools.hidden = true;
+    document.querySelector('#orderingMenu summary').focus();
+  }
+  document.querySelectorAll('[data-customer-tool]').forEach(button => button.onclick = async () => {
+    const version = ++dialogVersion;
+    const tool = button.dataset.customerTool;
+    const [heading, description] = messages[tool];
+    title.textContent = heading;
+    login.hidden = true;
+    copy.textContent = tool === 'help' ? description : 'Anmeldung wird geprüft …';
+    closePopovers();
+    tools.hidden = false;
+    closeButton.focus();
+    if (tool === 'help') return;
+
+    try {
+      const {createCustomerClient} = await import('/shop/customer-client.js');
+      await createCustomerClient({window})();
+      if (version === dialogVersion) copy.textContent = description;
+    } catch (error) {
+      if (version !== dialogVersion) return;
+      if (error.code === 'UNAUTHORIZED' || error.code === 'FORBIDDEN') {
+        copy.textContent = 'Melde dich mit deinem Kundenkonto an, um diesen Bereich zu öffnen.';
+        login.hidden = false;
+      } else {
+        copy.textContent = 'Deine Anmeldung konnte gerade nicht geprüft werden. Öffne den Menüpunkt erneut.';
+      }
+    }
   });
-  document.getElementById('customerToolsClose').onclick=()=>{tools.hidden=true;document.querySelector('#orderingMenu summary').focus();};
+  closeButton.onclick = closeCustomerTools;
   const themeButton=document.getElementById('menuAppearance');
   function applyAppearance(mode){document.body.classList.toggle('results-soft',mode==='soft');themeButton.setAttribute('aria-pressed',String(mode==='soft'));}
   try {applyAppearance(localStorage.getItem('bringness-results-appearance'));} catch {}
