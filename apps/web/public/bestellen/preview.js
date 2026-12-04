@@ -298,6 +298,18 @@ const tracking = document.getElementById('testTracking');
 const trackingText = document.getElementById('testTrackingStatus');
 const trackingHeading = document.getElementById('orderTrackingHeading');
 const trackingNumber = document.getElementById('orderTrackingNumber');
+function closePickupConfirmation() {
+  if (!document.body.classList.contains('pickup-order-confirmed')) return;
+  document.body.classList.remove('pickup-order-confirmed');
+  tracking.hidden = true;
+  document.getElementById('pickupConfirmationDetails').hidden = true;
+  document.getElementById('shopProductQuery')?.focus();
+}
+document.getElementById('pickupConfirmationClose').addEventListener('click', closePickupConfirmation);
+document.getElementById('pickupConfirmationBack').addEventListener('click', closePickupConfirmation);
+tracking.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closePickupConfirmation();
+});
 function showOrderConfirmation(orderId,orderNumber) {
   trackingHeading.textContent = 'Danke für deine Bestellung!';
   trackingNumber.textContent = 'Bestellnummer: ' + (orderNumber || orderId);
@@ -558,9 +570,9 @@ finish.addEventListener('click', async () => {
     trackingNumber.textContent = 'Ihre Bestellnummer: ' + result.number;
     trackingNumber.hidden = false;
     trackingText.textContent = 'Ihre Abholbestellung ist eingegangen. Es wurde kein Geld abgebucht.';
-    const back = document.getElementById('pickupConfirmationBack');
-    back.href = orderingUrl({category, mode:'pickup', postcode, restaurant:restaurant.id});
-    back.hidden = false;
+    document.getElementById('pickupConfirmationShop').textContent = restaurant.name;
+    document.getElementById('pickupConfirmationTotal').textContent = money.format(pendingOrder.expectedTotalCents / 100);
+    document.getElementById('pickupConfirmationDetails').hidden = false;
     tracking.hidden = false;
     document.body.classList.add('pickup-order-confirmed');
     pendingOrder = null;
