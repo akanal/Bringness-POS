@@ -54,7 +54,7 @@ export async function configurePosStockLink(pool,link,active){
 export async function requestPosStockAction(pool,actor,orderId,b){
  if(!uuid.test(String(orderId)))fail('Bestellung nicht gefunden',404);
  if(!b||typeof b!=='object'||Array.isArray(b)||typeof b.status!=='string')fail('Ungültiger Bestellstatus',400);
- const actions={kitchen:'accept',preparing:'start',cancelled:'cancel'};
+ const actions={kitchen:'accept',preparing:'start',cancelled:'cancel',ready:'finish',served:'serve'};
  const action=Object.hasOwn(actions,b.status)?actions[b.status]:null;if(!action)fail('Ungültiger Bestellstatus',400);
  if(!['owner','admin','manager','kitchen','waiter'].includes(actor.role))fail('Kein Zugriff auf Küchenbestellungen',403);
  if(b.reason!=null&&typeof b.reason!=='string')fail('Ungültiger Stornogrund',400);
@@ -63,6 +63,13 @@ export async function requestPosStockAction(pool,actor,orderId,b){
  const o=(await c.query('SELECT o.* FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 AND r.company_id=$2 FOR UPDATE OF o',[orderId,actor.company_id])).rows[0];if(!o)fail('Bestellung nicht gefunden',404);
  if(actor.role==='waiter'&&!(await c.query("SELECT 1 FROM dining_tables t JOIN employees e ON (e.id=t.waiter_employee_id OR e.id=ANY(t.waiter_employee_ids)) WHERE t.id=$1 AND e.user_id=$2 AND e.active AND e.restaurant_id=$3",[o.table_id,actor.id,o.restaurant_id])).rowCount)fail('Tisch nicht zugeordnet',403);
  const pending=(await c.query("SELECT * FROM pos_stock_commands WHERE order_id=$1 AND state='pending'",[o.id])).rows[0];if(pending){if(pending.action!==action||pending.reason!==reason)fail('Eine andere Lagerbuchung läuft bereits');await c.query('COMMIT');return {pending:true,commandId:pending.id}}
+ if(action==='finish'||action==='serve'){
+  if(!o.table_id||o.source==='center'||o.qr_service_mode==='pickup')fail('Keine Tischbestellung');
+  const previous=action==='finish'?'preparing':'ready';
+  if(o.status!==b.status&&o.status!==previous)fail('Bestellstatus erlaubt diese Aktion nicht');
+  if(o.status!==b.status)await c.query('UPDATE orders SET status=$2 WHERE id=$1',[o.id,b.status]);
+  await c.query('COMMIT');return {id:o.id,status:b.status};
+ }
  if(o.status===b.status){await c.query('COMMIT');return {id:o.id,status:o.status}}
  if(action==='accept'&&o.status!=='open'||action==='start'&&o.status!=='kitchen'||action==='cancel'&&['paid','cancelled'].includes(o.status))fail('Bestellstatus erlaubt diese Aktion nicht');
  const link=(await c.query('SELECT * FROM pos_stock_links WHERE restaurant_id=$1 AND active FOR SHARE',[o.restaurant_id])).rows[0];
