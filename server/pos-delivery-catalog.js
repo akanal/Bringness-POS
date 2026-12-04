@@ -1,6 +1,8 @@
 import {distanceKm} from './ai-planning-core.js';
 import {createHash} from 'node:crypto';
 import {registerImage} from './online-register-tools.js';
+import {orderNumber} from './order-number.js';
+import {depositQuote} from './pos-deposit.js';
 import {readJsonObject} from './http-body.js';
 
 const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -98,6 +100,74 @@ export function validateDeliveryCatalog(input) {
 
 export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   const path = url.pathname;
+  if (path === '/api/v1/delivery-portal/test-order') {
+    if (req.method !== 'POST') return json(res,405,{error:'Methode nicht erlaubt.'});
+    const actor = await owner(req,res,db);
+    if (!actor) return true;
+    const input = await readJsonObject(req,{maxBytes:16000});
+    const restaurantId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
+    const items = input.items;
+    if (input.restaurantId !== restaurantId || input.mode !== 'pickup' || !postcode.test(input.postcode ?? '') ||
+        !id.test(input.requestId ?? '') || !Array.isArray(items) || !items.length || items.length > 20 ||
+        items.some(item => !item || !id.test(item.id ?? '') || !Number.isInteger(item.qty) || item.qty < 1 || item.qty > 99) ||
+        new Set(items.map(item => item.id.toLowerCase())).size !== items.length) {
+      return json(res,400,{error:'Ungültige Testbestellung.'});
+    }
+    const client = await db.connect();
+    let committed = false;
+    try {
+      await client.query('BEGIN');
+      const shop = (await client.query(`
+        SELECT s.settings FROM pos_delivery_catalog s JOIN restaurants r ON r.id=s.restaurant_id
+        WHERE r.id=$1 AND r.company_id=$2 FOR UPDATE OF s`,[restaurantId,actor.company_id])).rows[0];
+      if (!shop) return json(res,404,{error:'Testbetrieb nicht verfügbar.'});
+      const previous = (await client.query(`
+        SELECT id,pickup_number FROM orders
+        WHERE restaurant_id=$1 AND source='shop_pickup_test' AND guest_request_id=$2`,[restaurantId,input.requestId])).rows[0];
+      if (previous) return json(res,200,{orderId:previous.id,number:orderNumber(previous)});
+      const settings = shop.settings;
+      if (!settings.enabled || !settings.pickup || settings.postcode !== input.postcode ||
+          deliveryOpeningStatus(settings.hours)?.isOpen === false) {
+        return json(res,409,{error:'Testbetrieb nimmt derzeit keine Abholbestellungen an.'});
+      }
+      const ids = items.map(item => item.id.toLowerCase());
+      const rows = (await client.query(`
+        SELECT p.id,p.name,p.price_cents,p.tax_rate ${products}
+        WHERE p.restaurant_id=$1 AND p.id=ANY($2::uuid[]) AND ${visible}
+          AND coalesce($3::jsonb->'items'->>p.id::text,$3::jsonb->'groups'->>c.id::text) IN ('pickup','both')
+        FOR SHARE OF p`,[restaurantId,ids,JSON.stringify(settings)])).rows;
+      if (rows.length !== items.length) return json(res,409,{error:'Ein Artikel ist nicht mehr verfügbar.'});
+      const byId = new Map(rows.map(row => [row.id,row]));
+      const cart = items.map((item,index) => ({...byId.get(ids[index]),productId:ids[index],qty:item.qty}));
+      const rules = (await client.query('SELECT * FROM pos_deposit_rules WHERE product_id=ANY($1::uuid[]) FOR SHARE',[ids])).rows;
+      const deposits = depositQuote(rules,cart);
+      const total = cart.reduce((sum,item) => sum + item.price_cents * item.qty,0) +
+        deposits.reduce((sum,line) => sum + line.totalCents,0);
+      if (total <= 0 || total > 100000000 || total !== input.expectedTotalCents) {
+        return json(res,409,{error:'Die Warenkorbsumme hat sich geändert. Bitte lade die Seite neu.'});
+      }
+      const order = (await client.query(`
+        INSERT INTO orders(restaurant_id,source,status,total_cents,guest_request_id,qr_service_mode)
+        VALUES($1,'shop_pickup_test','open',$2,$3,'pickup') RETURNING id,pickup_number`,
+      [restaurantId,total,input.requestId])).rows[0];
+      await client.query("SELECT set_config('bringness.deposit_checkout','yes',true)");
+      for (const item of cart) {
+        await client.query(`INSERT INTO order_items(order_id,product_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity)
+          VALUES($1,$2,$3,$4,$5,$6)`,[order.id,item.id,item.name,item.price_cents,item.tax_rate,item.qty]);
+      }
+      for (const line of deposits) {
+        await client.query(`INSERT INTO pos_deposit_lines(order_id,product_id,label,unit_cents,tax_rate,quantity)
+          VALUES($1,$2,$3,$4,$5,$6)`,[order.id,line.productId,line.label,line.unitCents,line.taxRate,line.qty]);
+        await client.query(`INSERT INTO order_items(order_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity)
+          VALUES($1,$2,$3,$4,$5)`,[order.id,'Pfand: '+line.label,line.unitCents,line.taxRate,line.qty]);
+      }
+      await client.query('COMMIT');
+      committed = true;
+      return json(res,201,{orderId:order.id,number:orderNumber(order)});
+    } finally {
+      try { if (!committed) await client.query('ROLLBACK'); } finally { client.release(); }
+    }
+  }
   if (path === '/api/v1/platform/control/delivery-offer-categories') {
     const token = /^Bearer ([^\s]{1,512})$/i.exec(req.headers.authorization ?? '')?.[1];
     if (!token) return json(res,401,{error:'Bitte anmelden.'});

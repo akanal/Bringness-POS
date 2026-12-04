@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {PGlite} from '@electric-sql/pglite';
+import {migrateOrderNumbers} from '../order-number.js';
 import {deliveryOpeningStatus, handlePosDeliveryCatalog, migratePosDeliveryCatalog} from '../pos-delivery-catalog.js';
 
 const db = new PGlite();
@@ -27,13 +28,13 @@ await db.query(`INSERT INTO products VALUES
 
 await db.query('INSERT INTO pos_deposit_rules VALUES ($1,25,2)',[first]);
 
-async function call(url, body, signedIn = true) {
+async function call(url, body, signedIn = true, method = body ? 'PUT' : 'GET') {
   const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
-  req.method = body ? 'PUT' : 'GET';
+  req.method = method;
   req.headers = {};
   let result;
   function json(res,status,data) { result = {status,...data}; return true; }
-  await handlePosDeliveryCatalog(req,{},new URL(url,'http://test'),db,{
+  await handlePosDeliveryCatalog(req,{},new URL(url,'http://test'),{query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})},{
     json,
     owner:async () => signedIn ? {id:ownerId,company_id:companyId,sessionHash:'test'} : (json({},401,{}),null)
   });
@@ -67,6 +68,36 @@ await db.query('UPDATE products SET ai_stock_available=false WHERE id=$1',[secon
 assert.equal((await call(publicUrl+'delivery')).restaurants[0].pickup,false);
 await db.query("UPDATE sessions SET expires_at=now()-interval '1 second'");
 assert.equal((await call(privateUrl,{...config,version:1,enabled:false})).status,409);
+const testId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
+await db.exec(`
+  CREATE TABLE orders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),restaurant_id uuid,source text,status text,
+    created_at timestamptz DEFAULT now(),total_cents int,guest_request_id uuid,qr_service_mode text);
+  CREATE TABLE order_items(order_id uuid,product_id uuid,product_name_snapshot text,unit_price_cents int,tax_rate_snapshot numeric,quantity int);
+  CREATE TABLE pos_deposit_lines(order_id uuid,product_id uuid,label text,unit_cents int,tax_rate numeric,quantity int);
+  ALTER TABLE pos_deposit_rules ADD COLUMN label text DEFAULT 'Flasche', ADD COLUMN tax_rate numeric DEFAULT 19;
+`);
+await migrateOrderNumbers({query:sql=>db.exec(sql)});
+await db.query("INSERT INTO restaurants VALUES ($1,$2,'Bringness Testbetrieb')",[testId,companyId]);
+const testProduct = randomUUID();
+await db.query("INSERT INTO products VALUES ($1,$2,NULL,'Getränk',NULL,299,19,true,true,NULL)",[testProduct,testId]);
+await db.query("INSERT INTO pos_deposit_rules(product_id,amount_cents,units) VALUES ($1,25,1)",[testProduct]);
+await db.query("INSERT INTO pos_delivery_catalog(restaurant_id,settings) VALUES ($1,$2)",[testId,{
+  enabled:true,pickup:true,postcode:'10551',items:{[testProduct]:'pickup'}
+}]);
+const testOrderUrl = '/api/v1/delivery-portal/test-order';
+const orderInput = {restaurantId:testId,requestId:randomUUID(),postcode:'10551',mode:'pickup',
+  expectedTotalCents:648,items:[{id:testProduct,qty:2}]};
+assert.equal((await call(testOrderUrl,orderInput,false,'POST')).status,401);
+assert.equal((await call(testOrderUrl,{...orderInput,expectedTotalCents:598},true,'POST')).status,409);
+const order = await call(testOrderUrl,orderInput,true,'POST');
+assert.equal(order.status,201);
+assert.equal(order.number,'001');
+assert.deepEqual(await call(testOrderUrl,orderInput,true,'POST'),{...order,status:200});
+assert.deepEqual((await db.query('SELECT source,status,total_cents FROM orders')).rows,[
+  {source:'shop_pickup_test',status:'open',total_cents:648}
+]);
+assert.equal((await db.query('SELECT * FROM order_items WHERE order_id=$1',[order.orderId])).rows.length,2);
+assert.equal((await db.query('SELECT quantity FROM pos_deposit_lines WHERE order_id=$1',[order.orderId])).rows[0].quantity,2);
 await db.close();
 console.log('POS delivery catalogue: defaults, tenant, revision, mode rules, live prices and stock passed.');
 
@@ -93,7 +124,7 @@ assert.match(document.querySelector('#shopBasketSummary').textContent,/Pfand0,50
 assert.match(document.querySelector('#shopBasketSummary').textContent,/MwSt.*7 %.*0,81/);
 document.querySelector('.shop-quantity button:last-child').click();
 assert.match(document.querySelector('#basketTotal').textContent,/27,18/);
-assert.equal(document.querySelector('#finishDemo').hidden,true);
+assert.equal(document.querySelector('#finishDemo').disabled,true);
 const viewButtons = [...window.document.querySelectorAll('.shop-view-switch button')];
 assert.equal(viewButtons[0].getAttribute('aria-pressed'),'true');
 viewButtons[1].click();
@@ -251,6 +282,32 @@ for (const url of [aliasUrl, aliasUrl.replace('Bringness-Testbetrieb',restaurant
     .map(link => link.dataset.mode),['pickup']);
   pickupPage.window.close();
 }
+
+const {window: testPickupWindow} = new JSDOM(storefront('index.html'),{
+  url:'https://bringness.de/bestellen/?mode=pickup&postcode=10551&restaurant='+testId,
+  runScripts:'outside-only'
+});
+testPickupWindow.localStorage.setItem('bringness-pos-token','fixture');
+let sentOrder;
+testPickupWindow.fetch = async (path,options) => {
+  if (path === testOrderUrl) {
+    assert.equal(options.headers.authorization,'Bearer fixture');
+    sentOrder = JSON.parse(options.body);
+    return {ok:true,json:async()=>order};
+  }
+  assert.match(path,/delivery-catalog/);
+  return {ok:true,json:async()=>({restaurants:[{...pickupShop,id:testId}]})};
+};
+testPickupWindow.eval(storefront('preview.js'));
+await new Promise(resolve=>setTimeout(resolve,0));
+const testPickupDocument = testPickupWindow.document;
+testPickupDocument.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').click();
+testPickupDocument.querySelector('#finishDemo').click();
+await new Promise(resolve=>setTimeout(resolve,0));
+assert.equal(sentOrder.restaurantId,testId);
+assert.equal(sentOrder.mode,'pickup');
+assert.match(testPickupDocument.querySelector('#status').textContent,/#001 gespeichert/);
+testPickupWindow.close();
 
 for (const status of ['open','failed','paid']) {
   const {window} = new JSDOM(storefront('index.html'),{

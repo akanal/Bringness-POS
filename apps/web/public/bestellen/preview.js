@@ -19,9 +19,6 @@ const storefront = document.getElementById('storefront');
 const foodShop = category === 'essen';
 const orderingTestShopId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
 
-function hasSimulatedCheckout(restaurant) {
-  return demo || (foodShop && restaurant.id === orderingTestShopId);
-}
 const modeDemoImage = '/bestellen/categories/alpakasocken.webp';
 const modeDemoShop = {
   id: 'mode-testbetrieb',
@@ -108,7 +105,8 @@ async function renderStorefront(restaurant, mode, postcode) {
 
   try {
     const menu = restaurant.menu;
-    const checkout = {basketPreview: !hasSimulatedCheckout(restaurant)};
+    const testPickup = !demo && foodShop && restaurant.id === orderingTestShopId && !delivery;
+    const checkout = {basketPreview: !demo && !testPickup};
     const offer = document.getElementById('shopOffer');
     if (offer) {
       offer.hidden = !restaurant.offer;
@@ -116,7 +114,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     }
     const profile = restaurant.shopProfile ?? {};
     updateStorefrontAvailability(restaurant.openingStatus);
-    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
+    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testPickup ? 'Testabholung für angemeldete Betreiber. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     for (const link of document.querySelectorAll('.shop-fulfillment a')) {
       link.setAttribute('aria-current', String(link.dataset.mode === mode));
       link.classList.toggle('active', link.dataset.mode === mode);
@@ -503,13 +501,19 @@ function renderBasket() {
 
 finish.addEventListener('click', async () => {
   if (basket.hidden || finish.disabled || sending || selection.basketPreview || (restaurantKey && shopClosed)) return;
-  if (hasSimulatedCheckout(selection.restaurant)) {
+  if (demo) {
     basketMessage.textContent = 'Testbestellung abgeschlossen. Es wird nichts bezahlt oder an das Restaurant gesendet.';
     finish.disabled = true;
     return;
   }
 
   const {restaurant, delivery, postcode, onlinePickup} = selection;
+  let posToken;
+  try { posToken = localStorage.getItem('bringness-pos-token'); } catch {}
+  if (!posToken) {
+    basketMessage.textContent = 'Bitte zuerst im selben Browser bei Bringness POS als Betreiber anmelden.';
+    return;
+  }
   let address;
   if (delivery && selection.mollieTestCheckout && !pendingOrder) {
     for (const field of Object.values(addressInputs)) {
@@ -535,11 +539,11 @@ finish.addEventListener('click', async () => {
   try {
     const endpoint = onlinePickup ? 'checkout' : selection.mollieTestCheckout ? 'test-checkout' : 'test-order';
     const response = await fetch('/api/v1/delivery-portal/'+endpoint,{
-      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(pendingOrder)
+      method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+posToken},body:JSON.stringify(pendingOrder)
     });
     const result = await response.json();
     if (!response.ok) {
-      if ([400,404,409].includes(response.status)) pendingOrder = null;
+      if ([400,401,403,404,409].includes(response.status)) pendingOrder = null;
       throw Error(result.error || 'Übertragung fehlgeschlagen.');
     }
     if (onlinePickup || selection.mollieTestCheckout) {
@@ -547,9 +551,8 @@ finish.addEventListener('click', async () => {
       else basketMessage.textContent = 'Mollie hat den Start noch nicht bestätigt. Erneut klicken, um denselben Vorgang abzurufen.';
       return;
     }
-    basketMessage.textContent = 'In der Testkasse eingegangen · #' + result.orderId.slice(0,8);
+    basketMessage.textContent = 'Testbestellung #' + result.number + ' gespeichert. Du findest sie in der Kasse unter Bestellungen.';
     if (paymentReturn && location.hash === paymentReturn[0]) history.replaceState(null,'',location.pathname+location.search);
-    followTestOrder({orderId:result.orderId,requestId:pendingOrder.requestId});
     pendingOrder = null;
     selection = null;
     quantities.clear();
