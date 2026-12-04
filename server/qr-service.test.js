@@ -63,6 +63,25 @@ test("ready confirmation is idempotent and never changes financial status",async
   assert.equal(updates.length,2);
   assert.ok(updates.every(x=>x.sql==="UPDATE orders SET qr_ready_at=coalesce(qr_ready_at,now()) WHERE id=$1"));
 });
+test("shop pickup can be marked ready and collected while remaining unpaid",async()=>{
+  const order={id:oid,restaurant_id:rid,table_id:null,status:"open",source:"shop_pickup_test",qr_service_mode:"pickup"};
+  const pool=db(sql=>{
+    if(sql.includes("FROM sessions"))return rows(user);
+    if(sql.startsWith("SELECT o.id")){
+      assert.match(sql,/o.source IN \('qr','shop_pickup_test'\)/);
+      return rows(order);
+    }
+    if(sql.startsWith("UPDATE orders SET qr_ready_at"))order.qr_ready_at=true;
+    if(sql.startsWith("UPDATE orders SET pickup_collected_at"))order.pickup_collected_at=true;
+    return rows();
+  });
+  const call=action=>request(pool,"/api/v1/orders/"+oid+"/collection-"+action,{method:"POST"});
+  assert.equal((await call("collected")).status,409);
+  assert.equal((await call("ready")).status,200);
+  assert.equal((await call("collected")).status,200);
+  assert.equal(order.status,"open");
+  assert.equal(order.pickup_collected_at,true);
+});
 test("waiter cannot notify a different waiter's table",async()=>{
   const pool=db(sql=>sql.includes("FROM sessions")?rows({...user,role:"waiter"}):sql.startsWith("SELECT o.id")?rows({id:oid,restaurant_id:rid,table_id:rid,status:"open",qr_service_mode:"pickup"}):rows());
   const result=await request(pool,"/api/v1/orders/"+oid+"/collection-ready",{method:"POST"});
