@@ -9,7 +9,6 @@ const results = document.getElementById('restaurants');
 const status = document.getElementById('status');
 
 const initialSearch = new URLSearchParams(location.search);
-const demo = initialSearch.get('demo') === '1';
 const categories = ['essen','lebensmittel','save-taste','kiosk','blumen','mode'];
 const category = categories.includes(initialSearch.get('category')) ? initialSearch.get('category') : 'essen';
 const saveTaste = category === 'save-taste';
@@ -18,6 +17,7 @@ document.body.dataset.category = category;
 const storefront = document.getElementById('storefront');
 const foodShop = category === 'essen';
 const orderingTestShopId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
+const demo = initialSearch.get('demo') === '1' && !(foodShop && restaurantKey === orderingTestShopId);
 
 const modeDemoImage = '/bestellen/categories/alpakasocken.webp';
 const modeDemoShop = {
@@ -114,7 +114,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     }
     const profile = restaurant.shopProfile ?? {};
     updateStorefrontAvailability(restaurant.openingStatus);
-    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testPickup ? 'Testabholung für angemeldete Betreiber. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
+    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testPickup ? 'Testabholung für angemeldete Betreiber. Die Bestellung erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     for (const link of document.querySelectorAll('.shop-fulfillment a')) {
       link.setAttribute('aria-current', String(link.dataset.mode === mode));
       link.classList.toggle('active', link.dataset.mode === mode);
