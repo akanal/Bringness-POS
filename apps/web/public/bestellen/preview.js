@@ -468,7 +468,12 @@ function showTestConfirmation(order) {
 }
 
 async function openOrderHistory() {
-  if (!customerSignedIn) { openCustomerLogin(openOrderHistory); return; }
+  if (!customerSignedIn) {
+    try {
+      setCustomerSignedIn((await customerRequest('session')).signedIn === true);
+    } catch {}
+    if (!customerSignedIn) { openCustomerLogin(openOrderHistory); return; }
+  }
   document.getElementById('orderingMenu').open = false;
   const list = document.getElementById('orderHistoryList');
   const empty = document.getElementById('orderHistoryEmpty');
@@ -807,7 +812,7 @@ function renderBasket() {
     ? 'Zum Mindestbestellwert fehlen ' + money.format(missing / 100) + '.' : '';
   document.getElementById('basketHeading').textContent = restaurantKey || selection.onlinePickup ? 'Warenkorb' : 'Testwarenkorb';
   const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
-  finish.textContent = needsAddress ? 'Lieferadresse auswählen' : selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : customerSignedIn || demo ? 'Testbestellung senden' : 'Zur Kasse';
+  finish.textContent = needsAddress ? 'Lieferadresse auswählen' : selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
   finish.hidden = false;
   finish.disabled = (selection.basketPreview && !needsAddress) || sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && shopClosed);
   if (restaurantKey) saveShopBasket();
@@ -828,7 +833,7 @@ finish.addEventListener('click', async event => {
     return;
   }
 
-  if (!customerSignedIn) {
+  if ((selection.onlinePickup || selection.mollieTestCheckout) && !customerSignedIn) {
     sending = true;
     try {
       setCustomerSignedIn((await customerRequest('session')).signedIn === true);
@@ -873,7 +878,7 @@ finish.addEventListener('click', async event => {
     const result = await response.json();
     if (!response.ok) {
       if ([400,401,403,404,409,415,429].includes(response.status)) pendingOrder = null;
-      if (response.status === 401) {
+      if (response.status === 401 && (onlinePickup || selection.mollieTestCheckout)) {
         setCustomerSignedIn(false);
         openCustomerLogin();
         return;
