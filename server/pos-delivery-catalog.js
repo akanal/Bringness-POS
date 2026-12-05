@@ -266,6 +266,8 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     latitude:Number(url.searchParams.get('latitude') ?? NaN),
     longitude:Number(url.searchParams.get('longitude') ?? NaN)
   };
+  const addressPreview = Boolean(restaurantId && mode === 'delivery' && !validPoint(point) &&
+    url.searchParams.get('addressPreview') === '1');
   const {rows} = await db.query(`
     SELECT r.id,r.name, s.settings->'deliveryArea' AS "deliveryArea",
       (s.settings->>'delivery'='true' AND menu.delivery) AS "deliveryEnabled", (s.settings->>'minutes')::int AS minutes,
@@ -292,15 +294,16 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     ) menu ON true
     WHERE s.settings->>'enabled'='true' AND s.settings->>'category'=$3
       AND ($4::uuid IS NULL OR r.id=$4)
-      AND CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND ((s.settings->'zones') ? $1 OR ($5 AND jsonb_typeof(s.settings->'deliveryArea')='object'))
+      AND CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND ((s.settings->'zones') ? $1 OR (($5 OR $6) AND jsonb_typeof(s.settings->'deliveryArea')='object'))
         ELSE s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 END
-    ORDER BY r.name,r.id`,[zip,mode,category,restaurantId,validPoint(point)]);
+    ORDER BY r.name,r.id`,[zip,mode,category,restaurantId,validPoint(point),addressPreview]);
   const now = new Date();
   return json(res,200,{restaurants:rows.map(({hours,deliveryArea,deliveryEnabled,...row}) => {
     if (deliveryArea) {
       row.delivery = Boolean(deliveryEnabled && validPoint(point) && validPoint(deliveryArea) &&
         distanceKm(deliveryArea,point) <= deliveryArea.radiusKm);
     }
-    return {...row,openingStatus:deliveryOpeningStatus(hours,now)};
-  }).filter(row => mode !== 'delivery' || row.delivery)});
+    return {...row, ...(addressPreview && deliveryArea && deliveryEnabled ? {requiresDeliveryAddress:true} : {}),
+      openingStatus:deliveryOpeningStatus(hours,now)};
+  }).filter(row => mode !== 'delivery' || row.delivery || row.requiresDeliveryAddress)});
 }

@@ -66,6 +66,18 @@ await db.query('UPDATE products SET price_cents=1500 WHERE id=$1',[first]);
 assert.equal((await call(publicUrl+'delivery')).restaurants[0].menu[0].cents,1500);
 await db.query('UPDATE products SET ai_stock_available=false WHERE id=$1',[second]);
 assert.equal((await call(publicUrl+'delivery')).restaurants[0].pickup,false);
+const radiusConfig = {...config,version:1,pickup:false,zones:[],
+  deliveryArea:{address:'Stromstraße 56, 10551 Berlin',latitude:52.53,longitude:13.34,radiusKm:3}};
+assert.equal((await call(privateUrl,radiusConfig)).version,2);
+assert.deepEqual((await call(publicUrl+'pickup')).restaurants,[]);
+assert.deepEqual((await call(publicUrl+'delivery')).restaurants,[]);
+const radiusPreview = (await call(publicUrl+'delivery&addressPreview=1')).restaurants[0];
+assert.equal(radiusPreview.requiresDeliveryAddress,true);
+assert.equal(radiusPreview.delivery,false);
+assert.equal(radiusPreview.pickup,false);
+assert.deepEqual(radiusPreview.menu.map(item => item.id),[first]);
+assert.deepEqual((await call(publicUrl+'delivery&addressPreview=1&latitude=50&longitude=13.34')).restaurants,[]);
+assert.equal((await call(publicUrl+'delivery&latitude=52.53&longitude=13.34')).restaurants[0].delivery,true);
 await db.query("UPDATE sessions SET expires_at=now()-interval '1 second'");
 assert.equal((await call(privateUrl,{...config,version:1,enabled:false})).status,409);
 const testId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
@@ -167,7 +179,7 @@ for (const category of ['essen','lebensmittel','kiosk','blumen','mode']) {
 }
 
 const testShopPage = new JSDOM(storefront('index.html'),{
-  url:'https://bringness.de/bestellen/?mode=delivery&postcode=10551&category=essen',
+  url:'https://bringness.de/bestellen/?mode=delivery&postcode=10551&category=essen&demo=1',
   runScripts:'outside-only'
 });
 testShopPage.window.fetch = async () => ({ok:true,json:async()=>({restaurants:[]})});
@@ -207,6 +219,29 @@ await new Promise(resolve => setTimeout(resolve,0));
 assert.deepEqual(catalogRequests,[null,restaurantId]);
 assert.match(aliasPage.window.document.querySelector('#storefrontMenu').textContent,/Artikel A/);
 aliasPage.window.close();
+
+const deliveryOnlyPage = new JSDOM(storefront('index.html'),{
+  url:'https://bringness.de/bestellen/?mode=pickup&postcode=10551&restaurant='+restaurantId,
+  runScripts:'outside-only'
+});
+const deliveryOnlyWindow = deliveryOnlyPage.window;
+deliveryOnlyWindow.fetch = async path => {
+  const params = new URL(path,deliveryOnlyWindow.location.href).searchParams;
+  if (params.get('mode') === 'pickup') return {ok:true,json:async()=>({restaurants:[]})};
+  assert.equal(params.get('addressPreview'),'1');
+  return {ok:true,json:async()=>({restaurants:[radiusPreview]})};
+};
+deliveryOnlyWindow.eval(storefront('preview.js'));
+await new Promise(resolve => setTimeout(resolve,0));
+const deliveryOnlyDocument = deliveryOnlyWindow.document;
+assert.equal(new URL(deliveryOnlyWindow.location.href).searchParams.get('mode'),'delivery');
+assert.equal(deliveryOnlyDocument.getElementById('headerPickup').hidden,true);
+assert.equal(deliveryOnlyDocument.getElementById('headerDelivery').hidden,false);
+assert.match(deliveryOnlyDocument.getElementById('storefrontCategories').textContent,/Speisen/);
+assert.match(deliveryOnlyDocument.getElementById('storefrontMenu').textContent,/Artikel A/);
+assert.equal(deliveryOnlyDocument.getElementById('shopDeliveryAddressPrompt').hidden,false);
+assert.equal(deliveryOnlyDocument.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').disabled,true);
+deliveryOnlyWindow.close();
 
 const closedPage = new JSDOM(storefront('index.html'),{
   url:'https://bringness.de/bestellen/?mode=delivery&postcode=10115&category=essen',
@@ -270,10 +305,11 @@ for (const url of [aliasUrl, aliasUrl.replace('Bringness-Testbetrieb',restaurant
   };
   unavailableMode.window.eval('(location => {' + storefront('preview.js') + '\n})(testLocation)');
   await new Promise(resolve => setTimeout(resolve,0));
+  target ??= new URL(unavailableMode.window.location.href);
   assert.equal(target.searchParams.get('restaurant'),restaurantId);
   assert.equal(target.searchParams.get('postcode'),new URL(url).searchParams.get('postcode'));
   assert.equal(target.searchParams.get('mode'),'pickup');
-  assert.equal(target.searchParams.has('demo'),false);
+  assert.equal(target.searchParams.has('demo'),url !== aliasUrl);
   unavailableMode.window.close();
 
   const pickupPage = new JSDOM(storefront('index.html'),{url:target.href,runScripts:'outside-only'});

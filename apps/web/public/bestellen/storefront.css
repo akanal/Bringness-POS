@@ -172,3 +172,8 @@
   .storefront-page #demoBasket {padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   .storefront-page #finishDemo {min-height:48px}
 }
+
+.storefront-page .ordering-modes a[hidden],
+.storefront-page .ordering-modes:not(:has(a:not([hidden]))) { display:none; }
+.storefront-page #shopDeliveryAddressPrompt:not([hidden]) { margin-block:.75rem; }
+.storefront-page.shop-location-open header #orderingLocation { display:flex !important; }
