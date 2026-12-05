@@ -114,7 +114,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     }
     const profile = restaurant.shopProfile ?? {};
     updateStorefrontAvailability(restaurant.openingStatus);
-    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testPickup ? 'Testabholung für angemeldete Betreiber. Die Bestellung erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
+    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testPickup ? 'Testabholung. Die Bestellung erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     for (const link of document.querySelectorAll('.shop-fulfillment a')) {
       link.setAttribute('aria-current', String(link.dataset.mode === mode));
       link.classList.toggle('active', link.dataset.mode === mode);
@@ -520,16 +520,6 @@ finish.addEventListener('click', async () => {
   }
 
   const {restaurant, delivery, postcode, onlinePickup} = selection;
-  let posToken;
-  try { posToken = localStorage.getItem('bringness-pos-token'); } catch {}
-  const login = document.getElementById('pickupPosLogin');
-  if (!posToken) {
-    basketMessage.textContent = 'Bitte melde dich auf diesem Gerät als Betreiber an. Dein Warenkorb bleibt erhalten.';
-    login.hidden = false;
-    login.focus();
-    return;
-  }
-  login.hidden = true;
   let address;
   if (delivery && selection.mollieTestCheckout && !pendingOrder) {
     for (const field of Object.values(addressInputs)) {
@@ -555,12 +545,11 @@ finish.addEventListener('click', async () => {
   try {
     const endpoint = onlinePickup ? 'checkout' : selection.mollieTestCheckout ? 'test-checkout' : 'test-order';
     const response = await fetch('/api/v1/delivery-portal/'+endpoint,{
-      method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+posToken},body:JSON.stringify(pendingOrder)
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(pendingOrder)
     });
     const result = await response.json();
     if (!response.ok) {
-      if ([400,401,403,404,409].includes(response.status)) pendingOrder = null;
-      if ([401,403].includes(response.status)) login.hidden = false;
+      if ([400,401,403,404,409,415,429].includes(response.status)) pendingOrder = null;
       throw Error(result.error || 'Übertragung fehlgeschlagen.');
     }
     if (onlinePickup || selection.mollieTestCheckout) {
@@ -1136,7 +1125,7 @@ if (!hasSearch) {
 
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=mobile-checkout-20261204'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=guest-pickup-20261205'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
