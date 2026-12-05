@@ -102,14 +102,15 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   const path = url.pathname;
   if (path === '/api/v1/delivery-portal/test-order') {
     if (req.method !== 'POST') return json(res,405,{error:'Methode nicht erlaubt.'});
-    const actor = await owner(req,res,db);
-    if (!actor) return true;
+    if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) {
+      return json(res,415,{error:'Ungültiges Anfrageformat.'});
+    }
     const input = await readJsonObject(req,{maxBytes:16000});
     const restaurantId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
     const items = input.items;
-    if (input.restaurantId !== restaurantId || input.mode !== 'pickup' || !postcode.test(input.postcode ?? '') ||
-        !id.test(input.requestId ?? '') || !Array.isArray(items) || !items.length || items.length > 20 ||
-        items.some(item => !item || !id.test(item.id ?? '') || !Number.isInteger(item.qty) || item.qty < 1 || item.qty > 99) ||
+    if (input.restaurantId !== restaurantId || input.mode !== 'pickup' || typeof input.postcode !== 'string' || !postcode.test(input.postcode) ||
+        typeof input.requestId !== 'string' || !id.test(input.requestId) || !Array.isArray(items) || !items.length || items.length > 20 ||
+        items.some(item => typeof item?.id !== 'string' || !id.test(item.id) || !Number.isInteger(item.qty) || item.qty < 1 || item.qty > 99) ||
         new Set(items.map(item => item.id.toLowerCase())).size !== items.length) {
       return json(res,400,{error:'Ungültige Testbestellung.'});
     }
@@ -118,15 +119,19 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     try {
       await client.query('BEGIN');
       const shop = (await client.query(`
-        SELECT s.settings FROM pos_delivery_catalog s JOIN restaurants r ON r.id=s.restaurant_id
-        WHERE r.id=$1 AND r.company_id=$2 FOR UPDATE OF s`,[restaurantId,actor.company_id])).rows[0];
+        SELECT settings FROM pos_delivery_catalog
+        WHERE restaurant_id=$1 FOR UPDATE`,[restaurantId])).rows[0];
       if (!shop) return json(res,404,{error:'Testbetrieb nicht verfügbar.'});
       const previous = (await client.query(`
         SELECT id,pickup_number FROM orders
         WHERE restaurant_id=$1 AND source='shop_pickup_test' AND guest_request_id=$2`,[restaurantId,input.requestId])).rows[0];
       if (previous) return json(res,200,{orderId:previous.id,number:orderNumber(previous)});
+      const recent = (await client.query(`
+        SELECT count(*)::int AS count FROM orders
+        WHERE restaurant_id=$1 AND source='shop_pickup_test' AND created_at>now()-interval '1 minute'`,[restaurantId])).rows[0];
+      if (recent.count >= 3) return json(res,429,{error:'Zu viele Testbestellungen. Bitte warte eine Minute und versuche es erneut.'});
       const settings = shop.settings;
-      if (!settings.enabled || !settings.pickup || settings.postcode !== input.postcode ||
+      if (!settings.enabled || settings.category !== 'essen' || !settings.pickup || settings.postcode !== input.postcode ||
           deliveryOpeningStatus(settings.hours)?.isOpen === false) {
         return json(res,409,{error:'Testbetrieb nimmt derzeit keine Abholbestellungen an.'});
       }
