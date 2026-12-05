@@ -266,7 +266,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     latitude:Number(url.searchParams.get('latitude') ?? NaN),
     longitude:Number(url.searchParams.get('longitude') ?? NaN)
   };
-  const addressPreview = Boolean(restaurantId && mode === 'delivery' && !validPoint(point) &&
+  const addressPreview = Boolean(mode === 'delivery' && !validPoint(point) &&
     url.searchParams.get('addressPreview') === '1');
   const {rows} = await db.query(`
     SELECT r.id,r.name, s.settings->'deliveryArea' AS "deliveryArea",
@@ -294,7 +294,8 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     ) menu ON true
     WHERE s.settings->>'enabled'='true' AND s.settings->>'category'=$3
       AND ($4::uuid IS NULL OR r.id=$4)
-      AND CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND ((s.settings->'zones') ? $1 OR (($5 OR $6) AND jsonb_typeof(s.settings->'deliveryArea')='object'))
+      AND CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND ((s.settings->'zones') ? $1 OR (jsonb_typeof(s.settings->'deliveryArea')='object' AND
+        ($5 OR ($6 AND ($4 IS NOT NULL OR substring(s.settings->'deliveryArea'->>'address' FROM ',[[:space:]]*([0-9]{5})[[:space:]]')=$1)))))
         ELSE s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 END
     ORDER BY r.name,r.id`,[zip,mode,category,restaurantId,validPoint(point),addressPreview]);
   const now = new Date();
