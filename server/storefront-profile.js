@@ -34,7 +34,7 @@ export async function handleStorefrontProfile(req,res,action,db,email,json) {
       db.query('SELECT id,label,postcode,latitude,longitude FROM storefront_addresses WHERE email=$1 ORDER BY label,id',[email]),
       db.query(`SELECT o.id,coalesce(lpad(o.pickup_number::text,greatest(3,length(o.pickup_number::text)),'0'),'') AS number,
         r.name AS shop, o.total_cents AS "totalCents", o.created_at AS "placedAt",
-        CASE WHEN o.qr_service_mode='pickup' THEN 'pickup' ELSE 'delivery' END AS mode,
+        CASE WHEN o.source='web_pickup' OR o.qr_service_mode='pickup' THEN 'pickup' ELSE 'delivery' END AS mode,
         (o.source='shop_pickup_test') AS test, o.status
         FROM storefront_customer_orders link JOIN orders o ON o.id=link.order_id
         JOIN restaurants r ON r.id=o.restaurant_id WHERE link.email=$1
