@@ -110,6 +110,11 @@ async function renderStorefront(restaurant, mode, postcode) {
     updateStorefrontAvailability(restaurant.openingStatus);
     const addressPrompt = document.getElementById('shopDeliveryAddressPrompt');
     addressPrompt.hidden = !needsAddress;
+    form.dataset.requireDeliveryAddress = String(needsAddress);
+    if (needsAddress) form.querySelector('.search-row > button').textContent = 'Lieferadresse prüfen';
+    if (restaurant.deliveryAddressOutsideArea) {
+      addressPrompt.textContent = 'Adresse liegt außerhalb des Liefergebiets. Andere Adresse auswählen';
+    }
     document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
@@ -266,6 +271,10 @@ async function renderStorefront(restaurant, mode, postcode) {
       restoreShopBasket(restaurant, delivery, postcode, menu, checkout);
       renderBasket();
     }
+    if (restaurant.deliveryAddressOutsideArea) {
+      addressPrompt.click();
+      document.getElementById('addressMessage').textContent = 'Diese Adresse liegt außerhalb des Liefergebiets. Wähle bitte eine andere Lieferadresse.';
+    }
   } catch {
     if (requestVersion !== storefrontRequestVersion) return;
     status.textContent = foodShop
@@ -298,7 +307,7 @@ function closePickupConfirmation() {
   document.body.classList.remove('pickup-order-confirmed');
   tracking.hidden = true;
   document.getElementById('pickupConfirmationDetails').hidden = true;
-  document.getElementById('shopProductQuery')?.focus();
+  (document.getElementById('shopProductQuery') ?? document.querySelector('#orderingMenu summary'))?.focus();
 }
 document.getElementById('pickupConfirmationClose').addEventListener('click', closePickupConfirmation);
 document.getElementById('pickupConfirmationBack').addEventListener('click', closePickupConfirmation);
@@ -310,6 +319,62 @@ function showOrderConfirmation(orderId,orderNumber) {
   trackingNumber.textContent = 'Bestellnummer: ' + (orderNumber || orderId);
   trackingNumber.hidden = false;
 }
+const orderHistory = document.getElementById('orderHistory');
+const orderHistoryKey = 'bringness-order-history';
+let testOrders = [];
+try {
+  const saved = JSON.parse(sessionStorage.getItem(orderHistoryKey));
+  if (Array.isArray(saved)) testOrders = saved.slice(0,30);
+} catch {}
+
+function showTestConfirmation(order) {
+  const delivery = order.mode === 'delivery';
+  trackingHeading.textContent = 'Danke für Ihre Bestellung!';
+  trackingNumber.textContent = 'Ihre Bestellnummer: ' + order.number;
+  trackingNumber.hidden = false;
+  trackingText.textContent = delivery
+    ? 'Ihre Test-Lieferbestellung ist in der Küche eingegangen. Es wurde kein Geld abgebucht.'
+    : 'Ihre Test-Abholbestellung ist eingegangen. Es wurde kein Geld abgebucht.';
+  document.getElementById('orderConfirmationShopLabel').textContent = delivery ? 'Testbetrieb' : 'Abholung bei';
+  document.getElementById('orderConfirmationTotalLabel').textContent = 'Testbestellwert';
+  document.getElementById('pickupConfirmationShop').textContent = order.shop;
+  document.getElementById('pickupConfirmationTotal').textContent = money.format(order.totalCents / 100);
+  document.getElementById('pickupConfirmationDetails').hidden = false;
+  tracking.hidden = false;
+  document.body.classList.add('pickup-order-confirmed');
+  trackingHeading.focus();
+  tracking.scrollIntoView?.({block:'start'});
+}
+
+function openOrderHistory() {
+  document.getElementById('orderingMenu').open = false;
+  document.getElementById('orderHistoryEmpty').hidden = testOrders.length > 0;
+  const list = document.getElementById('orderHistoryList');
+  list.replaceChildren();
+  for (const order of testOrders) {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Bestellung ' + order.number + ' · ' + order.shop + ' · ' +
+      (order.mode === 'delivery' ? 'Lieferung' : 'Abholung') + ' · ' + money.format(order.totalCents / 100);
+    button.onclick = () => {
+      orderHistory.close();
+      showTestConfirmation(order);
+    };
+    row.append(button);
+    if (Number.isFinite(order.placedAt)) {
+      const date = document.createElement('p');
+      date.textContent = new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'})
+        .format(order.placedAt);
+      row.append(date);
+    }
+    list.append(row);
+  }
+  orderHistory.showModal();
+}
+document.getElementById('menuOrderHistory').onclick = openOrderHistory;
+document.getElementById('confirmationHistory').onclick = openOrderHistory;
+
 const trackingKey = 'bringness.portal.testTracking';
 const statusLabels = {
   open:'Eingegangen',kitchen:'Angenommen',preparing:'In Zubereitung',ready:'Abholbereit',
@@ -563,25 +628,15 @@ finish.addEventListener('click', async event => {
     if (typeof result.number !== 'string' || !result.number.trim()) throw Error();
     clearTimeout(trackingTimer);
     tracked = null;
-    trackingHeading.textContent = 'Danke für Ihre Bestellung!';
-    trackingNumber.textContent = 'Ihre Bestellnummer: ' + result.number;
-    trackingNumber.hidden = false;
-    trackingText.textContent = delivery
-      ? 'Ihre Test-Lieferbestellung ist in der Küche eingegangen. Es wurde kein Geld abgebucht.'
-      : 'Ihre Abholbestellung ist eingegangen. Es wurde kein Geld abgebucht.';
-    document.getElementById('orderConfirmationShopLabel').textContent = delivery ? 'Testbetrieb' : 'Abholung bei';
-    document.getElementById('orderConfirmationTotalLabel').textContent = delivery ? 'Testbestellwert' : 'Bei Abholung zu zahlen';
-    document.getElementById('pickupConfirmationShop').textContent = restaurant.name;
-    document.getElementById('pickupConfirmationTotal').textContent = money.format(pendingOrder.expectedTotalCents / 100);
-    document.getElementById('pickupConfirmationDetails').hidden = false;
-    tracking.hidden = false;
-    document.body.classList.add('pickup-order-confirmed');
+    const completedOrder = {id:result.orderId,number:result.number,shop:restaurant.name,
+      mode:pendingOrder.mode,totalCents:pendingOrder.expectedTotalCents,placedAt:Date.now()};
+    testOrders = [completedOrder,...testOrders.filter(order => order.id !== completedOrder.id)].slice(0,30);
+    try { sessionStorage.setItem(orderHistoryKey,JSON.stringify(testOrders)); } catch {}
+    showTestConfirmation(completedOrder);
     pendingOrder = null;
     selection = null;
     quantities.clear();
     status.textContent = '';
-    trackingHeading.focus();
-    tracking.scrollIntoView?.({block:'start'});
   } catch (error) {
     basketMessage.textContent = pendingOrder
       ? 'Antwort fehlt. Erneut klicken, um denselben Vorgang abzugleichen.'
@@ -1199,7 +1254,11 @@ function setupStorefrontUI() {
     document.body.classList.add('shop-location-open');
     const editor = document.getElementById('locationEditor');
     editor.open = true;
-    editor.querySelector('#addressSearch').focus();
+    const address = editor.querySelector('#addressSearch');
+    address.focus();
+    address.select();
+    const message = editor.querySelector('#addressMessage');
+    message.textContent = 'Gib Straße, Hausnummer und PLZ ein. Wähle die Adresse aus den Vorschlägen.';
   };
   document.getElementById('locationEditor').addEventListener('toggle', event => {
     if (!event.currentTarget.open) document.body.classList.remove('shop-location-open');
@@ -1278,7 +1337,17 @@ function updateStorefrontAvailability(opening) {
     notice.textContent=opening?.isOpen===true ? 'Der Shop ist geöffnet.' : 'Öffnungszeiten sind noch nicht hinterlegt. Bitte die Verfügbarkeit beim Shop prüfen.';
   }
 }
-function shopBasketKey(){return 'bringness-shop-basket:'+restaurantKey+':'+form.elements.mode.value+':'+initialPostcode;}
+function shopBasketKey(postcode = initialPostcode) {
+  return 'bringness-shop-basket:'+restaurantKey+':'+form.elements.mode.value+':'+postcode;
+}
+form.addEventListener('bringness:address-selected',event => {
+  const postcode = event.detail.postcode;
+  if (!restaurantKey || !quantities.size || postcode === initialPostcode || sending || pendingOrder) return;
+  try {
+    const draft = sessionStorage.getItem(shopBasketKey());
+    if (draft) sessionStorage.setItem(shopBasketKey(postcode),draft);
+  } catch {}
+});
 function saveShopBasket(){
   if (!restaurantKey || pendingOrder || sending) return;
   try {sessionStorage.setItem(shopBasketKey(),JSON.stringify([...quantities].map(([dish,qty])=>({id:String(dish.id??dish.name),qty}))));}catch{}

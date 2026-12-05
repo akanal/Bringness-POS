@@ -82,7 +82,11 @@ assert.deepEqual((await call(directoryUrl.replace('10551','10115'))).restaurants
 assert.equal(radiusPreview.delivery,false);
 assert.equal(radiusPreview.pickup,false);
 assert.deepEqual(radiusPreview.menu.map(item => item.id),[first]);
-assert.deepEqual((await call(publicUrl+'delivery&addressPreview=1&latitude=50&longitude=13.34')).restaurants,[]);
+const outsideShop = (await call(publicUrl+'delivery&addressPreview=1&latitude=50&longitude=13.34')).restaurants[0];
+assert.equal(outsideShop.delivery,false);
+assert.equal(outsideShop.deliveryAddressOutsideArea,true);
+assert.equal(outsideShop.requiresDeliveryAddress,true);
+assert.deepEqual((await call(directoryUrl+'&latitude=50&longitude=13.34')).restaurants,[]);
 assert.equal((await call(publicUrl+'delivery&latitude=52.53&longitude=13.34')).restaurants[0].delivery,true);
 await db.query("UPDATE sessions SET expires_at=now()-interval '1 second'");
 assert.equal((await call(privateUrl,{...config,version:1,enabled:false})).status,409);
@@ -292,6 +296,11 @@ assert.equal(finishWithoutAddress.textContent,'Lieferadresse auswählen');
 deliveryOnlyDocument.getElementById('locationEditor').open = false;
 finishWithoutAddress.click();
 assert.equal(deliveryOnlyDocument.getElementById('locationEditor').open,true);
+deliveryOnlyWindow.eval(storefront('address-search.js'));
+const deliveryAddressForm = deliveryOnlyDocument.getElementById('search');
+const onlyPostcode = new deliveryOnlyWindow.Event('submit',{cancelable:true,bubbles:true});
+assert.equal(deliveryAddressForm.dispatchEvent(onlyPostcode),false);
+assert.match(deliveryOnlyDocument.getElementById('addressMessage').textContent,/Straße, Hausnummer und PLZ/);
 deliveryOnlyWindow.close();
 
 const closedPage = new JSDOM(storefront('index.html'),{
@@ -445,6 +454,18 @@ assert.equal(sentDelivery.mode,'delivery');
 assert.deepEqual(sentDelivery.deliveryPoint,inRange.deliveryPoint);
 assert.match(testDeliveryDocument.getElementById('orderTrackingNumber').textContent,/Bestellnummer/);
 assert.match(testDeliveryDocument.getElementById('testTracking').textContent,/Test-Lieferbestellung/);
+const historyDialog = testDeliveryDocument.getElementById('orderHistory');
+historyDialog.showModal = () => { historyDialog.open = true; };
+historyDialog.close = () => { historyDialog.open = false; };
+testDeliveryDocument.getElementById('confirmationHistory').click();
+assert.equal(historyDialog.open,true);
+assert.match(historyDialog.textContent,/Bestellung.*Lieferung/);
+const savedHistory = testDeliveryWindow.sessionStorage.getItem('bringness-order-history');
+assert.equal(JSON.parse(savedHistory)[0].number,createdDelivery.number);
+assert.doesNotMatch(savedHistory,/latitude|longitude|10551/);
+testDeliveryDocument.querySelector('#orderHistoryList button').click();
+assert.equal(historyDialog.open,false);
+assert.match(testDeliveryDocument.getElementById('orderTrackingHeading').textContent,/Danke/);
 testDeliveryWindow.close();
 
 for (const status of ['open','failed','paid']) {

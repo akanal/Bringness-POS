@@ -797,3 +797,9 @@ body[data-category=save-taste] [hidden] {display:none!important}
 @media (max-width:480px) {
   #pickupConfirmationBack {width:100%;justify-content:center;align-items:center}
 }
+
+#orderHistory { width:min(34rem,calc(100% - 2rem)); max-height:85dvh; margin:auto; overflow:auto; }
+#orderHistory::backdrop { background:#17342a88; }
+#orderHistoryList { list-style:none; padding:0; }
+#orderHistoryList li { border-top:1px solid var(--line); padding:.75rem 0; }
+#orderHistoryList li button { text-align:start; }
