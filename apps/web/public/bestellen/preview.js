@@ -1100,7 +1100,7 @@ if (hasSearch) {
       if (!current.open) popovers.forEach(p => {if (p !== current) p.open = false;});
     });
   });
-  document.addEventListener('click',event => {if (!popovers.some(p=>p.contains(event.target))) closePopovers();});
+  document.addEventListener('click',event => {if (!event.target.closest('#shopDeliveryAddressPrompt') && !popovers.some(p=>p.contains(event.target))) closePopovers();});
   document.addEventListener('keydown',event => {if (event.key === 'Escape') {closePopovers(); document.getElementById('customerTools').hidden = true;}});
   const tools = document.getElementById('customerTools');
   const title = document.getElementById('customerToolsTitle');
@@ -1151,7 +1151,7 @@ function updateStorefrontModes(restaurant, mode, postcode) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=delivery-modes-20261205'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=delivery-address-button-20261205'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
@@ -1165,6 +1165,7 @@ function setupStorefrontUI() {
   addressPrompt.hidden = true;
   addressPrompt.textContent = 'Lieferadresse auswählen, um das Liefergebiet zu prüfen';
   addressPrompt.onclick = () => {
+    document.getElementById('orderingMenu').open = false;
     document.body.classList.add('shop-location-open');
     const editor = document.getElementById('locationEditor');
     editor.open = true;

@@ -177,3 +177,14 @@
 .storefront-page .ordering-modes:not(:has(a:not([hidden]))) { display:none; }
 .storefront-page #shopDeliveryAddressPrompt:not([hidden]) { margin-block:.75rem; }
 .storefront-page.shop-location-open header #orderingLocation { display:flex !important; }
+
+@media (max-width:700px) {
+  .storefront-page.shop-location-open #locationEditor #search {
+    position:fixed;
+    inset:4rem .75rem auto;
+    width:auto;
+    max-width:none;
+    max-height:calc(100dvh - 5rem);
+    overflow:auto;
+  }
+}

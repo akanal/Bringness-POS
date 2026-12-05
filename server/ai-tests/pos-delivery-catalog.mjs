@@ -239,7 +239,11 @@ assert.equal(deliveryOnlyDocument.getElementById('headerPickup').hidden,true);
 assert.equal(deliveryOnlyDocument.getElementById('headerDelivery').hidden,false);
 assert.match(deliveryOnlyDocument.getElementById('storefrontCategories').textContent,/Speisen/);
 assert.match(deliveryOnlyDocument.getElementById('storefrontMenu').textContent,/Artikel A/);
-assert.equal(deliveryOnlyDocument.getElementById('shopDeliveryAddressPrompt').hidden,false);
+const deliveryPrompt = deliveryOnlyDocument.getElementById('shopDeliveryAddressPrompt');
+assert.equal(deliveryPrompt.hidden,false);
+deliveryPrompt.click();
+assert.equal(deliveryOnlyDocument.getElementById('locationEditor').open,true);
+assert.equal(deliveryOnlyDocument.activeElement.id,'addressSearch');
 assert.equal(deliveryOnlyDocument.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').disabled,true);
 deliveryOnlyWindow.close();
 
