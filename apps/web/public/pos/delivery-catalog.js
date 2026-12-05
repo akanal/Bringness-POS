@@ -87,6 +87,11 @@
           <label>Stempel pro Karte <input type="number" name="loyaltyTarget" min="1" max="100" step="1"></label>
           <label>Prämie für eine volle Karte <input name="loyaltyReward" maxlength="160"></label>
         </details>
+        <details><summary>Prämie einlösen</summary>
+          <label>Prämiencode <input name="rewardCode" maxlength="20" autocomplete="off"></label>
+          <button type="button" data-redeem-reward>Code einlösen</button>
+          <p role="status" data-reward-result></p>
+        </details>
       </fieldset>
       </div>
       <div class="pos-delivery-footer">
@@ -97,11 +102,45 @@
     document.body.append(dialog);
     const form = dialog.querySelector('form');
     const fields = form.elements;
-    const status = dialog.querySelector('[role=status]');
+    const status = dialog.querySelector('.pos-delivery-footer [role=status]');
     const fieldset = dialog.querySelector('fieldset');
     const close = dialog.querySelector('.pos-delivery-heading button');
     const save = form.querySelector('button[type=submit]');
     close.onclick = () => dialog.close();
+    const redeem = form.querySelector('[data-redeem-reward]');
+    const rewardResult = form.querySelector('[data-reward-result]');
+    fields.rewardCode.addEventListener('keydown',event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      redeem.click();
+    });
+    redeem.onclick = async () => {
+      const code = fields.rewardCode.value.trim().toUpperCase();
+      if (!/^[A-F0-9]{20}$/.test(code)) {
+        rewardResult.textContent = 'Gib den 20-stelligen Prämiencode ein.';
+        return;
+      }
+      redeem.disabled = true;
+      rewardResult.textContent = 'Code wird geprüft …';
+      try {
+        if (window.ensurePersonnelAccess && !await window.ensurePersonnelAccess()) {
+          rewardResult.textContent = 'Verwaltungs-PIN erforderlich.';
+          return;
+        }
+        if (!current()) return;
+        const response = await fetch('/api/v1/pos/delivery-reward',{
+          method:'POST',headers:{authorization:'Bearer '+session,'content-type':'application/json'},
+          body:JSON.stringify({restaurantId,code})
+        });
+        const result = await response.json();
+        if (!current()) return;
+        if (!response.ok) throw Error(result.error);
+        rewardResult.textContent = (result.alreadyRedeemed ? 'Bereits eingelöst: ' : 'Eingelöst: ') + result.reward;
+        fields.rewardCode.value = '';
+      } catch (error) {
+        rewardResult.textContent = error.message || 'Einlösung konnte nicht geprüft werden.';
+      } finally { redeem.disabled = false; }
+    };
     for (const button of form.querySelectorAll('[data-section]')) {
       const section = fieldset.querySelector('[data-target="' + button.dataset.section + '"]');
       button.addEventListener('click', () => {

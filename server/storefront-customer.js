@@ -44,7 +44,7 @@ export async function handleStorefrontCustomer(req,res,path,db,json) {
   if (action === 'session' && req.method === 'GET') {
     return json(res,200,{signedIn:Boolean(await storefrontCustomer(db,req))});
   }
-  if (['profile','favorite','address','stamp-card'].includes(action)) {
+  if (['profile','favorite','address','stamp-card','reward'].includes(action)) {
     const customer = await storefrontCustomer(db,req);
     if (!customer) return json(res,401,{error:'Bitte als Kunde anmelden.'});
     return handleStorefrontProfile(req,res,action,db,customer.email,json);

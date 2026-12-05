@@ -1,3 +1,4 @@
+import {issueReward,migrateStorefrontRewards,unusedStamps} from './storefront-rewards.js';
 import {readJsonObject} from './http-body.js';
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -20,6 +21,7 @@ export async function migrateStorefrontProfile(db) {
     target integer NOT NULL CHECK(target BETWEEN 1 AND 100), reward text NOT NULL,
     joined_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(email,restaurant_id)
   )`);
+  await migrateStorefrontRewards(db);
 }
 
 export async function handleStorefrontProfile(req,res,action,db,email,json) {
@@ -40,9 +42,7 @@ export async function handleStorefrontProfile(req,res,action,db,email,json) {
       db.query(`SELECT r.id,r.name,coalesce(card.target,(catalog.settings->'loyalty'->>'target')::int) AS target,
         coalesce(card.reward,catalog.settings->'loyalty'->>'reward') AS reward,
         (card.email IS NOT NULL) AS joined,
-        (SELECT count(*)::int FROM storefront_customer_orders link JOIN orders o ON o.id=link.order_id
-         WHERE link.email=$1 AND o.restaurant_id=r.id AND o.status='paid' AND o.source<>'shop_pickup_test'
-           AND o.created_at>=card.joined_at) AS stamps
+        ${unusedStamps} AS stamps
         FROM restaurants r LEFT JOIN pos_delivery_catalog catalog ON catalog.restaurant_id=r.id
         LEFT JOIN storefront_stamp_cards card ON card.restaurant_id=r.id AND card.email=$1
         WHERE card.email IS NOT NULL OR (catalog.settings->>'enabled'='true' AND jsonb_typeof(catalog.settings->'loyalty')='object')
@@ -85,6 +85,10 @@ export async function handleStorefrontProfile(req,res,action,db,email,json) {
         AND jsonb_typeof(settings->'loyalty')='object'
       ON CONFLICT DO NOTHING RETURNING restaurant_id`,[email,input.id]);
     if (!result.rows.length) return json(res,409,{error:'Die Karte ist bereits aktiv oder derzeit nicht verfügbar.'});
+  } else if (action === 'reward') {
+    if (!uuid.test(input.id ?? '')) return json(res,400,{error:'Ungültige Stempelkarte.'});
+    const code = await issueReward(db,email,input.id);
+    return code ? json(res,200,{code}) : json(res,409,{error:'Für diese Prämie fehlen Stempel.'});
   } else return json(res,405,{error:'Methode nicht erlaubt.'});
   return json(res,200,{ok:true});
 }

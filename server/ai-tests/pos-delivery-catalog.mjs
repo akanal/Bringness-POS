@@ -188,6 +188,26 @@ assert.equal(otherProfile.cards[0].joined,false);
 assert.equal((await call(testOrderUrl,inRange,false,'POST',otherCookie)).status,409);
 assert.equal((await call(customerUrl+'address',{id:ownProfile.addresses[0].id,remove:true},false,'POST',otherCookie)).status,200);
 assert.equal((await call(profileUrl,undefined,false)).addresses.length,2);
+const rewardPayload = {id:testId};
+const rewardUrl = '/api/v1/pos/delivery-reward';
+assert.equal((await call(customerUrl+'reward',rewardPayload,false,'POST')).status,409);
+for (let index=0; index<2; index++) {
+  const {id} = (await db.query("INSERT INTO orders(restaurant_id,source,status,total_cents) VALUES($1,'web','paid',600) RETURNING id",[testId])).rows[0];
+  await db.query("INSERT INTO storefront_customer_orders(order_id,email) VALUES($1,'customer@example.test')",[id]);
+}
+const issuedReward = await call(customerUrl+'reward',rewardPayload,false,'POST');
+assert.match(issuedReward.code,/^[0-9A-F]{20}$/);
+assert.deepEqual(await call(customerUrl+'reward',rewardPayload,false,'POST'),issuedReward);
+assert.equal((await call(customerUrl+'reward',rewardPayload,false,'POST',otherCookie)).status,409);
+assert.equal((await call(rewardUrl,{restaurantId:testId,code:issuedReward.code},true,'POST')).status,409);
+await db.query("UPDATE sessions SET expires_at=now()+interval '1 day'");
+assert.equal((await call(rewardUrl,{restaurantId:restaurantId,code:issuedReward.code},true,'POST')).status,409);
+assert.deepEqual(await call(rewardUrl,{restaurantId:testId,code:issuedReward.code},true,'POST'),
+  {status:200,reward:'Ein Getränk',alreadyRedeemed:false});
+assert.deepEqual(await call(rewardUrl,{restaurantId:testId,code:issuedReward.code},true,'POST'),
+  {status:200,reward:'Ein Getränk',alreadyRedeemed:true});
+assert.equal((await call(profileUrl,undefined,false)).cards[0].stamps,0);
+assert.equal((await call(customerUrl+'reward',rewardPayload,false,'POST')).status,409);
 assert.equal((await call(customerUrl+'logout',{},false,'POST')).signedIn,false);
 assert.equal((await call(customerUrl+'session',undefined,false)).signedIn,false);
 assert.equal((await call(testOrderUrl,orderInput,false,'POST')).status,401);
