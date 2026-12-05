@@ -73,6 +73,12 @@ assert.deepEqual((await call(publicUrl+'pickup')).restaurants,[]);
 assert.deepEqual((await call(publicUrl+'delivery')).restaurants,[]);
 const radiusPreview = (await call(publicUrl+'delivery&addressPreview=1')).restaurants[0];
 assert.equal(radiusPreview.requiresDeliveryAddress,true);
+const directoryUrl = publicUrl.replace('&restaurantId='+restaurantId,'')+'delivery&addressPreview=1';
+const radiusList = (await call(directoryUrl)).restaurants;
+assert.equal(radiusList[0].id,restaurantId);
+assert.equal(radiusList[0].requiresDeliveryAddress,true);
+assert.equal(radiusList[0].menu,null);
+assert.deepEqual((await call(directoryUrl.replace('10551','10115'))).restaurants,[]);
 assert.equal(radiusPreview.delivery,false);
 assert.equal(radiusPreview.pickup,false);
 assert.deepEqual(radiusPreview.menu.map(item => item.id),[first]);
@@ -219,6 +225,23 @@ await new Promise(resolve => setTimeout(resolve,0));
 assert.deepEqual(catalogRequests,[null,restaurantId]);
 assert.match(aliasPage.window.document.querySelector('#storefrontMenu').textContent,/Artikel A/);
 aliasPage.window.close();
+
+const directoryPage = new JSDOM(storefront('index.html'),{
+  url:'https://bringness.de/bestellen/?mode=pickup&postcode=10551',
+  runScripts:'outside-only'
+});
+directoryPage.window.fetch = async path => {
+  const params = new URL(path,directoryPage.window.location.href).searchParams;
+  if (params.get('mode') === 'pickup') return {ok:true,json:async()=>({restaurants:[]})};
+  assert.equal(params.get('addressPreview'),'1');
+  return {ok:true,json:async()=>({restaurants:radiusList})};
+};
+directoryPage.window.eval(storefront('preview.js'));
+await new Promise(resolve => setTimeout(resolve,0));
+const directoryDocument = directoryPage.window.document;
+assert.equal(directoryDocument.getElementById('restaurantArrows').hidden,false);
+assert.equal(new URL(directoryDocument.querySelector('.restaurant-shop-link').href).searchParams.get('mode'),'delivery');
+directoryPage.window.close();
 
 const deliveryOnlyPage = new JSDOM(storefront('index.html'),{
   url:'https://bringness.de/bestellen/?mode=pickup&postcode=10551&restaurant='+restaurantId,

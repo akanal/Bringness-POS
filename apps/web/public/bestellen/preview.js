@@ -658,7 +658,7 @@ async function searchSaveTaste(postcode) {
 
 async function search() {
   let { mode, postcode } = Object.fromEntries(new FormData(form));
-  const delivery = mode === 'delivery';
+  let delivery = mode === 'delivery';
   results.replaceChildren();
   if (saveTaste) return searchSaveTaste(postcode);
   status.textContent = 'Restaurants werden gesucht …';
@@ -669,10 +669,8 @@ async function search() {
   const isTestShopName = name => name === samples[0].name || name === 'Bringness Testbetrieb';
   async function loadCatalog(restaurantId, orderMode = mode) {
     const query = new URLSearchParams({postcode,mode:orderMode,category});
-    if (restaurantId) {
-      query.set('restaurantId',restaurantId);
-      if (orderMode === 'delivery') query.set('addressPreview','1');
-    }
+    if (restaurantId) query.set('restaurantId',restaurantId);
+    if (orderMode === 'delivery') query.set('addressPreview','1');
     try {
       const point = JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
       if (point?.postcode === postcode && Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
@@ -686,6 +684,7 @@ async function search() {
     return data.restaurants;
   }
   let matches;
+  let showingDeliveryInstead = false;
   try {
     if (modeDemo && postcode === modeDemoShop.postcode && !delivery) {
       matches = [modeDemoShop];
@@ -695,6 +694,14 @@ async function search() {
     } else {
       const shops = await loadCatalog(restaurantKey);
       matches = restaurantKey ? shops : [...shops, ...testShops.filter(() => demo && !shops.some(real => isTestShopName(real.name)))];
+    }
+    if (!restaurantKey && !delivery && !matches.length && !demo) {
+      const deliveryShops = await loadCatalog(null,'delivery');
+      matches = deliveryShops.filter(shop => shop.delivery === true || shop.requiresDeliveryAddress === true);
+      if (matches.length) {
+        mode = 'delivery';
+        delivery = showingDeliveryInstead = true;
+      }
     }
     const missingShop = !matches.length || matches[0] === testAlias;
     if (restaurantKey && missingShop && !modeDemo) {
@@ -723,7 +730,11 @@ async function search() {
     await renderStorefront(restaurant, mode, postcode);
     return;
   }
-  status.textContent = '';
+  status.textContent = showingDeliveryInstead
+    ? 'Für diese PLZ ist keine Abholung verfügbar. Hier sind die Shops mit Lieferung.'
+    : matches.some(shop => shop.requiresDeliveryAddress)
+      ? 'Öffne einen Shop und wähle deine Lieferadresse, um das Liefergebiet zu prüfen.'
+      : '';
 
   for (const restaurant of matches) {
     const card = document.createElement('article');
