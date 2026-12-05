@@ -44,9 +44,18 @@
     dialog.className = 'pos-delivery-dialog';
     dialog.innerHTML = `<form novalidate>
       <div class="pos-delivery-heading"><h2>Lieferdienst</h2><button type="button" aria-label="Schließen">×</button></div>
+      <nav class="pos-delivery-sections" aria-label="Lieferdienst-Einstellungen">
+        <button type="button" data-section="location">Standort</button>
+        <button type="button" data-section="fee">Lieferkosten</button>
+        <button type="button" data-section="images">Titelbild und Logo</button>
+        <button type="button" data-section="hours">Öffnungszeiten</button>
+        <button type="button" data-section="groups">Kategorien</button>
+        <button type="button" data-section="items">Artikel und Speisen</button>
+      </nav>
+      <div class="pos-delivery-scroll">
       <fieldset disabled class="pos-delivery-fields">
         <legend>Auf bringness.de anbieten</legend>
-        <label><input type="checkbox" name="enabled"> Standort veröffentlichen</label>
+        <label data-target="location"><input type="checkbox" name="enabled"> Standort veröffentlichen</label>
         <label>Shopkategorie <select name="category"><option value="essen">Essen</option><option value="lebensmittel">Lebensmittel</option><option value="kiosk">Kiosk &amp; Presse</option><option value="blumen">Blumen</option><option value="mode">Mode</option></select></label>
         <label><input type="checkbox" name="pickup"> Abholung</label>
         <label>PLZ des Abholstandorts <input name="postcode" inputmode="numeric" pattern="[0-9]{5}"></label>
@@ -56,16 +65,17 @@
         <p>Mit Radius wird die Entfernung zur ausgewählten Kundenadresse geprüft. Ohne Radius gelten die Liefer-PLZ.</p>
         <label>Liefer-PLZ (durch Komma oder Leerzeichen getrennt) <textarea name="zones" rows="2" maxlength="4000"></textarea></label>
         <label>Voraussichtliche Dauer (Min.) <input name="minutes" type="number" min="1" max="1440" required></label>
-        <label>Liefergebühr (€) <input name="feeCents" type="number" min="0" max="1000" step="0.01" required></label>
+        <label data-target="fee">Liefergebühr je Bestellung (€) <input name="feeCents" type="number" min="0" max="1000" step="0.01" required></label>
         <label>Mindestbestellwert für Lieferung (€) <input name="minimumCents" type="number" min="0" max="10000" step="0.01" required></label>
-        <details><summary>Shopbild &amp; Logo</summary><div data-shop-images></div></details>
-        <details><summary>Öffnungszeiten</summary>
+        <details data-target="images"><summary>Titelbild und Logo</summary><div data-shop-images></div></details>
+        <details data-target="hours"><summary>Öffnungszeiten</summary>
           <p>Berliner Ortszeit. Ein leeres Feld bedeutet Ruhetag. Ohne Einträge wird kein Öffnungsstatus angezeigt.</p>
           <div data-opening-hours></div>
         </details>
-        <details><summary>Kategorien</summary><div data-rules="groups"></div></details>
-        <details><summary>Einzelne Artikel</summary><div data-rules="items"></div></details>
+        <details data-target="groups"><summary>Kategorien veröffentlichen</summary><div data-rules="groups"></div></details>
+        <details data-target="items"><summary>Artikel und Speisen veröffentlichen</summary><div data-rules="items"></div></details>
       </fieldset>
+      </div>
       <div class="pos-delivery-footer">
         <p role="status">Einstellungen werden geladen …</p>
         <button class="primary" type="submit" disabled>Speichern</button>
@@ -79,6 +89,14 @@
     const close = dialog.querySelector('.pos-delivery-heading button');
     const save = form.querySelector('button[type=submit]');
     close.onclick = () => dialog.close();
+    for (const button of form.querySelectorAll('[data-section]')) {
+      const section = fieldset.querySelector('[data-target="' + button.dataset.section + '"]');
+      button.addEventListener('click', () => {
+        if (section.matches('details')) section.open = true;
+        section.scrollIntoView({block:'start'});
+        section.querySelector('summary,input')?.focus({preventScroll:true});
+      });
+    }
     let saving = false;
     dialog.addEventListener('close',() => dialog.remove(),{once:true});
     dialog.showModal();
@@ -147,7 +165,7 @@
       offerLabel.after(categoryLabel);
       const images = {};
       let processingImages = 0;
-      for (const [key,labelText,size] of [['cover','Shopbild',1280],['logo','Logo',400]]) {
+      for (const [key,labelText,size] of [['cover','Titelbild',1280],['logo','Logo',400]]) {
         const row = document.createElement('div');
         row.className = 'pos-delivery-image';
         const label = document.createElement('label');
@@ -265,7 +283,7 @@
       }
       form.addEventListener('input',refreshErrors);
       form.addEventListener('change',refreshErrors);
-      status.textContent = 'Artikelpreise werden aus der Kasse übernommen.';
+      status.textContent = 'Artikelpreise entsprechen den Kassenpreisen. Die Liefergebühr kommt pro Lieferbestellung hinzu.';
       fieldset.disabled = false;
       save.disabled = false;
       async function deliveryArea() {

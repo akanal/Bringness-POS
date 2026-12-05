@@ -1,10 +1,19 @@
 .pos-delivery-dialog { width:min(42rem,calc(100vw - 2rem)); max-height:85vh; box-sizing:border-box; padding:0; overflow:hidden; border:1px solid #dce5ee; border-radius:16px; background:#fff; color:#10263c; box-shadow:0 20px 60px #10263c33; }
 .pos-delivery-dialog::backdrop { background:#10263c66; }
-.pos-delivery-dialog > form { display:flex; flex-direction:column; max-height:83vh; margin:0; }
+.pos-delivery-dialog > form { display:flex; flex-direction:column; max-height:83vh; max-height:83dvh; margin:0; }
 .pos-delivery-heading,.pos-delivery-footer { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.9rem 1.25rem; background:#fff; }
 .pos-delivery-heading { border-bottom:1px solid #e4ebf2; }
 .pos-delivery-heading h2 { margin:0; font-size:1.35rem; letter-spacing:normal; }
-.pos-delivery-fields { display:grid; gap:.8rem; min-width:0; min-height:0; overflow:auto; padding:1rem 1.25rem; margin:0; border:0; background:#f8fbfd; }
+.pos-delivery-heading,.pos-delivery-footer,.pos-delivery-sections { flex-shrink:0; }
+.pos-delivery-sections { display:flex; flex-wrap:wrap; gap:.3rem; padding:.45rem 1.25rem; border-bottom:1px solid #e4ebf2; }
+.pos-delivery-sections button { min-height:36px; }
+.pos-delivery-scroll { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+@media (max-width:720px) {
+  .pos-delivery-sections { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding-inline:.75rem; }
+  .pos-delivery-sections button { white-space:normal; padding-inline:.25rem; min-height:44px; }
+  .pos-delivery-dialog .pos-delivery-footer { padding:.65rem .75rem; }
+}
+.pos-delivery-fields { display:grid; gap:.8rem; min-width:0; min-height:0; padding:1rem 1.25rem; margin:0; border:0; background:#f8fbfd; }
 .pos-delivery-fields legend { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); }
 .pos-delivery-fields label { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
 .pos-delivery-fields :is(select,input:not([type=checkbox]),textarea) { box-sizing:border-box; max-width:100%; min-width:0; padding:7px 9px; font:inherit; border:1px solid #d4dfe8; border-radius:8px; background:#fff; color:#10263c; }
