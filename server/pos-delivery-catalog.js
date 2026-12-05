@@ -108,7 +108,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     const input = await readJsonObject(req,{maxBytes:16000});
     const restaurantId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
     const items = input.items;
-    if (input.restaurantId !== restaurantId || input.mode !== 'pickup' || typeof input.postcode !== 'string' || !postcode.test(input.postcode) ||
+    if (input.restaurantId !== restaurantId || !modes.includes(input.mode) || typeof input.postcode !== 'string' || !postcode.test(input.postcode) ||
         typeof input.requestId !== 'string' || !id.test(input.requestId) || !Array.isArray(items) || !items.length || items.length > 20 ||
         items.some(item => typeof item?.id !== 'string' || !id.test(item.id) || !Number.isInteger(item.qty) || item.qty < 1 || item.qty > 99) ||
         new Set(items.map(item => item.id.toLowerCase())).size !== items.length) {
@@ -131,30 +131,39 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         WHERE restaurant_id=$1 AND source='shop_pickup_test' AND created_at>now()-interval '1 minute'`,[restaurantId])).rows[0];
       if (recent.count >= 3) return json(res,429,{error:'Zu viele Testbestellungen. Bitte warte eine Minute und versuche es erneut.'});
       const settings = shop.settings;
-      if (!settings.enabled || settings.category !== 'essen' || !settings.pickup || settings.postcode !== input.postcode ||
+      const delivery = input.mode === 'delivery';
+      const eligible = delivery
+        ? settings.delivery && (settings.deliveryArea
+          ? validPoint(input.deliveryPoint) && validPoint(settings.deliveryArea) &&
+            distanceKm(settings.deliveryArea,input.deliveryPoint) <= settings.deliveryArea.radiusKm
+          : settings.zones?.includes(input.postcode))
+        : settings.pickup && settings.postcode === input.postcode;
+      if (!settings.enabled || settings.category !== 'essen' || !eligible ||
           deliveryOpeningStatus(settings.hours)?.isOpen === false) {
-        return json(res,409,{error:'Testbetrieb nimmt derzeit keine Abholbestellungen an.'});
+        return json(res,409,{error:'Testbestellung für diese Bestellart oder Adresse nicht verfügbar.'});
       }
       const ids = items.map(item => item.id.toLowerCase());
       const rows = (await client.query(`
         SELECT p.id,p.name,p.price_cents,p.tax_rate ${products}
         WHERE p.restaurant_id=$1 AND p.id=ANY($2::uuid[]) AND ${visible}
-          AND coalesce($3::jsonb->'items'->>p.id::text,$3::jsonb->'groups'->>c.id::text) IN ('pickup','both')
-        FOR SHARE OF p`,[restaurantId,ids,JSON.stringify(settings)])).rows;
+          AND coalesce($3::jsonb->'items'->>p.id::text,$3::jsonb->'groups'->>c.id::text) IN ($4,'both')
+        FOR SHARE OF p`,[restaurantId,ids,JSON.stringify(settings),input.mode])).rows;
       if (rows.length !== items.length) return json(res,409,{error:'Ein Artikel ist nicht mehr verfügbar.'});
       const byId = new Map(rows.map(row => [row.id,row]));
       const cart = items.map((item,index) => ({...byId.get(ids[index]),productId:ids[index],qty:item.qty}));
       const rules = (await client.query('SELECT * FROM pos_deposit_rules WHERE product_id=ANY($1::uuid[]) FOR SHARE',[ids])).rows;
       const deposits = depositQuote(rules,cart);
-      const total = cart.reduce((sum,item) => sum + item.price_cents * item.qty,0) +
-        deposits.reduce((sum,line) => sum + line.totalCents,0);
+      const subtotal = cart.reduce((sum,item) => sum + item.price_cents * item.qty,0);
+      if (delivery && subtotal < settings.minimumCents) return json(res,409,{error:'Mindestbestellwert nicht erreicht.'});
+      const total = subtotal + deposits.reduce((sum,line) => sum + line.totalCents,0) +
+        (delivery ? settings.feeCents : 0);
       if (total <= 0 || total > 100000000 || total !== input.expectedTotalCents) {
         return json(res,409,{error:'Die Warenkorbsumme hat sich geändert. Bitte lade die Seite neu.'});
       }
       const order = (await client.query(`
         INSERT INTO orders(restaurant_id,source,status,total_cents,guest_request_id,qr_service_mode)
-        VALUES($1,'shop_pickup_test','open',$2,$3,'pickup') RETURNING id,pickup_number`,
-      [restaurantId,total,input.requestId])).rows[0];
+        VALUES($1,'shop_pickup_test','open',$2,$3,$4) RETURNING id,pickup_number`,
+      [restaurantId,total,input.requestId,delivery ? 'restaurant' : 'pickup'])).rows[0];
       await client.query("SELECT set_config('bringness.deposit_checkout','yes',true)");
       for (const item of cart) {
         await client.query(`INSERT INTO order_items(order_id,product_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity)

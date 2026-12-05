@@ -121,6 +121,21 @@ for (let index = 0; index < 2; index++) {
 }
 assert.equal((await call(testOrderUrl,{...orderInput,requestId:randomUUID()},false,'POST')).status,429);
 assert.equal((await call(testOrderUrl,orderInput,false,'POST')).status,200);
+await db.query("UPDATE orders SET created_at=now()-interval '2 minutes'");
+await db.query("UPDATE pos_delivery_catalog SET settings=settings || $2::jsonb WHERE restaurant_id=$1",[testId,{
+  delivery:true,feeCents:100,minimumCents:500,zones:[],
+  deliveryArea:{radiusKm:3,latitude:52.53,longitude:13.34,address:'Stromstraße 56, 10551 Berlin'},
+  items:{[testProduct]:'both'}
+}]);
+const deliveryOrder = {...orderInput,requestId:randomUUID(),mode:'delivery',expectedTotalCents:748};
+assert.equal((await call(testOrderUrl,deliveryOrder,false,'POST')).status,409);
+assert.equal((await call(testOrderUrl,{...deliveryOrder,deliveryPoint:{latitude:50,longitude:13.34}},false,'POST')).status,409);
+const inRange = {...deliveryOrder,deliveryPoint:{latitude:52.53,longitude:13.34}};
+const createdDelivery = await call(testOrderUrl,inRange,false,'POST');
+assert.equal(createdDelivery.status,201);
+assert.deepEqual((await db.query('SELECT status,qr_service_mode,total_cents FROM orders WHERE id=$1',[createdDelivery.orderId])).rows,
+  [{status:'open',qr_service_mode:'restaurant',total_cents:748}]);
+assert.deepEqual(await call(testOrderUrl,inRange,false,'POST'),{...createdDelivery,status:200});
 await db.close();
 console.log('POS delivery catalogue: defaults, tenant, revision, mode rules, live prices and stock passed.');
 
@@ -271,7 +286,12 @@ const addBeforeAddress = deliveryOnlyDocument.querySelector('.shop-product butto
 assert.equal(addBeforeAddress.disabled,false);
 addBeforeAddress.click();
 assert.match(deliveryOnlyDocument.getElementById('basketTotal').textContent,/Gesamt/);
-assert.equal(deliveryOnlyDocument.getElementById('finishDemo').disabled,true);
+const finishWithoutAddress = deliveryOnlyDocument.getElementById('finishDemo');
+assert.equal(finishWithoutAddress.disabled,false);
+assert.equal(finishWithoutAddress.textContent,'Lieferadresse auswählen');
+deliveryOnlyDocument.getElementById('locationEditor').open = false;
+finishWithoutAddress.click();
+assert.equal(deliveryOnlyDocument.getElementById('locationEditor').open,true);
 deliveryOnlyWindow.close();
 
 const closedPage = new JSDOM(storefront('index.html'),{
@@ -399,6 +419,33 @@ assert.equal(testPickupDocument.querySelector('#testTracking').hidden,true);
 assert.equal(testPickupDocument.body.classList.contains('pickup-order-confirmed'),false);
 assert.equal(testPickupDocument.activeElement.id,'shopProductQuery');
 testPickupWindow.close();
+
+const {window:testDeliveryWindow} = new JSDOM(storefront('index.html'),{
+  url:'https://bringness.de/bestellen/?mode=delivery&postcode=10551&restaurant='+testId,
+  runScripts:'outside-only'
+});
+testDeliveryWindow.sessionStorage.setItem('bringness-delivery-point',JSON.stringify({postcode:'10551',...inRange.deliveryPoint}));
+let sentDelivery;
+testDeliveryWindow.fetch = async (path,options) => {
+  if (path === testOrderUrl) {
+    sentDelivery = JSON.parse(options.body);
+    return {ok:true,json:async()=>createdDelivery};
+  }
+  return {ok:true,json:async()=>({restaurants:[{...delivery,id:testId}]})};
+};
+testDeliveryWindow.eval(storefront('preview.js'));
+await new Promise(resolve=>setTimeout(resolve,0));
+const testDeliveryDocument = testDeliveryWindow.document;
+testDeliveryDocument.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').click();
+const finishDelivery = testDeliveryDocument.getElementById('finishDemo');
+assert.equal(finishDelivery.disabled,false);
+finishDelivery.click();
+await new Promise(resolve=>setTimeout(resolve,0));
+assert.equal(sentDelivery.mode,'delivery');
+assert.deepEqual(sentDelivery.deliveryPoint,inRange.deliveryPoint);
+assert.match(testDeliveryDocument.getElementById('orderTrackingNumber').textContent,/Bestellnummer/);
+assert.match(testDeliveryDocument.getElementById('testTracking').textContent,/Test-Lieferbestellung/);
+testDeliveryWindow.close();
 
 for (const status of ['open','failed','paid']) {
   const {window} = new JSDOM(storefront('index.html'),{

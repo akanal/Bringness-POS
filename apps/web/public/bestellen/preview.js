@@ -98,9 +98,9 @@ async function renderStorefront(restaurant, mode, postcode) {
 
   try {
     const menu = restaurant.menu;
-    const testPickup = !demo && foodShop && restaurant.id === orderingTestShopId && !delivery;
+    const testOrder = !demo && foodShop && restaurant.id === orderingTestShopId;
     const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
-    const checkout = {basketPreview: needsAddress || (!demo && !testPickup)};
+    const checkout = {basketPreview: needsAddress || (!demo && !testOrder)};
     const offer = document.getElementById('shopOffer');
     if (offer) {
       offer.hidden = !restaurant.offer;
@@ -110,7 +110,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     updateStorefrontAvailability(restaurant.openingStatus);
     const addressPrompt = document.getElementById('shopDeliveryAddressPrompt');
     addressPrompt.hidden = !needsAddress;
-    document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testPickup ? 'Testabholung. Die Bestellung erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
+    document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
     const cover = document.getElementById('storefrontCover');
@@ -499,15 +499,22 @@ function renderBasket() {
   document.getElementById('basketMinimum').textContent = missing
     ? 'Zum Mindestbestellwert fehlen ' + money.format(missing / 100) + '.' : '';
   document.getElementById('basketHeading').textContent = restaurantKey || selection.onlinePickup ? 'Warenkorb' : 'Testwarenkorb';
-  finish.textContent = selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
+  const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
+  finish.textContent = needsAddress ? 'Lieferadresse auswählen' : selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
   finish.hidden = false;
-  finish.disabled = selection.basketPreview || sending || Boolean(missing) || (Boolean(restaurantKey) && shopClosed);
+  finish.disabled = (selection.basketPreview && !needsAddress) || sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && shopClosed);
   if (restaurantKey) saveShopBasket();
   document.getElementById('basketPreviewNotice').hidden = !selection.basketPreview;
 }
 
-finish.addEventListener('click', async () => {
-  if (basket.hidden || finish.disabled || sending || selection.basketPreview || (restaurantKey && shopClosed)) return;
+finish.addEventListener('click', async event => {
+  if (basket.hidden || finish.disabled || sending || (restaurantKey && shopClosed)) return;
+  if (selection.restaurant.requiresDeliveryAddress) {
+    event.stopPropagation();
+    document.getElementById('shopDeliveryAddressPrompt').click();
+    return;
+  }
+  if (selection.basketPreview) return;
   if (demo) {
     basketMessage.textContent = 'Testbestellung abgeschlossen. Es wird nichts bezahlt oder an das Restaurant gesendet.';
     finish.disabled = true;
@@ -530,6 +537,7 @@ finish.addEventListener('click', async () => {
     requestId:crypto.randomUUID(), restaurantId:restaurant.id, postcode,
     mode:delivery ? 'delivery' : 'pickup',
     address,
+    deliveryPoint: delivery ? savedDeliveryPoint(postcode) : undefined,
     items:[...quantities].map(([dish,qty])=>({id:dish.id,qty})),
     expectedTotalCents:[...quantities].reduce((sum,[dish,qty])=>sum+(dish.cents+(dish.depositCents ?? 0))*qty,0) +
       (delivery ? restaurant.feeCents : 0)
@@ -558,7 +566,11 @@ finish.addEventListener('click', async () => {
     trackingHeading.textContent = 'Danke für Ihre Bestellung!';
     trackingNumber.textContent = 'Ihre Bestellnummer: ' + result.number;
     trackingNumber.hidden = false;
-    trackingText.textContent = 'Ihre Abholbestellung ist eingegangen. Es wurde kein Geld abgebucht.';
+    trackingText.textContent = delivery
+      ? 'Ihre Test-Lieferbestellung ist in der Küche eingegangen. Es wurde kein Geld abgebucht.'
+      : 'Ihre Abholbestellung ist eingegangen. Es wurde kein Geld abgebucht.';
+    document.getElementById('orderConfirmationShopLabel').textContent = delivery ? 'Testbetrieb' : 'Abholung bei';
+    document.getElementById('orderConfirmationTotalLabel').textContent = delivery ? 'Testbestellwert' : 'Bei Abholung zu zahlen';
     document.getElementById('pickupConfirmationShop').textContent = restaurant.name;
     document.getElementById('pickupConfirmationTotal').textContent = money.format(pendingOrder.expectedTotalCents / 100);
     document.getElementById('pickupConfirmationDetails').hidden = false;
@@ -656,6 +668,15 @@ async function searchSaveTaste(postcode) {
   }
 }
 
+function savedDeliveryPoint(postcode) {
+  try {
+    const point = JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
+    if (point?.postcode === postcode && Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
+      return {latitude:point.latitude,longitude:point.longitude};
+    }
+  } catch {}
+}
+
 async function search() {
   let { mode, postcode } = Object.fromEntries(new FormData(form));
   let delivery = mode === 'delivery';
@@ -671,13 +692,11 @@ async function search() {
     const query = new URLSearchParams({postcode,mode:orderMode,category});
     if (restaurantId) query.set('restaurantId',restaurantId);
     if (orderMode === 'delivery') query.set('addressPreview','1');
-    try {
-      const point = JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
-      if (point?.postcode === postcode && Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
-        query.set('latitude',point.latitude);
-        query.set('longitude',point.longitude);
-      }
-    } catch {}
+    const point = savedDeliveryPoint(postcode);
+    if (point) {
+      query.set('latitude',point.latitude);
+      query.set('longitude',point.longitude);
+    }
     const response = await fetch('/api/v1/delivery-catalog?' + query);
     const data = await response.json();
     if (!response.ok || !Array.isArray(data.restaurants)) throw Error(data.error);
