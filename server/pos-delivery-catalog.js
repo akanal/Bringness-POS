@@ -275,8 +275,8 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     latitude:Number(url.searchParams.get('latitude') ?? NaN),
     longitude:Number(url.searchParams.get('longitude') ?? NaN)
   };
-  const addressPreview = Boolean(mode === 'delivery' && !validPoint(point) &&
-    url.searchParams.get('addressPreview') === '1');
+  const addressPreview = mode === 'delivery' && url.searchParams.get('addressPreview') === '1' &&
+    (Boolean(restaurantId) || !validPoint(point));
   const {rows} = await db.query(`
     SELECT r.id,r.name, s.settings->'deliveryArea' AS "deliveryArea",
       (s.settings->>'delivery'='true' AND menu.delivery) AS "deliveryEnabled", (s.settings->>'minutes')::int AS minutes,
@@ -313,7 +313,9 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       row.delivery = Boolean(deliveryEnabled && validPoint(point) && validPoint(deliveryArea) &&
         distanceKm(deliveryArea,point) <= deliveryArea.radiusKm);
     }
-    return {...row, ...(addressPreview && deliveryArea && deliveryEnabled ? {requiresDeliveryAddress:true} : {}),
+    return {...row, ...(addressPreview && deliveryArea && deliveryEnabled && !row.delivery ? {
+      requiresDeliveryAddress:true, deliveryAddressOutsideArea:validPoint(point)
+    } : {}),
       openingStatus:deliveryOpeningStatus(hours,now)};
   }).filter(row => mode !== 'delivery' || row.delivery || row.requiresDeliveryAddress)});
 }

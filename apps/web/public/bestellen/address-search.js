@@ -112,7 +112,23 @@
   form.addEventListener('submit', event => {
     const value = input.value.trim();
     postcode.value = chosen?.label === value ? chosen.zip : readPostcode(value);
+    const selected = chosen?.label === value && chosen.point;
+    const needsAddress = form.dataset.requireDeliveryAddress === 'true' && form.elements.mode.value === 'delivery';
+    if (needsAddress && !selected) {
+      event.preventDefault();
+      if (!suggestions.hidden) {
+        message.textContent = 'Wähle die vollständige Lieferadresse aus den Vorschlägen.';
+        suggestions.querySelector('button')?.focus();
+      } else {
+        const current = reset();
+        message.textContent = 'Gib Straße, Hausnummer und PLZ ein. Wähle anschließend die Adresse aus den Vorschlägen.';
+        if (value.length >= 4 && /\p{L}/u.test(value)) void lookup('/api/', {q:value, countrycode:'DE'}, current);
+        input.focus();
+      }
+      return;
+    }
     if (postcode.value) {
+      if (selected) form.dispatchEvent(new CustomEvent('bringness:address-selected',{detail:{postcode:postcode.value}}));
       try {
         if (chosen?.label === value && chosen.point) {
           sessionStorage.setItem(deliveryPointKey,JSON.stringify({postcode:chosen.zip,...chosen.point}));
