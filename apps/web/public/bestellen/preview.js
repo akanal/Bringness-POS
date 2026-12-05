@@ -1100,7 +1100,7 @@ if (hasSearch) {
       if (!current.open) popovers.forEach(p => {if (p !== current) p.open = false;});
     });
   });
-  document.addEventListener('click',event => {if (!popovers.some(p=>p.contains(event.target))) closePopovers();});
+  document.addEventListener('click',event => {if (!event.target.closest('#shopDeliveryAddressPrompt') && !popovers.some(p=>p.contains(event.target))) closePopovers();});
   document.addEventListener('keydown',event => {if (event.key === 'Escape') {closePopovers(); document.getElementById('customerTools').hidden = true;}});
   const tools = document.getElementById('customerTools');
   const title = document.getElementById('customerToolsTitle');
@@ -1165,6 +1165,7 @@ function setupStorefrontUI() {
   addressPrompt.hidden = true;
   addressPrompt.textContent = 'Lieferadresse auswählen, um das Liefergebiet zu prüfen';
   addressPrompt.onclick = () => {
+    document.getElementById('orderingMenu').open = false;
     document.body.classList.add('shop-location-open');
     const editor = document.getElementById('locationEditor');
     editor.open = true;
