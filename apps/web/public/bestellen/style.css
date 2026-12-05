@@ -803,3 +803,12 @@ body[data-category=save-taste] [hidden] {display:none!important}
 #orderHistoryList { list-style:none; padding:0; }
 #orderHistoryList li { border-top:1px solid var(--line); padding:.75rem 0; }
 #orderHistoryList li button { text-align:start; }
+
+#customerLogin { width:min(30rem,calc(100% - 2rem)); max-height:85dvh; margin:auto; overflow:auto; }
+#customerLogin::backdrop { background:#17342a88; }
+#customerLogin input { display:block; width:100%; box-sizing:border-box; margin-top:.4rem; }
+#customerLogin input:focus-visible { outline:2px solid var(--sage); }
+#customerLogin form:not([hidden]) { margin-block:.75rem; }
+#customerLogin form[hidden] { display:none; }
+
+.ordering-menu-panel button[hidden] { display:none; }

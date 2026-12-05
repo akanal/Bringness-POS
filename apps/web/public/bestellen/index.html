@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=delivery-address-history-20261205">
+  <link rel="stylesheet" href="/bestellen/style.css?v=customer-checkout-login-20261205">
 
 </head>
 <body>
@@ -33,6 +33,8 @@
         <button type="button" id="menuFavorites"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20 4 12a5 5 0 0 1 8-6 5 5 0 0 1 8 6Z"/></svg> Meine Favoriten</button>
         <button type="button" id="menuBasket"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6ZM9 8V6a3 3 0 0 1 6 0v2"/></svg> Warenkorb</button>
         <button type="button" id="menuTracking"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg> Bestellstatus</button>
+        <button type="button" id="menuCustomerLogin">Anmelden oder registrieren</button>
+        <button type="button" id="menuCustomerLogout" hidden>Abmelden</button>
         <button type="button" id="menuOrderHistory">Bestellhistorie</button>
         <div class="menu-divider"></div>
         <button type="button" data-customer-tool="rewards"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 12 12 21 3 12Z"/></svg> Prämien</button>
@@ -185,6 +187,21 @@
           <button type="button" id="pickupConfirmationClose" aria-label="Bestellbestätigung schließen">×</button>
         </div>
       </section>
+      <dialog id="customerLogin" class="order-completion" aria-labelledby="customerLoginHeading">
+        <h2 id="customerLoginHeading">Bei Bringness anmelden</h2>
+        <p>Wir senden dir einen Code per E-Mail. Beim ersten Anmelden wird dein Kundenzugang eingerichtet.</p>
+        <form id="customerEmailForm">
+          <label>E-Mail-Adresse <input type="email" name="email" maxlength="254" autocomplete="email" required></label>
+          <button type="submit" class="order-completion-back">Code anfordern</button>
+        </form>
+        <form id="customerCodeForm" hidden>
+          <label>Anmeldecode <input type="text" name="code" maxlength="12" autocomplete="one-time-code" required></label>
+          <button type="submit" class="order-completion-back">Anmelden</button>
+          <button type="button" id="customerNewCode">Neuen Code anfordern</button>
+        </form>
+        <p id="customerLoginStatus" role="status"></p>
+        <form method="dialog"><button type="submit">Schließen</button></form>
+      </dialog>
       <dialog id="orderHistory" class="order-completion" aria-labelledby="orderHistoryHeading">
         <h2 id="orderHistoryHeading">Bestellhistorie</h2>
         <p>Testbestellungen in diesem Tab.</p>
@@ -215,7 +232,7 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=compact-sticky-basket-20261205" defer></script>
+<script src="/bestellen/preview.js?v=customer-checkout-login-20261205" defer></script>
 <script src="/bestellen/address-search.js?v=delivery-address-history-20261205" defer></script>
 <script src="/bestellen/language.js?v=save-taste-shop-20261201" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">
