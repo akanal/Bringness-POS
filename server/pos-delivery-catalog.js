@@ -94,6 +94,12 @@ export function validateDeliveryCatalog(input) {
     if (typeof input.offer !== 'string' || input.offer.length > 180 || /[\p{Cc}\p{Cf}]/u.test(input.offer)) return null;
     settings.offer = input.offer.trim();
   }
+  if (input.loyalty !== undefined) {
+    const rule = input.loyalty;
+    if (rule !== null && (!Number.isInteger(rule?.target) || rule.target < 1 || rule.target > 100 ||
+        typeof rule.reward !== 'string' || !rule.reward.trim() || rule.reward.trim().length > 160)) return null;
+    settings.loyalty = rule === null ? null : {target:rule.target,reward:rule.reward.trim()};
+  }
   for (const key of ['cover','logo']) {
     if (input[key] !== undefined) settings[key] = registerImage(input[key]);
   }
@@ -108,7 +114,8 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) {
       return json(res,415,{error:'Ungültiges Anfrageformat.'});
     }
-    if (!await storefrontCustomer(db,req)) return json(res,401,{error:'Bitte als Kunde anmelden, um zu bestellen.'});
+    const customer = await storefrontCustomer(db,req);
+    if (!customer) return json(res,401,{error:'Bitte als Kunde anmelden, um zu bestellen.'});
     const input = await readJsonObject(req,{maxBytes:16000});
     const restaurantId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
     const items = input.items;
@@ -127,9 +134,12 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         WHERE restaurant_id=$1 FOR UPDATE`,[restaurantId])).rows[0];
       if (!shop) return json(res,404,{error:'Testbetrieb nicht verfügbar.'});
       const previous = (await client.query(`
-        SELECT id,pickup_number FROM orders
-        WHERE restaurant_id=$1 AND source='shop_pickup_test' AND guest_request_id=$2`,[restaurantId,input.requestId])).rows[0];
-      if (previous) return json(res,200,{orderId:previous.id,number:orderNumber(previous)});
+        SELECT o.id,o.pickup_number,link.email FROM orders o
+        LEFT JOIN storefront_customer_orders link ON link.order_id=o.id
+        WHERE o.restaurant_id=$1 AND o.source='shop_pickup_test' AND o.guest_request_id=$2`,[restaurantId,input.requestId])).rows[0];
+      if (previous) return previous.email === customer.email
+        ? json(res,200,{orderId:previous.id,number:orderNumber(previous)})
+        : json(res,409,{error:'Diese Bestellkennung wurde bereits verwendet.'});
       const recent = (await client.query(`
         SELECT count(*)::int AS count FROM orders
         WHERE restaurant_id=$1 AND source='shop_pickup_test' AND created_at>now()-interval '1 minute'`,[restaurantId])).rows[0];
@@ -179,6 +189,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         await client.query(`INSERT INTO order_items(order_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity)
           VALUES($1,$2,$3,$4,$5)`,[order.id,'Pfand: '+line.label,line.unitCents,line.taxRate,line.qty]);
       }
+      await client.query('INSERT INTO storefront_customer_orders(order_id,email) VALUES($1,$2)',[order.id,customer.email]);
       await client.query('COMMIT');
       committed = true;
       return json(res,201,{orderId:order.id,number:orderNumber(order)});

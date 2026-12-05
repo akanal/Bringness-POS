@@ -1,5 +1,6 @@
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
 import {readJsonObject} from './http-body.js';
+import {handleStorefrontProfile,migrateStorefrontProfile} from './storefront-profile.js';
 import {cleanMailAddress, enqueueMail} from './transactional-mail.js';
 
 const cookieName = '__Host-bringness-customer';
@@ -7,6 +8,7 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 const challengeId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 export async function migrateStorefrontCustomers(db) {
+  await migrateStorefrontProfile(db);
   await db.query(`CREATE TABLE IF NOT EXISTS storefront_customer_challenges (
     id uuid PRIMARY KEY, email text NOT NULL, code_hash text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL,
@@ -41,6 +43,11 @@ export async function handleStorefrontCustomer(req,res,path,db,json) {
   const action = path.slice(base.length+1);
   if (action === 'session' && req.method === 'GET') {
     return json(res,200,{signedIn:Boolean(await storefrontCustomer(db,req))});
+  }
+  if (['profile','favorite','address','stamp-card'].includes(action)) {
+    const customer = await storefrontCustomer(db,req);
+    if (!customer) return json(res,401,{error:'Bitte als Kunde anmelden.'});
+    return handleStorefrontProfile(req,res,action,db,customer.email,json);
   }
   if (!['request-code','confirm-code','logout'].includes(action) || req.method !== 'POST') {
     return json(res,405,{error:'Methode nicht erlaubt.'});

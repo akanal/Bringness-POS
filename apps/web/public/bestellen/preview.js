@@ -72,21 +72,16 @@ async function renderStorefront(restaurant, mode, postcode) {
 
   const favoriteButton = document.getElementById('storefrontFavorite');
   const favoriteKey = String(restaurant.id ?? restaurant.name);
-  let savedFavorites = new Set();
-  try { const saved = JSON.parse(localStorage.getItem('bringness-ordering-favorites') ?? '[]'); if (Array.isArray(saved)) savedFavorites = new Set(saved); } catch {}
   function updateShopFavorite() {
-    favoriteButton.setAttribute('aria-pressed', String(savedFavorites.has(favoriteKey)));
-    const saved = savedFavorites.has(favoriteKey);
-    favoriteButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" fill="'+(saved?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.7"/></svg>';
+    const saved = customerFavorites.has(favoriteKey);
+    favoriteButton.setAttribute('aria-pressed',String(saved));
+    favoriteButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 6l-1.1-1.4a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" fill="'+(saved?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.7"/></svg>';
     favoriteButton.setAttribute('aria-label',saved ? 'Shop aus Favoriten entfernen' : 'Shop als Favorit speichern');
-    favoriteButton.title = saved ? 'Als Favorit gespeichert' : 'Shop als Favorit speichern';
+    favoriteButton.title = saved ? 'Als Favorit gespeichert' : 'Als Favorit speichern';
   }
-  favoriteButton.hidden = false;
-  favoriteButton.onclick = () => {
-    if (savedFavorites.has(favoriteKey)) savedFavorites.delete(favoriteKey); else savedFavorites.add(favoriteKey);
-    try { localStorage.setItem('bringness-ordering-favorites', JSON.stringify([...savedFavorites])); } catch {}
-    updateShopFavorite();
-  };
+  favoriteButton.hidden = !customerShopId.test(favoriteKey);
+  favoriteButton.onclick = () => toggleCustomerFavorite(favoriteKey,favoriteButton);
+  favoriteButton.oncustomerfavorites = updateShopFavorite;
   updateShopFavorite();
   heading.textContent = restaurant.name;
   document.title = restaurant.name + ' · Bringness';
@@ -299,17 +294,61 @@ let selection = null;
 let pendingOrder = null;
 let sending = false;
 let customerSignedIn = false;
+const customerShopId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+let customerFavorites = new Set();
+let customerGeneration = 0;
+const favoriteViews = new EventTarget();
+
+function applyCustomerFavorites(ids) {
+  customerFavorites = new Set(ids);
+  document.getElementById('storefrontFavorite').oncustomerfavorites?.();
+  favoriteViews.dispatchEvent(new Event('change'));
+}
+async function loadCustomerProfile() {
+  const generation = customerGeneration;
+  const profile = await customerRequest('profile');
+  if (generation !== customerGeneration) throw Error('Die Anmeldung hat sich geändert. Bitte versuche es erneut.');
+  if (!Array.isArray(profile.favorites)) throw Error('Kundenkonto derzeit nicht verfügbar.');
+  setCustomerSignedIn(true);
+  applyCustomerFavorites(profile.favorites);
+  return profile;
+}
+async function toggleCustomerFavorite(id,button) {
+  if (!customerShopId.test(id)) return;
+  if (!customerSignedIn) { openCustomerLogin(() => toggleCustomerFavorite(id,button)); return; }
+  const active = !customerFavorites.has(id);
+  const generation = customerGeneration;
+  button.disabled = true;
+  try {
+    await customerRequest('favorite',{id,active});
+    if (generation !== customerGeneration) return;
+    if (active) customerFavorites.add(id);
+    else customerFavorites.delete(id);
+    applyCustomerFavorites(customerFavorites);
+  } catch (error) {
+    status.textContent = error.message;
+  } finally { button.disabled = false; }
+}
+
 function setCustomerSignedIn(signedIn) {
+  if (customerSignedIn !== signedIn) customerGeneration++;
   customerSignedIn = signedIn;
+  document.getElementById('saveCustomerAddressLabel').hidden = !signedIn;
+  if (!signedIn) {
+    applyCustomerFavorites([]);
+    document.getElementById('saveCustomerAddress').checked = false;
+  }
   document.getElementById('menuCustomerLogin').textContent = signedIn ? 'Kundenkonto' : 'Anmelden oder registrieren';
   document.getElementById('menuCustomerLogout').hidden = !signedIn;
 }
 let challengeId;
+let afterCustomerLogin;
 const customerLogin = document.getElementById('customerLogin');
 const emailForm = document.getElementById('customerEmailForm');
 const codeForm = document.getElementById('customerCodeForm');
 const loginStatus = document.getElementById('customerLoginStatus');
-function openCustomerLogin() {
+function openCustomerLogin(next) {
+  afterCustomerLogin = next;
   document.getElementById('orderingMenu').open = false;
   if (!customerLogin.open) customerLogin.showModal();
 }
@@ -318,7 +357,10 @@ async function customerRequest(action, data) {
     method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)
   } : {cache:'no-store'});
   const result = await response.json();
-  if (!response.ok) throw Error(result.error || 'Kundenanmeldung derzeit nicht verfügbar.');
+  if (!response.ok) {
+    if (response.status === 401 && action !== 'confirm-code') setCustomerSignedIn(false);
+    throw Error(result.error || 'Kundenanmeldung derzeit nicht verfügbar.');
+  }
   return result;
 }
 async function submitCustomerForm(event, action, callback) {
@@ -344,7 +386,10 @@ emailForm.onsubmit = event => submitCustomerForm(event,'request-code',result => 
 codeForm.onsubmit = event => submitCustomerForm(event,'confirm-code',result => {
   setCustomerSignedIn(result.signedIn === true);
   if (!customerSignedIn) return;
+  const next = afterCustomerLogin;
+  afterCustomerLogin = undefined;
   customerLogin.close();
+  void loadCustomerProfile().catch(() => {}).then(() => next?.());
   if (selection) {
     renderBasket();
     basketMessage.textContent = 'Du bist angemeldet. Prüfe deinen Warenkorb und sende die Testbestellung.';
@@ -363,7 +408,7 @@ document.getElementById('menuCustomerLogin').onclick = async () => {
   try {
     setCustomerSignedIn((await customerRequest('session')).signedIn === true);
     if (customerSignedIn) {
-      document.getElementById('orderingMenuStatus').textContent = 'Du bist als Kunde angemeldet.';
+      await openCustomerSection('account');
       return;
     }
   } catch {}
@@ -403,13 +448,6 @@ function showOrderConfirmation(orderId,orderNumber) {
   trackingNumber.hidden = false;
 }
 const orderHistory = document.getElementById('orderHistory');
-const orderHistoryKey = 'bringness-order-history';
-let testOrders = [];
-try {
-  const saved = JSON.parse(sessionStorage.getItem(orderHistoryKey));
-  if (Array.isArray(saved)) testOrders = saved.slice(0,30);
-} catch {}
-
 function showTestConfirmation(order) {
   const delivery = order.mode === 'delivery';
   trackingHeading.textContent = 'Danke für Ihre Bestellung!';
@@ -429,34 +467,148 @@ function showTestConfirmation(order) {
   tracking.scrollIntoView?.({block:'start'});
 }
 
-function openOrderHistory() {
+async function openOrderHistory() {
+  if (!customerSignedIn) { openCustomerLogin(openOrderHistory); return; }
   document.getElementById('orderingMenu').open = false;
-  document.getElementById('orderHistoryEmpty').hidden = testOrders.length > 0;
   const list = document.getElementById('orderHistoryList');
+  const empty = document.getElementById('orderHistoryEmpty');
   list.replaceChildren();
-  for (const order of testOrders) {
-    const row = document.createElement('li');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = 'Bestellung ' + order.number + ' · ' + order.shop + ' · ' +
-      (order.mode === 'delivery' ? 'Lieferung' : 'Abholung') + ' · ' + money.format(order.totalCents / 100);
-    button.onclick = () => {
-      orderHistory.close();
-      showTestConfirmation(order);
-    };
-    row.append(button);
-    if (Number.isFinite(order.placedAt)) {
-      const date = document.createElement('p');
-      date.textContent = new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'})
-        .format(order.placedAt);
-      row.append(date);
-    }
-    list.append(row);
-  }
+  empty.hidden = false;
+  empty.textContent = 'Bestellungen werden geladen …';
   orderHistory.showModal();
+  try {
+    const profile = await loadCustomerProfile();
+    if (!orderHistory.open) return;
+    empty.hidden = profile.orders.length > 0;
+    empty.textContent = 'Hier gibt es noch keine Bestellungen.';
+    for (const order of profile.orders) {
+      const row = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Bestellung ' + order.number + ' · ' + order.shop + ' · ' +
+        (order.mode === 'delivery' ? 'Lieferung' : 'Abholung') + ' · ' + money.format(order.totalCents / 100);
+      button.onclick = () => {
+        orderHistory.close();
+        showTestConfirmation(order);
+      };
+      row.append(button);
+      const time = new Date(order.placedAt);
+      if (Number.isFinite(time.getTime())) {
+        const date = document.createElement('p');
+        date.textContent = new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(time);
+        row.append(date);
+      }
+      list.append(row);
+    }
+  } catch (error) { empty.textContent = error.message; }
 }
 document.getElementById('menuOrderHistory').onclick = openOrderHistory;
 document.getElementById('confirmationHistory').onclick = openOrderHistory;
+
+function profileAction(row,label,action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.onclick = async () => {
+    button.disabled = true;
+    try { await action(); }
+    catch (error) { document.getElementById('customerProfileStatus').textContent = error.message; }
+    finally { button.disabled = false; }
+  };
+  row.append(button);
+}
+async function openCustomerSection(section) {
+  if (!customerSignedIn) { openCustomerLogin(() => openCustomerSection(section)); return; }
+  document.getElementById('orderingMenu').open = false;
+  const dialog = document.getElementById('customerProfile');
+  const message = document.getElementById('customerProfileStatus');
+  const list = document.getElementById('customerProfileList');
+  document.getElementById('customerProfileHeading').textContent = {
+    account:'Mein Kundenkonto',addresses:'Gespeicherte Adressen',favorites:'Meine Favoriten',stamps:'Stempelkarten',rewards:'Prämien'
+  }[section];
+  list.replaceChildren();
+  message.textContent = 'Wird geladen …';
+  if (!dialog.open) dialog.showModal();
+  try {
+    const profile = await loadCustomerProfile();
+    if (!dialog.open) return;
+    message.textContent = '';
+    if (section === 'account') { message.textContent = 'Angemeldet als ' + profile.email; return; }
+    if (section === 'favorites') {
+      const shops = profile.favoriteShops ?? [];
+      if (!shops.length) message.textContent = 'Du hast noch keine Shops in deinen Favoriten.';
+      for (const shop of shops) {
+        const row = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = orderingUrl({category:shop.category ?? category,mode:form.elements.mode.value,
+          postcode:initialPostcode,restaurant:shop.id});
+        link.textContent = shop.name;
+        row.append(link);
+        profileAction(row,'Aus Favoriten entfernen',async () => {
+          await customerRequest('favorite',{id:shop.id,active:false});
+          await openCustomerSection('favorites');
+        });
+        list.append(row);
+      }
+      return;
+    }
+    if (section === 'addresses') {
+      const addRow = document.createElement('li');
+      profileAction(addRow,'Neue Adresse hinzufügen',() => {
+        dialog.close();
+        form.elements.mode.value = 'delivery';
+        document.getElementById('saveCustomerAddress').checked = true;
+        const prompt = document.getElementById('shopDeliveryAddressPrompt');
+        if (prompt) prompt.click();
+        else {
+          document.getElementById('locationEditor').open = true;
+          document.getElementById('addressSearch').focus();
+        }
+      });
+      list.append(addRow);
+      message.textContent = profile.addresses.length ? '' : 'Wähle im Shop eine Lieferadresse aus und aktiviere „Adresse im Kundenkonto speichern“.';
+      for (const address of profile.addresses) {
+        const row = document.createElement('li');
+        row.textContent = address.label;
+        profileAction(row,'Verwenden',() => {
+          dialog.close();
+          form.elements.mode.value = 'delivery';
+          document.getElementById('saveCustomerAddress').checked = false;
+          form.dispatchEvent(new CustomEvent('bringness:use-address',{detail:address}));
+        });
+        profileAction(row,'Entfernen',async () => {
+          await customerRequest('address',{id:address.id,remove:true});
+          await openCustomerSection('addresses');
+        });
+        list.append(row);
+      }
+      return;
+    }
+    const cards = section === 'rewards' ? profile.cards.filter(card => card.joined) : profile.cards;
+    if (cards.length) message.textContent = 'Stempel zählen bei bezahlten Bestellungen. Testbestellungen zählen nicht.';
+    if (!cards.length) message.textContent = section === 'rewards' ? 'Prämien erscheinen hier, sobald du eine Stempelkarte aktiviert hast.' : 'Aktuell bietet kein Shop eine Stempelkarte an.';
+    for (const card of cards) {
+      const row = document.createElement('li');
+      const count = Math.min(card.stamps,card.target);
+      row.textContent = card.name + ' · ' + count + ' von ' + card.target + ' Stempeln · ' + card.reward;
+      if (card.joined && count === card.target) row.append(' · Prämie erreicht');
+      if (!card.joined) profileAction(row,'Stempelkarte aktivieren',async () => {
+        await customerRequest('stamp-card',{id:card.id});
+        await openCustomerSection('stamps');
+      });
+      list.append(row);
+    }
+  } catch (error) { message.textContent = error.message; }
+}
+document.getElementById('menuAddresses').onclick = () => openCustomerSection('addresses');
+form.addEventListener('bringness:save-address',async event => {
+  const {address,complete} = event.detail;
+  try { await customerRequest('address',address); complete(); }
+  catch (error) { complete(error.message); }
+});
+addEventListener('pageshow',() => {
+  if (hasSearch && !demo) void loadCustomerProfile().catch(() => {});
+});
 
 const trackingKey = 'bringness.portal.testTracking';
 const statusLabels = {
@@ -731,8 +883,6 @@ finish.addEventListener('click', async event => {
     tracked = null;
     const completedOrder = {id:result.orderId,number:result.number,shop:restaurant.name,
       mode:pendingOrder.mode,totalCents:pendingOrder.expectedTotalCents,placedAt:Date.now()};
-    testOrders = [completedOrder,...testOrders.filter(order => order.id !== completedOrder.id)].slice(0,30);
-    try { sessionStorage.setItem(orderHistoryKey,JSON.stringify(testOrders)); } catch {}
     showTestConfirmation(completedOrder);
     pendingOrder = null;
     selection = null;
@@ -994,12 +1144,6 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   const all = document.getElementById('showAllRestaurants');
   const fast = document.getElementById('showFastRestaurants');
   const favoritesOnly = document.getElementById('showFavorites');
-  const storageKey = 'bringness-ordering-favorites';
-  let favorites = new Set();
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
-    if (Array.isArray(saved)) favorites = new Set(saved);
-  } catch {}
   let onlyFavorites = false;
   let onlyOffers = false;
   let activeOfferCategory = '';
@@ -1038,18 +1182,15 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
     favorite.className = 'restaurant-favorite';
     favorite.setAttribute('aria-label', card.dataset.name + ' als Favorit speichern');
     const render = () => {
-      favorite.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" fill="'+(favorites.has(key) ? 'currentColor' : 'none')+'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
-      favorite.setAttribute('aria-pressed', String(favorites.has(key)));
+      favorite.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" fill="'+(customerFavorites.has(key) ? 'currentColor' : 'none')+'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
+      favorite.setAttribute('aria-pressed', String(customerFavorites.has(key)));
     };
     favorite.onclick = () => {
-      if (favorites.has(key)) favorites.delete(key);
-      else favorites.add(key);
-      try { localStorage.setItem(storageKey, JSON.stringify([...favorites])); } catch {}
-      render();
-      update();
+      void toggleCustomerFavorite(key,favorite);
     };
     render();
-    if (saveTaste) card.append(favorite);
+    favoriteViews.addEventListener('change',render);
+    if (customerShopId.test(key)) card.append(favorite);
   }
   controls.hidden = false;
   document.getElementById('restaurantToolbar').hidden = false;
@@ -1079,7 +1220,7 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
         (delivery && free.checked && card.dataset.freeDelivery !== 'true') ||
         (delivery && lowFee.checked && card.dataset.lowFee !== 'true') ||
         (quick.checked && !(Number(card.dataset.maxMinutes) <= 30)) ||
-        (onlyFavorites && !favorites.has(card.dataset.restaurantKey)) ||
+        (onlyFavorites && !customerFavorites.has(card.dataset.restaurantKey)) ||
         (onlyOffers && card.dataset.offer !== 'true') ||
         (activeOfferCategory && card.dataset.offerCategory !== activeOfferCategory);
       if (!card.hidden) shown += 1;
@@ -1097,7 +1238,10 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   free.onchange = update;
   lowFee.onchange = update;
   quick.onchange = update;
-  favoriteSwitch.onchange = () => { onlyFavorites = favoriteSwitch.checked; update(); };
+  favoriteSwitch.onchange = () => {
+    if (!customerSignedIn) { favoriteSwitch.checked = false; openCustomerLogin(); return; }
+    onlyFavorites = favoriteSwitch.checked; update();
+  };
   if (offers) offers.onclick = () => { const next = !onlyOffers; clearFilters(); onlyOffers = next; update(); };
   if (affordable) affordable.onclick = () => { const next = !lowFee.checked; clearFilters(); lowFee.checked = next; update(); };
   function clearFilters() {
@@ -1129,7 +1273,8 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   all.onclick = clearFilters;
   document.getElementById('clearRestaurantFilters').onclick = clearFilters;
   fast.onclick = () => { sort.value = sort.value === 'time' ? 'default' : 'time'; update(); };
-  favoritesOnly.onclick = () => { onlyFavorites = !onlyFavorites; update(); };
+  favoriteViews.addEventListener('change',update);
+  favoritesOnly.onclick = () => { if (!customerSignedIn) return openCustomerLogin(); onlyFavorites = !onlyFavorites; update(); };
   update();
 }
 
@@ -1187,14 +1332,7 @@ if (hasSearch) {
   }
   document.getElementById('menuBasket').onclick = () => openMenuSection(basket, 'Dein Warenkorb ist leer.');
   document.getElementById('menuTracking').onclick = () => openMenuSection(tracking, 'Es gibt noch keine Bestellung in dieser Sitzung.');
-  document.getElementById('menuFavorites').onclick = () => {
-    const discovery = document.getElementById('restaurantDiscovery');
-    if (!discovery.hidden) {
-      const favoriteFilter = document.getElementById('showFavorites');
-      if (favoriteFilter.getAttribute('aria-pressed') !== 'true') favoriteFilter.click();
-    }
-    openMenuSection(discovery, 'Für diese Suche sind keine Restaurants verfügbar.');
-  };
+  document.getElementById('menuFavorites').onclick = () => openCustomerSection('favorites');
   const categoryInput = document.createElement('input');
   categoryInput.type = 'hidden'; categoryInput.name = 'category'; categoryInput.value = category; form.append(categoryInput);
   form.elements.postcode.value = initialPostcode;
@@ -1228,7 +1366,6 @@ if (hasSearch) {
     document.body.classList.add('storefront-page');
     storefront.hidden = false;
     setupStorefrontUI();
-    document.getElementById('menuFavorites').hidden = true;
   }
   if (marketCategory) {
     const allLabel = document.getElementById('showAllRestaurants');
@@ -1294,10 +1431,13 @@ if (hasSearch) {
   const messages = {
     rewards:['Prämien','Aktuell sind in dieser Testumgebung keine Prämienprogramme von Shops freigeschaltet.'],
     stamps:['Stempelkarten','Aktuell sind keine Stempelkarten von Shops freigeschaltet. Es werden noch keine Stempel gesammelt.'],
-    gifts:['Geschenkkarten','Aktuell bietet diese Testumgebung keine Geschenkkarten zum Kauf oder zur Einlösung an.'],
     help:['So funktioniert Bringness','Wähle zuerst deinen Bestellort und Lieferung oder Abholung. Suche anschließend in der passenden Kategorie. Deine gespeicherten Favoriten findest du im Menü. Warenkorb und Bestellstatus erscheinen, sobald sie in dieser Sitzung verfügbar sind.']
   };
   document.querySelectorAll('[data-customer-tool]').forEach(button=>button.onclick=()=>{
+    if (button.dataset.customerTool === 'stamps' || button.dataset.customerTool === 'rewards') {
+      void openCustomerSection(button.dataset.customerTool);
+      return;
+    }
     const message=messages[button.dataset.customerTool]; title.textContent=message[0]; copy.textContent=message[1];
     closePopovers(); tools.hidden=false; document.getElementById('customerToolsClose').focus();
   });
