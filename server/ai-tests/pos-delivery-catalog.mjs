@@ -31,7 +31,7 @@ await db.query('INSERT INTO pos_deposit_rules VALUES ($1,25,2)',[first]);
 async function call(url, body, signedIn = true, method = body ? 'PUT' : 'GET') {
   const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
   req.method = method;
-  req.headers = {};
+  req.headers = body ? {'content-type':'application/json'} : {};
   let result;
   function json(res,status,data) { result = {status,...data}; return true; }
   await handlePosDeliveryCatalog(req,{},new URL(url,'http://test'),{query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})},{
@@ -82,22 +82,27 @@ const testProduct = randomUUID();
 await db.query("INSERT INTO products VALUES ($1,$2,NULL,'Getränk',NULL,299,19,true,true,NULL)",[testProduct,testId]);
 await db.query("INSERT INTO pos_deposit_rules(product_id,amount_cents,units) VALUES ($1,25,1)",[testProduct]);
 await db.query("INSERT INTO pos_delivery_catalog(restaurant_id,settings) VALUES ($1,$2)",[testId,{
-  enabled:true,pickup:true,postcode:'10551',items:{[testProduct]:'pickup'}
+  enabled:true,category:'essen',pickup:true,postcode:'10551',items:{[testProduct]:'pickup'}
 }]);
 const testOrderUrl = '/api/v1/delivery-portal/test-order';
 const orderInput = {restaurantId:testId,requestId:randomUUID(),postcode:'10551',mode:'pickup',
   expectedTotalCents:648,items:[{id:testProduct,qty:2}]};
-assert.equal((await call(testOrderUrl,orderInput,false,'POST')).status,401);
+assert.equal((await call(testOrderUrl,{...orderInput,restaurantId:other},false,'POST')).status,400);
 assert.equal((await call(testOrderUrl,{...orderInput,expectedTotalCents:598},true,'POST')).status,409);
-const order = await call(testOrderUrl,orderInput,true,'POST');
+const order = await call(testOrderUrl,orderInput,false,'POST');
 assert.equal(order.status,201);
 assert.equal(order.number,'001');
-assert.deepEqual(await call(testOrderUrl,orderInput,true,'POST'),{...order,status:200});
+assert.deepEqual(await call(testOrderUrl,orderInput,false,'POST'),{...order,status:200});
 assert.deepEqual((await db.query('SELECT source,status,total_cents FROM orders')).rows,[
   {source:'shop_pickup_test',status:'open',total_cents:648}
 ]);
 assert.equal((await db.query('SELECT * FROM order_items WHERE order_id=$1',[order.orderId])).rows.length,2);
 assert.equal((await db.query('SELECT quantity FROM pos_deposit_lines WHERE order_id=$1',[order.orderId])).rows[0].quantity,2);
+for (let index = 0; index < 2; index++) {
+  assert.equal((await call(testOrderUrl,{...orderInput,requestId:randomUUID()},false,'POST')).status,201);
+}
+assert.equal((await call(testOrderUrl,{...orderInput,requestId:randomUUID()},false,'POST')).status,429);
+assert.equal((await call(testOrderUrl,orderInput,false,'POST')).status,200);
 await db.close();
 console.log('POS delivery catalogue: defaults, tenant, revision, mode rules, live prices and stock passed.');
 
@@ -295,7 +300,7 @@ testPickupWindow.IntersectionObserver = class {
 let sentOrder;
 testPickupWindow.fetch = async (path,options) => {
   if (path === testOrderUrl) {
-    assert.equal(options.headers.authorization,'Bearer fixture');
+    assert.equal(options.headers.authorization,undefined);
     sentOrder = JSON.parse(options.body);
     return {ok:true,json:async()=>order};
   }
@@ -308,10 +313,6 @@ const testPickupDocument = testPickupWindow.document;
 testPickupDocument.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').click();
 intersectCheckout([{isIntersecting:true}]);
 assert.equal(testPickupDocument.querySelector('#shopMobileBasket').classList.contains('checkout-in-view'),true);
-testPickupDocument.querySelector('#finishDemo').click();
-assert.equal(sentOrder,undefined);
-assert.equal(testPickupDocument.activeElement.id,'pickupPosLogin');
-testPickupWindow.localStorage.setItem('bringness-pos-token','fixture');
 testPickupDocument.querySelector('#finishDemo').click();
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(sentOrder.restaurantId,testId);
