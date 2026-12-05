@@ -4,6 +4,7 @@ import {registerImage} from './online-register-tools.js';
 import {orderNumber} from './order-number.js';
 import {depositQuote} from './pos-deposit.js';
 import {readJsonObject} from './http-body.js';
+import {handleStorefrontCustomer,migrateStorefrontCustomers,storefrontCustomer} from './storefront-customer.js';
 
 const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const postcode = /^[0-9]{5}$/;
@@ -20,6 +21,7 @@ const visible = `p.active AND p.ai_stock_available AND (p.category_id IS NULL OR
 const products = `FROM products p LEFT JOIN categories c ON c.id=p.category_id AND c.restaurant_id=p.restaurant_id`;
 
 export async function migratePosDeliveryCatalog(db) {
+  await migrateStorefrontCustomers(db);
   await db.query(`CREATE TABLE IF NOT EXISTS pos_delivery_catalog (
     restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
     settings jsonb NOT NULL,
@@ -100,11 +102,13 @@ export function validateDeliveryCatalog(input) {
 
 export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   const path = url.pathname;
+  if (await handleStorefrontCustomer(req,res,path,db,json)) return true;
   if (path === '/api/v1/delivery-portal/test-order') {
     if (req.method !== 'POST') return json(res,405,{error:'Methode nicht erlaubt.'});
     if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) {
       return json(res,415,{error:'Ungültiges Anfrageformat.'});
     }
+    if (!await storefrontCustomer(db,req)) return json(res,401,{error:'Bitte als Kunde anmelden, um zu bestellen.'});
     const input = await readJsonObject(req,{maxBytes:16000});
     const restaurantId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
     const items = input.items;

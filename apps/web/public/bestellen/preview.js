@@ -298,6 +298,89 @@ const finish = document.getElementById('finishDemo');
 let selection = null;
 let pendingOrder = null;
 let sending = false;
+let customerSignedIn = false;
+function setCustomerSignedIn(signedIn) {
+  customerSignedIn = signedIn;
+  document.getElementById('menuCustomerLogin').textContent = signedIn ? 'Kundenkonto' : 'Anmelden oder registrieren';
+  document.getElementById('menuCustomerLogout').hidden = !signedIn;
+}
+let challengeId;
+const customerLogin = document.getElementById('customerLogin');
+const emailForm = document.getElementById('customerEmailForm');
+const codeForm = document.getElementById('customerCodeForm');
+const loginStatus = document.getElementById('customerLoginStatus');
+function openCustomerLogin() {
+  document.getElementById('orderingMenu').open = false;
+  if (!customerLogin.open) customerLogin.showModal();
+}
+async function customerRequest(action, data) {
+  const response = await fetch('/api/v1/delivery-portal/customer/'+action,data ? {
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)
+  } : {cache:'no-store'});
+  const result = await response.json();
+  if (!response.ok) throw Error(result.error || 'Kundenanmeldung derzeit nicht verfügbar.');
+  return result;
+}
+async function submitCustomerForm(event, action, callback) {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button[type=submit]');
+  if (button.disabled) return;
+  const data = Object.fromEntries(new FormData(event.currentTarget));
+  button.disabled = true;
+  loginStatus.textContent = '';
+  try {
+    callback(await customerRequest(action,{...data,...(challengeId && action==='confirm-code' ? {challengeId} : {})}));
+  } catch (error) {
+    loginStatus.textContent = error.message || 'Kundenanmeldung derzeit nicht verfügbar.';
+  } finally { button.disabled = false; }
+}
+emailForm.onsubmit = event => submitCustomerForm(event,'request-code',result => {
+  challengeId = result.challengeId;
+  emailForm.hidden = true;
+  codeForm.hidden = false;
+  loginStatus.textContent = 'Der Code wird an deine E-Mail-Adresse gesendet.';
+  codeForm.elements.code.focus();
+});
+codeForm.onsubmit = event => submitCustomerForm(event,'confirm-code',result => {
+  setCustomerSignedIn(result.signedIn === true);
+  if (!customerSignedIn) return;
+  customerLogin.close();
+  if (selection) {
+    renderBasket();
+    basketMessage.textContent = 'Du bist angemeldet. Prüfe deinen Warenkorb und sende die Testbestellung.';
+    finish.focus();
+  }
+});
+document.getElementById('customerNewCode').onclick = () => {
+  challengeId = undefined;
+  codeForm.reset();
+  codeForm.hidden = true;
+  emailForm.hidden = false;
+  loginStatus.textContent = '';
+  emailForm.elements.email.focus();
+};
+document.getElementById('menuCustomerLogin').onclick = async () => {
+  try {
+    setCustomerSignedIn((await customerRequest('session')).signedIn === true);
+    if (customerSignedIn) {
+      document.getElementById('orderingMenuStatus').textContent = 'Du bist als Kunde angemeldet.';
+      return;
+    }
+  } catch {}
+  openCustomerLogin();
+};
+
+document.getElementById('menuCustomerLogout').onclick = async () => {
+  const status = document.getElementById('orderingMenuStatus');
+  try {
+    await customerRequest('logout',{});
+    setCustomerSignedIn(false);
+    if (selection) renderBasket();
+    status.textContent = 'Du bist abgemeldet.';
+  } catch (error) {
+    status.textContent = error.message || 'Abmelden derzeit nicht möglich.';
+  }
+};
 const tracking = document.getElementById('testTracking');
 const trackingText = document.getElementById('testTrackingStatus');
 const trackingHeading = document.getElementById('orderTrackingHeading');
@@ -565,7 +648,7 @@ function renderBasket() {
     ? 'Zum Mindestbestellwert fehlen ' + money.format(missing / 100) + '.' : '';
   document.getElementById('basketHeading').textContent = restaurantKey || selection.onlinePickup ? 'Warenkorb' : 'Testwarenkorb';
   const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
-  finish.textContent = needsAddress ? 'Lieferadresse auswählen' : selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
+  finish.textContent = needsAddress ? 'Lieferadresse auswählen' : selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : customerSignedIn || demo ? 'Testbestellung senden' : 'Zur Kasse';
   finish.hidden = false;
   finish.disabled = (selection.basketPreview && !needsAddress) || sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && shopClosed);
   if (restaurantKey) saveShopBasket();
@@ -586,6 +669,19 @@ finish.addEventListener('click', async event => {
     return;
   }
 
+  if (!customerSignedIn) {
+    sending = true;
+    try {
+      setCustomerSignedIn((await customerRequest('session')).signedIn === true);
+    } catch {
+      basketMessage.textContent = 'Kundenanmeldung derzeit nicht erreichbar. Bitte versuche es erneut.';
+      return;
+    } finally { sending = false; }
+    if (!customerSignedIn) {
+      openCustomerLogin();
+      return;
+    }
+  }
   const {restaurant, delivery, postcode, onlinePickup} = selection;
   let address;
   if (delivery && selection.mollieTestCheckout && !pendingOrder) {
@@ -618,6 +714,11 @@ finish.addEventListener('click', async event => {
     const result = await response.json();
     if (!response.ok) {
       if ([400,401,403,404,409,415,429].includes(response.status)) pendingOrder = null;
+      if (response.status === 401) {
+        setCustomerSignedIn(false);
+        openCustomerLogin();
+        return;
+      }
       throw Error(result.error || 'Übertragung fehlgeschlagen.');
     }
     if (onlinePickup || selection.mollieTestCheckout) {

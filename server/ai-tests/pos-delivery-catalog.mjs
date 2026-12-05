@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {PGlite} from '@electric-sql/pglite';
+import {migrateTransactionalMail} from '../transactional-mail.js';
 import {migrateOrderNumbers} from '../order-number.js';
 import {deliveryOpeningStatus, handlePosDeliveryCatalog, migratePosDeliveryCatalog} from '../pos-delivery-catalog.js';
 
@@ -17,6 +18,7 @@ await db.exec(`
 `);
 await migratePosDeliveryCatalog(db);
 await migratePosDeliveryCatalog(db);
+await migrateTransactionalMail({query:sql=>db.exec(sql)});
 const [restaurantId, companyId, ownerId, group, first, second, other] = Array.from({length:7},randomUUID);
 await db.query("INSERT INTO restaurants VALUES ($1,$2,'Testbetrieb'),($3,$3,'Anderer Betrieb')",[restaurantId,companyId,other]);
 await db.query("INSERT INTO users VALUES ($1,$2,'owner','active',false)",[ownerId,companyId]);
@@ -28,13 +30,16 @@ await db.query(`INSERT INTO products VALUES
 
 await db.query('INSERT INTO pos_deposit_rules VALUES ($1,25,2)',[first]);
 
-async function call(url, body, signedIn = true, method = body ? 'PUT' : 'GET') {
+let customerCookie;
+async function call(url, body, signedIn = true, method = body ? 'PUT' : 'GET', cookie = customerCookie) {
   const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
   req.method = method;
   req.headers = body ? {'content-type':'application/json'} : {};
+  if (cookie) req.headers.cookie = cookie;
   let result;
+  const response = {setHeader(name,value) { if (name==='Set-Cookie') customerCookie=value.split(';')[0]; }};
   function json(res,status,data) { result = {status,...data}; return true; }
-  await handlePosDeliveryCatalog(req,{},new URL(url,'http://test'),{query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})},{
+  await handlePosDeliveryCatalog(req,response,new URL(url,'http://test'),{query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})},{
     json,
     owner:async () => signedIn ? {id:ownerId,company_id:companyId,sessionHash:'test'} : (json({},401,{}),null)
   });
@@ -109,6 +114,18 @@ await db.query("INSERT INTO pos_delivery_catalog(restaurant_id,settings) VALUES 
 const testOrderUrl = '/api/v1/delivery-portal/test-order';
 const orderInput = {restaurantId:testId,requestId:randomUUID(),postcode:'10551',mode:'pickup',
   expectedTotalCents:648,items:[{id:testProduct,qty:2}]};
+assert.equal((await call(testOrderUrl,orderInput,false,'POST')).status,401);
+const customerUrl = '/api/v1/delivery-portal/customer/';
+const challenge = await call(customerUrl+'request-code',{email:'customer@example.test'},false,'POST');
+assert.equal(challenge.status,202);
+assert.match(challenge.challengeId,/^[a-f0-9-]+$/);
+const testCode = '111111ABCDEF';
+const fixtureHash = createHash('sha256').update(challenge.challengeId+':'+testCode).digest('hex');
+await db.query('UPDATE storefront_customer_challenges SET code_hash=$2 WHERE id=$1',[challenge.challengeId,fixtureHash]);
+assert.equal((await call(customerUrl+'confirm-code',{challengeId:challenge.challengeId,code:'000000000000'},false,'POST')).status,401);
+assert.equal((await call(customerUrl+'confirm-code',{challengeId:challenge.challengeId,code:testCode},false,'POST')).signedIn,true);
+assert.equal((await call(customerUrl+'session',undefined,false)).signedIn,true);
+assert.equal((await call(customerUrl+'confirm-code',{challengeId:challenge.challengeId,code:testCode},false,'POST')).status,401);
 assert.equal((await call(testOrderUrl,{...orderInput,restaurantId:other},false,'POST')).status,400);
 assert.equal((await call(testOrderUrl,{...orderInput,expectedTotalCents:598},true,'POST')).status,409);
 const order = await call(testOrderUrl,orderInput,false,'POST');
@@ -140,6 +157,9 @@ assert.equal(createdDelivery.status,201);
 assert.deepEqual((await db.query('SELECT status,qr_service_mode,total_cents FROM orders WHERE id=$1',[createdDelivery.orderId])).rows,
   [{status:'open',qr_service_mode:'restaurant',total_cents:748}]);
 assert.deepEqual(await call(testOrderUrl,inRange,false,'POST'),{...createdDelivery,status:200});
+assert.equal((await call(customerUrl+'logout',{},false,'POST')).signedIn,false);
+assert.equal((await call(customerUrl+'session',undefined,false)).signedIn,false);
+assert.equal((await call(testOrderUrl,orderInput,false,'POST')).status,401);
 await db.close();
 console.log('POS delivery catalogue: defaults, tenant, revision, mode rules, live prices and stock passed.');
 
@@ -393,7 +413,15 @@ const {window: testPickupWindow} = new JSDOM(storefront('index.html'),{
   runScripts:'outside-only'
 });
 let sentOrder;
+let signedInCustomer = false;
 testPickupWindow.fetch = async (path,options) => {
+  if (path === customerUrl+'session') return {ok:true,json:async()=>({signedIn:signedInCustomer})};
+  if (path === customerUrl+'request-code') return {ok:true,json:async()=>({challengeId:challenge.challengeId})};
+  if (path === customerUrl+'confirm-code') {
+    assert.equal(JSON.parse(options.body).challengeId,challenge.challengeId);
+    signedInCustomer = true;
+    return {ok:true,json:async()=>({signedIn:true})};
+  }
   if (path === testOrderUrl) {
     assert.equal(options.headers.authorization,undefined);
     sentOrder = JSON.parse(options.body);
@@ -409,6 +437,25 @@ testPickupDocument.querySelector('.shop-product button[title="Zum Warenkorb hinz
 assert.equal(testPickupDocument.querySelector('#shopMobileBasket').hidden,false);
 assert.equal(testPickupDocument.querySelector('.shop-basket-content #basketItems').children.length,1);
 assert.equal(testPickupDocument.querySelector('.shop-basket-checkout #finishDemo').disabled,false);
+const loginDialog = testPickupDocument.getElementById('customerLogin');
+loginDialog.showModal = () => { loginDialog.open = true; };
+loginDialog.close = () => { loginDialog.open = false; };
+testPickupDocument.querySelector('#finishDemo').click();
+await new Promise(resolve=>setTimeout(resolve,0));
+assert.equal(loginDialog.open,true);
+assert.equal(sentOrder,undefined);
+const emailForm = testPickupDocument.getElementById('customerEmailForm');
+emailForm.elements.email.value = 'customer@example.test';
+emailForm.requestSubmit();
+await new Promise(resolve=>setTimeout(resolve,0));
+const codeForm = testPickupDocument.getElementById('customerCodeForm');
+assert.equal(codeForm.hidden,false);
+codeForm.elements.code.value = testCode;
+codeForm.requestSubmit();
+await new Promise(resolve=>setTimeout(resolve,0));
+assert.equal(loginDialog.open,false);
+assert.equal(sentOrder,undefined);
+assert.equal(testPickupDocument.getElementById('finishDemo').textContent,'Testbestellung senden');
 testPickupDocument.querySelector('#finishDemo').click();
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(sentOrder.restaurantId,testId);
@@ -432,6 +479,7 @@ const {window:testDeliveryWindow} = new JSDOM(storefront('index.html'),{
 testDeliveryWindow.sessionStorage.setItem('bringness-delivery-point',JSON.stringify({postcode:'10551',...inRange.deliveryPoint}));
 let sentDelivery;
 testDeliveryWindow.fetch = async (path,options) => {
+  if (path === customerUrl+'session') return {ok:true,json:async()=>({signedIn:true})};
   if (path === testOrderUrl) {
     sentDelivery = JSON.parse(options.body);
     return {ok:true,json:async()=>createdDelivery};
