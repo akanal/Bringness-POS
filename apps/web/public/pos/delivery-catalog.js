@@ -14,6 +14,14 @@
     select.value = value ?? options[0][0];
     label.append(entry.name + (entry.active === false ? ' (in der Kasse deaktiviert)' : ''), select);
     host.append(label);
+    if (inherit && window.bnProductPhotos) {
+      const photoButton = document.createElement('button');
+      photoButton.type = 'button';
+      photoButton.textContent = 'Foto bearbeiten';
+      photoButton.setAttribute('aria-label','Foto bearbeiten: ' + entry.name);
+      photoButton.addEventListener('click', () => window.bnProductPhotos.open(entry.id));
+      label.after(photoButton);
+    }
   }
   async function prepareImage(file, size) {
     if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 8000000) {
