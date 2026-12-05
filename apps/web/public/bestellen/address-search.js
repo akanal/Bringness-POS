@@ -109,6 +109,15 @@
     }
   });
 
+  form.addEventListener('bringness:use-address', event => {
+    const {label,postcode:zip,latitude,longitude} = event.detail;
+    reset();
+    chosen = {label,zip,point:{latitude,longitude}};
+    input.value = label;
+    postcode.value = zip;
+    form.requestSubmit();
+  });
+
   form.addEventListener('submit', event => {
     const value = input.value.trim();
     postcode.value = chosen?.label === value ? chosen.zip : readPostcode(value);
@@ -128,6 +137,23 @@
       return;
     }
     if (postcode.value) {
+      const save = document.getElementById('saveCustomerAddress');
+      if (selected && save?.checked && !save.closest('label').hidden && !form.dataset.addressSaveConfirmed) {
+        event.preventDefault();
+        if (form.dataset.addressSavePending) return;
+        form.dataset.addressSavePending = 'true';
+        form.dispatchEvent(new CustomEvent('bringness:save-address',{detail:{
+          address:{label:value,postcode:postcode.value,...chosen.point},
+          complete(error) {
+            delete form.dataset.addressSavePending;
+            if (error) { message.textContent = error; return; }
+            if (input.value.trim() !== value) return;
+            form.dataset.addressSaveConfirmed = 'true';
+            try { form.requestSubmit(); } finally { delete form.dataset.addressSaveConfirmed; }
+          }
+        }}));
+        return;
+      }
       if (selected) form.dispatchEvent(new CustomEvent('bringness:address-selected',{detail:{postcode:postcode.value}}));
       try {
         if (chosen?.label === value && chosen.point) {

@@ -8,6 +8,8 @@ import {deliveryOpeningStatus, handlePosDeliveryCatalog, migratePosDeliveryCatal
 
 const db = new PGlite();
 await db.exec(`
+  CREATE TABLE orders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),restaurant_id uuid,source text,status text,
+    created_at timestamptz DEFAULT now(),total_cents int,guest_request_id uuid,qr_service_mode text);
   CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text);
   CREATE TABLE categories(id uuid PRIMARY KEY,restaurant_id uuid,name text,active boolean,sort_order int);
   CREATE TABLE products(id uuid PRIMARY KEY,restaurant_id uuid,category_id uuid,name text,description text,
@@ -97,8 +99,6 @@ await db.query("UPDATE sessions SET expires_at=now()-interval '1 second'");
 assert.equal((await call(privateUrl,{...config,version:1,enabled:false})).status,409);
 const testId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
 await db.exec(`
-  CREATE TABLE orders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),restaurant_id uuid,source text,status text,
-    created_at timestamptz DEFAULT now(),total_cents int,guest_request_id uuid,qr_service_mode text);
   CREATE TABLE order_items(order_id uuid,product_id uuid,product_name_snapshot text,unit_price_cents int,tax_rate_snapshot numeric,quantity int);
   CREATE TABLE pos_deposit_lines(order_id uuid,product_id uuid,label text,unit_cents int,tax_rate numeric,quantity int);
   ALTER TABLE pos_deposit_rules ADD COLUMN label text DEFAULT 'Flasche', ADD COLUMN tax_rate numeric DEFAULT 19;
@@ -157,6 +157,37 @@ assert.equal(createdDelivery.status,201);
 assert.deepEqual((await db.query('SELECT status,qr_service_mode,total_cents FROM orders WHERE id=$1',[createdDelivery.orderId])).rows,
   [{status:'open',qr_service_mode:'restaurant',total_cents:748}]);
 assert.deepEqual(await call(testOrderUrl,inRange,false,'POST'),{...createdDelivery,status:200});
+const profileUrl = customerUrl+'profile';
+assert.equal((await call(profileUrl,undefined,false,'GET',null)).status,401);
+assert.equal((await call(customerUrl+'favorite',{id:testId,active:true},false,'POST')).status,200);
+for (const label of ['Stromstraße 56, 10551 Berlin','Turmstraße 21, 10559 Berlin']) {
+  const saved = await call(customerUrl+'address',{label,postcode:label.match(/\d{5}/)[0],latitude:52.53,longitude:13.34},false,'POST');
+  assert.equal(saved.status,200);
+}
+await db.query("UPDATE pos_delivery_catalog SET settings=settings || $2::jsonb WHERE restaurant_id=$1",[testId,{
+  loyalty:{target:2,reward:'Ein Getränk'}
+}]);
+assert.equal((await call(customerUrl+'stamp-card',{id:testId},false,'POST')).status,200);
+await db.query("UPDATE orders SET status='paid' WHERE id=$1",[createdDelivery.orderId]);
+const ownProfile = await call(profileUrl,undefined,false);
+assert.deepEqual(ownProfile.favorites,[testId]);
+assert.equal(ownProfile.addresses.length,2);
+assert.equal(ownProfile.orders.length,4);
+assert.ok(ownProfile.orders.some(order => order.id===createdDelivery.orderId));
+assert.deepEqual(ownProfile.cards.map(card=>[card.joined,card.target,card.reward,card.stamps]),[[true,2,'Ein Getränk',0]]);
+const otherToken = 'a'.repeat(64);
+await db.query("INSERT INTO storefront_customer_sessions VALUES($1,'different@example.test',now()+interval '1 day')",[
+  createHash('sha256').update(otherToken).digest('hex')
+]);
+const otherCookie = '__Host-bringness-customer='+otherToken;
+const otherProfile = await call(profileUrl,undefined,false,'GET',otherCookie);
+assert.deepEqual(otherProfile.orders,[]);
+assert.deepEqual(otherProfile.addresses,[]);
+assert.deepEqual(otherProfile.favorites,[]);
+assert.equal(otherProfile.cards[0].joined,false);
+assert.equal((await call(testOrderUrl,inRange,false,'POST',otherCookie)).status,409);
+assert.equal((await call(customerUrl+'address',{id:ownProfile.addresses[0].id,remove:true},false,'POST',otherCookie)).status,200);
+assert.equal((await call(profileUrl,undefined,false)).addresses.length,2);
 assert.equal((await call(customerUrl+'logout',{},false,'POST')).signedIn,false);
 assert.equal((await call(customerUrl+'session',undefined,false)).signedIn,false);
 assert.equal((await call(testOrderUrl,orderInput,false,'POST')).status,401);
@@ -255,6 +286,7 @@ const aliasUrl = 'https://bringness.de/bestellen/?mode=delivery&postcode=10551&c
 const aliasPage = new JSDOM(storefront('index.html'),{url:aliasUrl,runScripts:'outside-only'});
 const catalogRequests = [];
 aliasPage.window.fetch = async path => {
+  if (path === customerUrl+'profile') return {ok:false,status:401,json:async()=>({})};
   const requestedId = new URL(path,aliasUrl).searchParams.get('restaurantId');
   catalogRequests.push(requestedId);
   return {ok:true,json:async()=>({restaurants:[{...delivery,name:'Bringness Testbetrieb'}]})};
@@ -480,6 +512,11 @@ testDeliveryWindow.sessionStorage.setItem('bringness-delivery-point',JSON.string
 let sentDelivery;
 testDeliveryWindow.fetch = async (path,options) => {
   if (path === customerUrl+'session') return {ok:true,json:async()=>({signedIn:true})};
+  if (path === customerUrl+'profile') return {ok:true,json:async()=>({
+    favorites:[],addresses:[],cards:[],orders:sentDelivery ? [{
+      id:createdDelivery.orderId,number:createdDelivery.number,shop:'Bringness Testbetrieb',mode:'delivery',totalCents:748
+    }] : []
+  })};
   if (path === testOrderUrl) {
     sentDelivery = JSON.parse(options.body);
     return {ok:true,json:async()=>createdDelivery};
@@ -503,10 +540,9 @@ historyDialog.showModal = () => { historyDialog.open = true; };
 historyDialog.close = () => { historyDialog.open = false; };
 testDeliveryDocument.getElementById('confirmationHistory').click();
 assert.equal(historyDialog.open,true);
+await new Promise(resolve=>setTimeout(resolve,0));
 assert.match(historyDialog.textContent,/Bestellung.*Lieferung/);
-const savedHistory = testDeliveryWindow.sessionStorage.getItem('bringness-order-history');
-assert.equal(JSON.parse(savedHistory)[0].number,createdDelivery.number);
-assert.doesNotMatch(savedHistory,/latitude|longitude|10551/);
+assert.equal(testDeliveryWindow.sessionStorage.getItem('bringness-order-history'),null);
 testDeliveryDocument.querySelector('#orderHistoryList button').click();
 assert.equal(historyDialog.open,false);
 assert.match(testDeliveryDocument.getElementById('orderTrackingHeading').textContent,/Danke/);

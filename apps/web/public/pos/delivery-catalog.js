@@ -82,6 +82,11 @@
         </details>
         <details data-target="groups"><summary>Kategorien veröffentlichen</summary><div data-rules="groups"></div></details>
         <details data-target="items"><summary>Artikel und Speisen veröffentlichen</summary><div data-rules="items"></div></details>
+        <details><summary>Stempelkarte und Prämie</summary>
+          <label><input type="checkbox" name="loyaltyEnabled"> Stempelkarte anbieten</label>
+          <label>Stempel pro Karte <input type="number" name="loyaltyTarget" min="1" max="100" step="1"></label>
+          <label>Prämie für eine volle Karte <input name="loyaltyReward" maxlength="160"></label>
+        </details>
       </fieldset>
       </div>
       <div class="pos-delivery-footer">
@@ -124,6 +129,9 @@
     try {
       const {settings,items,groups,version,offerCategories=[]} = await request();
       let revision = version;
+      fields.loyaltyEnabled.checked = Boolean(settings.loyalty);
+      fields.loyaltyTarget.value = settings.loyalty?.target ?? '';
+      fields.loyaltyReward.value = settings.loyalty?.reward ?? '';
       for (const key of ['enabled','delivery','pickup']) fields[key].checked = settings[key];
       for (const key of ['category','postcode','minutes']) fields[key].value = settings[key];
       for (const key of ['feeCents','minimumCents']) fields[key].value = (settings[key]/100).toFixed(2);
@@ -330,7 +338,15 @@
           return;
         }
         validationStarted = false;
-        const draft = {version:revision,offer:offer.value.trim(),offerCategory:offerCategory.value.trim(),...images};
+        const loyalty = fields.loyaltyEnabled.checked
+          ? {target:fields.loyaltyTarget.valueAsNumber,reward:fields.loyaltyReward.value.trim()} : null;
+        if (loyalty && (!Number.isInteger(loyalty.target) || loyalty.target<1 || loyalty.target>100 || !loyalty.reward)) {
+          status.textContent = 'Gib für die Stempelkarte eine Stempelanzahl von 1 bis 100 und eine Prämie ein.';
+          fields.loyaltyTarget.closest('details').open = true;
+          fields.loyaltyTarget.focus();
+          return;
+        }
+        const draft = {version:revision,offer:offer.value.trim(),offerCategory:offerCategory.value.trim(),loyalty,...images};
         for (const key of ['enabled','delivery','pickup']) draft[key] = fields[key].checked;
         for (const key of ['category','postcode']) draft[key] = fields[key].value;
         draft.zones = fields.zones.value.split(/[\s,;]+/).filter(Boolean);
