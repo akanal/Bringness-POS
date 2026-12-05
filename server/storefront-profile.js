@@ -15,6 +15,7 @@ export async function migrateStorefrontProfile(db) {
   await db.query(`CREATE TABLE IF NOT EXISTS storefront_customer_orders (
     order_id uuid PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE, email text NOT NULL
   )`);
+  await db.query('ALTER TABLE storefront_customer_orders ADD COLUMN IF NOT EXISTS stamp_eligible boolean NOT NULL DEFAULT true');
   await db.query('CREATE INDEX IF NOT EXISTS storefront_customer_orders_email ON storefront_customer_orders(email)');
   await db.query(`CREATE TABLE IF NOT EXISTS storefront_stamp_cards (
     email text NOT NULL, restaurant_id uuid NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,

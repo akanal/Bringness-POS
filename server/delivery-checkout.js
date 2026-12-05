@@ -131,8 +131,12 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
       if (live) {
         await recordPosOnlineSettlement(client,{orderId:order.id,restaurantId:attempt.restaurant_id,amountCents:attempt.total_cents});
         if (attempt.customer_email) {
-          await client.query('INSERT INTO storefront_customer_orders(order_id,email) VALUES($1,$2)',
-            [order.id,attempt.customer_email]);
+          await client.query(`INSERT INTO storefront_customer_orders(order_id,email,stamp_eligible)
+            SELECT $1,$2,EXISTS (
+              SELECT 1 FROM pos_delivery_catalog WHERE restaurant_id=$3
+                AND settings->>'enabled'='true' AND jsonb_typeof(settings->'loyalty')='object'
+            )`,
+            [order.id,attempt.customer_email,attempt.restaurant_id]);
         }
       } else {
         await client.query('INSERT INTO pos_delivery_test_requests VALUES ($1,$2,$3)',[attempt.id,attempt.fingerprint,order.id]);

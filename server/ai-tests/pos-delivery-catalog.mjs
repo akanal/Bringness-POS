@@ -225,23 +225,27 @@ await db.query("INSERT INTO pos_delivery_merchants VALUES($1,'org_fixture','pfl_
 const {createDeliveryCheckout,migrateDeliveryCheckout} = await import('../delivery-checkout.js');
 await migrateDeliveryCheckout(db);
 const checkoutDb = {query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})};
-const paymentRequestId = randomUUID();
+let paymentRequestId = randomUUID();
 let providerStatus = 'open';
 const checkout = createDeliveryCheckout(checkoutDb,{
   idPattern:/^[a-f0-9-]{36}$/i,postcodePattern:/^\d{5}$/,origin:'https://bringness.de',
   liveRestaurantId:testId,mode:'live',withToken:async (_db,_restaurant,operation)=>operation('fixture','fixture'),
   fetcher:async () => Response.json({
-    id:'tr_fixture',mode:'live',profileId:'pfl_fixture',status:providerStatus,paidAt:new Date().toISOString(),
+    id:'tr_'+paymentRequestId.replaceAll('-',''),mode:'live',profileId:'pfl_fixture',status:providerStatus,paidAt:new Date().toISOString(),
     amount:{value:'6.48',currency:'EUR'},metadata:{bringnessDeliveryCheckout:paymentRequestId},
     _links:{checkout:{href:'https://checkout.mollie.com/fixture'}}
   })
 });
-const orderToPay = {...orderInput,requestId:paymentRequestId};
+await db.query("INSERT INTO pos_delivery_catalog(restaurant_id,settings) VALUES($1,$2)",[other,{
+  enabled:true,loyalty:{target:5,reward:'Eigene Prämie'}
+}]);
+assert.equal((await call(customerUrl+'stamp-card',{id:other},false,'POST')).status,200);
+let orderToPay = {...orderInput,requestId:paymentRequestId};
 async function callCheckout(action,cookie=customerCookie) {
   const start = action==='start';
   const webhook = action==='webhook';
   const req = Readable.from(start ? [Buffer.from(JSON.stringify(orderToPay))] :
-    webhook ? [Buffer.from('id=tr_fixture')] : []);
+    webhook ? [Buffer.from('id=tr_'+paymentRequestId.replaceAll('-',''))] : []);
   req.method = start || webhook ? 'POST' : 'GET';
   req.headers = start ? {'content-type':'application/json',cookie} :
     webhook ? {'content-type':'application/x-www-form-urlencoded'} : {authorization:'Bearer '+paymentRequestId};
@@ -251,7 +255,7 @@ assert.equal((await callCheckout('start','')).status,401);
 assert.equal((await callCheckout('start')).status,201);
 assert.equal((await callCheckout('start',otherCookie)).status,409);
 assert.equal((await callCheckout('status')).data.status,'pending');
-assert.equal((await call(profileUrl,undefined,false)).cards[0].stamps,0);
+assert.equal((await call(profileUrl,undefined,false)).cards.find(card=>card.id===testId).stamps,0);
 providerStatus = 'paid';
 assert.equal((await callCheckout('webhook')).status,200);
 const paid = (await callCheckout('status')).data;
@@ -259,8 +263,26 @@ assert.equal(paid.status,'paid');
 assert.equal(paid.fulfillmentStatus,'open');
 assert.equal((await callCheckout('webhook')).status,200);
 assert.deepEqual((await callCheckout('status')).data,paid);
-assert.equal((await call(profileUrl,undefined,false)).cards[0].stamps,1);
+assert.equal((await call(profileUrl,undefined,false)).cards.find(card=>card.id===testId).stamps,1);
 assert.equal((await call(profileUrl,undefined,false,'GET',otherCookie)).orders.length,0);
+await db.query("UPDATE pos_delivery_catalog SET settings=settings-'loyalty' WHERE restaurant_id=$1",[testId]);
+paymentRequestId = randomUUID();
+orderToPay = {...orderInput,requestId:paymentRequestId};
+providerStatus = 'open';
+assert.equal((await callCheckout('start')).status,201);
+providerStatus = 'paid';
+assert.equal((await callCheckout('webhook')).status,200);
+const paidWithoutStamp = (await callCheckout('status')).data;
+assert.equal(paidWithoutStamp.status,'paid');
+const profileAfterPause = await call(profileUrl,undefined,false);
+assert.ok(profileAfterPause.orders.some(order => order.id===paidWithoutStamp.orderId));
+assert.equal(profileAfterPause.cards.find(card=>card.id===testId).stamps,1);
+const cardsByShop = new Map((await call(profileUrl,undefined,false)).cards.map(card=>[card.id,card]));
+assert.equal(cardsByShop.get(testId).stamps,1);
+assert.equal(cardsByShop.get(other).stamps,0);
+assert.equal(cardsByShop.get(other).target,5);
+
+
 
 assert.equal((await call(customerUrl+'logout',{},false,'POST')).signedIn,false);
 assert.equal((await call(customerUrl+'session',undefined,false)).signedIn,false);

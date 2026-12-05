@@ -2,7 +2,7 @@ import {randomBytes} from 'node:crypto';
 import {readJsonObject} from './http-body.js';
 
 export const earnedStamps = `(SELECT count(*)::int FROM storefront_customer_orders link JOIN orders o ON o.id=link.order_id
-  WHERE link.email=card.email AND o.restaurant_id=card.restaurant_id AND (
+  WHERE link.email=card.email AND o.restaurant_id=card.restaurant_id AND link.stamp_eligible AND (
       (o.source IN ('web_pickup','web_delivery') AND o.status<>'cancelled' AND EXISTS (
         SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.method='mollie_delivery' AND p.amount_cents=o.total_cents
       )) OR (o.status='paid' AND o.source NOT IN ('shop_pickup_test','web_test_pickup','web_test_delivery','web_pickup','web_delivery'))
