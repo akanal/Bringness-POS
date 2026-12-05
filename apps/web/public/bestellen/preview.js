@@ -1236,7 +1236,7 @@ function updateStorefrontModes(restaurant, mode, postcode) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=delivery-address-button-20261205'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=compact-sticky-basket-20261205'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
@@ -1319,13 +1319,16 @@ function setupStorefrontUI() {
     basket.scrollIntoView?.({block:'start'});
   };
   layout.append(mobileBasketButton);
-  if (typeof IntersectionObserver === 'function') {
-    new IntersectionObserver(([entry]) => {
-      mobileBasketButton.classList.toggle('checkout-in-view', entry.isIntersecting);
-    }).observe(finish);
-  }
   basket.hidden=true;finish.hidden=true;document.getElementById('basketHeading').textContent='Warenkorb';
-  const disclaimer=document.createElement('p');disclaimer.className='shop-checkout-note';disclaimer.textContent='Verfügbare Bestell- und Zahlungsarten werden vom Shop bereitgestellt.';basket.append(disclaimer);
+  const disclaimer=document.createElement('p');disclaimer.className='shop-checkout-note';disclaimer.textContent='Verfügbare Bestell- und Zahlungsarten werden vom Shop bereitgestellt.';
+  const basketContent = document.createElement('div');
+  basketContent.className = 'shop-basket-content';
+  const basketCheckout = document.createElement('div');
+  basketCheckout.className = 'shop-basket-checkout';
+  basketContent.append(mode,empty,document.getElementById('basketRestaurant'),basketItems,summary,addressFields,disclaimer);
+  basketCheckout.append(basketTotal,progress,document.getElementById('basketMinimum'),finish,
+    document.getElementById('basketPreviewNotice'),basketMessage);
+  basket.append(basketContent,basketCheckout);
 }
 function updateStorefrontAvailability(opening) {
   const notice=document.getElementById('shopOpeningNotice');
