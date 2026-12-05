@@ -244,7 +244,11 @@ assert.equal(deliveryPrompt.hidden,false);
 deliveryPrompt.click();
 assert.equal(deliveryOnlyDocument.getElementById('locationEditor').open,true);
 assert.equal(deliveryOnlyDocument.activeElement.id,'addressSearch');
-assert.equal(deliveryOnlyDocument.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').disabled,true);
+const addBeforeAddress = deliveryOnlyDocument.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]');
+assert.equal(addBeforeAddress.disabled,false);
+addBeforeAddress.click();
+assert.match(deliveryOnlyDocument.getElementById('basketTotal').textContent,/Gesamt/);
+assert.equal(deliveryOnlyDocument.getElementById('finishDemo').disabled,true);
 deliveryOnlyWindow.close();
 
 const closedPage = new JSDOM(storefront('index.html'),{
@@ -266,6 +270,8 @@ settingsWindow.HTMLDialogElement.prototype.showModal = function () { this.open =
 settingsWindow.localStorage.setItem('bringness-pos-token','test');
 let access = false;
 let saves = 0;
+let openedPhoto;
+settingsWindow.bnProductPhotos = {open:id => { openedPhoto = id; }};
 settingsWindow.ensurePersonnelAccess = async () => access;
 settingsWindow.fetch = async (url,options) => {
   if (options.method === 'PUT') {
@@ -273,7 +279,7 @@ settingsWindow.fetch = async (url,options) => {
     assert.equal(JSON.parse(options.body).minutes,45);
     return {ok:true,json:async () => ({version:2})};
   }
-  return {ok:true,json:async () => ({settings:{...config,groups:{},items:{}},version:1,items:[],groups:[]})};
+  return {ok:true,json:async () => ({settings:{...config,groups:{},items:{}},version:1,items:[{id:first,name:"Artikel A"}],groups:[]})};
 };
 settingsWindow.eval(readFileSync(new URL('../../apps/web/public/pos/delivery-catalog.js',import.meta.url),'utf8'));
 const settingsRoot = settingsWindow.document.querySelector('#settings');
@@ -281,6 +287,8 @@ settingsWindow.bnRenderPosDeliveryCatalog(settingsRoot);
 settingsRoot.querySelector('button').click();
 await new Promise(resolve => setTimeout(resolve,0));
 const settingsForm = settingsWindow.document.querySelector('.pos-delivery-dialog form');
+settingsForm.querySelector('button[aria-label="Foto bearbeiten: Artikel A"]').click();
+assert.equal(openedPhoto,first);
 const saveStatus = settingsForm.querySelector('.pos-delivery-footer [role=status]');
 settingsForm.elements.minutes.value = '45';
 settingsForm.requestSubmit();

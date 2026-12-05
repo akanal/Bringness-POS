@@ -99,7 +99,8 @@ async function renderStorefront(restaurant, mode, postcode) {
   try {
     const menu = restaurant.menu;
     const testPickup = !demo && foodShop && restaurant.id === orderingTestShopId && !delivery;
-    const checkout = {basketPreview: !demo && !testPickup};
+    const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
+    const checkout = {basketPreview: needsAddress || (!demo && !testPickup)};
     const offer = document.getElementById('shopOffer');
     if (offer) {
       offer.hidden = !restaurant.offer;
@@ -107,10 +108,9 @@ async function renderStorefront(restaurant, mode, postcode) {
     }
     const profile = restaurant.shopProfile ?? {};
     updateStorefrontAvailability(restaurant.openingStatus);
-    const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
     const addressPrompt = document.getElementById('shopDeliveryAddressPrompt');
     addressPrompt.hidden = !needsAddress;
-    document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testPickup ? 'Testabholung. Die Bestellung erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
+    document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testPickup ? 'Testabholung. Die Bestellung erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
     const cover = document.getElementById('storefrontCover');
@@ -202,7 +202,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       add.textContent = '+';
       add.title = 'Zum Warenkorb hinzufügen';
       add.setAttribute('aria-label', dish.name + ' · Zum Warenkorb hinzufügen');
-      add.disabled = shopClosed || needsAddress;
+      add.disabled = shopClosed;
       add.onclick = () => addDish(restaurant, delivery, dish, postcode,
         checkout.mollieTestCheckout, checkout.onlinePickup, Boolean(checkout.basketPreview));
       item.append(add);
@@ -260,7 +260,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     if(shopLanguageRefresh)languagePicker.removeEventListener('change',shopLanguageRefresh);
     shopLanguageRefresh=refreshShopLanguage;languagePicker.addEventListener('change',shopLanguageRefresh);
     refreshShopLanguage();
-    if (needsAddress || shopClosed) basket.hidden = true;
+    if (shopClosed) basket.hidden = true;
     else {
       basket.hidden = false;
       restoreShopBasket(restaurant, delivery, postcode, menu, checkout);
