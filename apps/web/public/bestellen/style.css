@@ -817,3 +817,9 @@ body[data-category=save-taste] [hidden] {display:none!important}
 #customerProfileList li { border-top:1px solid var(--line); padding:.75rem 0; overflow-wrap:anywhere; }
 #customerProfileList li button { margin:5px 8px 0 0; }
 #saveCustomerAddressLabel:not([hidden]) { display:flex; gap:.5rem; align-items:center; }
+
+#customerCollection { max-width: 48rem; margin-inline: auto; width: calc(100% - 32px); }
+#customerCollectionBack { margin: 0 0 1rem; }
+#customerCollectionList { list-style: none; padding: 0; }
+#customerCollectionList li { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .85rem 0; border-top: 1px solid var(--line); }
+#customerCollectionList button { margin-inline-start: auto; }

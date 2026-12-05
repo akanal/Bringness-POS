@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=storefront-customer-profile-20261205">
+  <link rel="stylesheet" href="/bestellen/style.css?v=customer-collections-20261205">
 
 </head>
 <body>
@@ -52,7 +52,41 @@
     <button type="button" id="customerToolsClose" aria-label="Schließen">×</button>
     <h2 id="customerToolsTitle"></h2><p id="customerToolsCopy"></p>
   </section>
-  <main>
+      <dialog id="customerLogin" class="order-completion" aria-labelledby="customerLoginHeading">
+        <h2 id="customerLoginHeading">Bei Bringness anmelden</h2>
+        <p>Wir senden dir einen Code per E-Mail. Beim ersten Anmelden wird dein Kundenzugang eingerichtet.</p>
+        <form id="customerEmailForm">
+          <label>E-Mail-Adresse <input type="email" name="email" maxlength="254" autocomplete="email" required></label>
+          <button type="submit" class="order-completion-back">Code anfordern</button>
+        </form>
+        <form id="customerCodeForm" hidden>
+          <label>Anmeldecode <input type="text" name="code" maxlength="12" autocomplete="one-time-code" required></label>
+          <button type="submit" class="order-completion-back">Anmelden</button>
+          <button type="button" id="customerNewCode">Neuen Code anfordern</button>
+        </form>
+        <p id="customerLoginStatus" role="status"></p>
+        <form method="dialog"><button type="submit">Schließen</button></form>
+      </dialog>
+      <dialog id="customerProfile" class="order-completion" aria-labelledby="customerProfileHeading">
+        <h2 id="customerProfileHeading"></h2>
+        <p id="customerProfileStatus" role="status"></p>
+        <ul id="customerProfileList"></ul>
+        <form method="dialog"><button class="order-completion-back">Schließen</button></form>
+      </dialog>
+      <dialog id="orderHistory" class="order-completion" aria-labelledby="orderHistoryHeading">
+        <h2 id="orderHistoryHeading">Bestellhistorie</h2>
+        <p>Bestellungen aus deinem Kundenkonto.</p>
+        <p id="orderHistoryEmpty">Hier gibt es noch keine Testbestellungen.</p>
+        <ul id="orderHistoryList"></ul>
+        <form method="dialog"><button class="order-completion-back">Schließen</button></form>
+      </dialog>
+  <main id="customerCollection" class="order-completion" aria-labelledby="customerCollectionHeading" hidden>
+    <button id="customerCollectionBack" type="button" class="order-completion-back">Zurück zum Shop</button>
+    <h1 id="customerCollectionHeading" tabindex="-1"></h1>
+    <p id="customerCollectionStatus" role="status"></p>
+    <ul id="customerCollectionList"></ul>
+  </main>
+  <main id="orderingMain">
     <section class="intro" aria-label="Essen bestellen">
 <div class="scenes" aria-hidden="true">
 <div class="scene active" style="background-image:url(/bestellen/pizza.webp)"></div>
@@ -188,34 +222,6 @@
           <button type="button" id="pickupConfirmationClose" aria-label="Bestellbestätigung schließen">×</button>
         </div>
       </section>
-      <dialog id="customerLogin" class="order-completion" aria-labelledby="customerLoginHeading">
-        <h2 id="customerLoginHeading">Bei Bringness anmelden</h2>
-        <p>Wir senden dir einen Code per E-Mail. Beim ersten Anmelden wird dein Kundenzugang eingerichtet.</p>
-        <form id="customerEmailForm">
-          <label>E-Mail-Adresse <input type="email" name="email" maxlength="254" autocomplete="email" required></label>
-          <button type="submit" class="order-completion-back">Code anfordern</button>
-        </form>
-        <form id="customerCodeForm" hidden>
-          <label>Anmeldecode <input type="text" name="code" maxlength="12" autocomplete="one-time-code" required></label>
-          <button type="submit" class="order-completion-back">Anmelden</button>
-          <button type="button" id="customerNewCode">Neuen Code anfordern</button>
-        </form>
-        <p id="customerLoginStatus" role="status"></p>
-        <form method="dialog"><button type="submit">Schließen</button></form>
-      </dialog>
-      <dialog id="customerProfile" class="order-completion" aria-labelledby="customerProfileHeading">
-        <h2 id="customerProfileHeading"></h2>
-        <p id="customerProfileStatus" role="status"></p>
-        <ul id="customerProfileList"></ul>
-        <form method="dialog"><button class="order-completion-back">Schließen</button></form>
-      </dialog>
-      <dialog id="orderHistory" class="order-completion" aria-labelledby="orderHistoryHeading">
-        <h2 id="orderHistoryHeading">Bestellhistorie</h2>
-        <p>Bestellungen aus deinem Kundenkonto.</p>
-        <p id="orderHistoryEmpty">Hier gibt es noch keine Testbestellungen.</p>
-        <ul id="orderHistoryList"></ul>
-        <form method="dialog"><button class="order-completion-back">Schließen</button></form>
-      </dialog>
       <aside id="demoBasket" hidden aria-labelledby="basketHeading">
         <h2 id="basketHeading">Testwarenkorb</h2>
         <p id="basketRestaurant"></p>
@@ -239,7 +245,7 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=storefront-reward-redemption-20261205" defer></script>
+<script src="/bestellen/preview.js?v=customer-collections-rewards-20261205" defer></script>
 <script src="/bestellen/address-search.js?v=storefront-customer-profile-20261205" defer></script>
 <script src="/bestellen/language.js?v=save-taste-shop-20261201" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">

@@ -335,6 +335,7 @@ function setCustomerSignedIn(signedIn) {
   customerSignedIn = signedIn;
   document.getElementById('saveCustomerAddressLabel').hidden = !signedIn;
   if (!signedIn) {
+    closeCustomerCollection();
     applyCustomerFavorites([]);
     document.getElementById('saveCustomerAddress').checked = false;
   }
@@ -505,14 +506,32 @@ async function openOrderHistory() {
 document.getElementById('menuOrderHistory').onclick = openOrderHistory;
 document.getElementById('confirmationHistory').onclick = openOrderHistory;
 
-function profileAction(row,label,action) {
+const customerCollection = document.getElementById('customerCollection');
+const customerCollectionHeading = document.getElementById('customerCollectionHeading');
+const customerCollectionStatus = document.getElementById('customerCollectionStatus');
+const customerCollectionList = document.getElementById('customerCollectionList');
+const orderingMain = document.getElementById('orderingMain');
+let customerSectionRequest = 0;
+
+function closeCustomerCollection() {
+  if (customerCollection.hidden) return;
+  customerSectionRequest++;
+  customerCollection.hidden = true;
+  customerCollectionList.replaceChildren();
+  customerCollectionStatus.textContent = '';
+  orderingMain.hidden = false;
+  document.querySelector('#orderingMenu summary').focus();
+}
+document.getElementById('customerCollectionBack').onclick = closeCustomerCollection;
+
+function profileAction(row,label,action,message = document.getElementById('customerProfileStatus')) {
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = label;
   button.onclick = async () => {
     button.disabled = true;
     try { await action(); }
-    catch (error) { document.getElementById('customerProfileStatus').textContent = error.message; }
+    catch (error) { if (row.isConnected) message.textContent = error.message; }
     finally { button.disabled = false; }
   };
   row.append(button);
@@ -521,17 +540,26 @@ async function openCustomerSection(section) {
   if (!customerSignedIn) { openCustomerLogin(() => openCustomerSection(section)); return; }
   document.getElementById('orderingMenu').open = false;
   const dialog = document.getElementById('customerProfile');
-  const message = document.getElementById('customerProfileStatus');
-  const list = document.getElementById('customerProfileList');
-  document.getElementById('customerProfileHeading').textContent = {
+  const collection = section === 'favorites' || section === 'stamps';
+  if (!collection) closeCustomerCollection();
+  const request = ++customerSectionRequest;
+  const message = collection ? customerCollectionStatus : document.getElementById('customerProfileStatus');
+  const list = collection ? customerCollectionList : document.getElementById('customerProfileList');
+  const heading = collection ? customerCollectionHeading : document.getElementById('customerProfileHeading');
+  heading.textContent = {
     account:'Mein Kundenkonto',addresses:'Gespeicherte Adressen',favorites:'Meine Favoriten',stamps:'Stempelkarten',rewards:'Prämien'
   }[section];
   list.replaceChildren();
   message.textContent = 'Wird geladen …';
-  if (!dialog.open) dialog.showModal();
+  if (collection) {
+    orderingMain.hidden = true;
+    customerCollection.hidden = false;
+    heading.focus();
+  } else if (!dialog.open) dialog.showModal();
+  const isCurrent = () => request === customerSectionRequest && (collection ? !customerCollection.hidden : dialog.open);
   try {
     const profile = await loadCustomerProfile();
-    if (!dialog.open) return;
+    if (!isCurrent()) return;
     message.textContent = '';
     if (section === 'account') { message.textContent = 'Angemeldet als ' + profile.email; return; }
     if (section === 'favorites') {
@@ -546,8 +574,8 @@ async function openCustomerSection(section) {
         row.append(link);
         profileAction(row,'Aus Favoriten entfernen',async () => {
           await customerRequest('favorite',{id:shop.id,active:false});
-          await openCustomerSection('favorites');
-        });
+          if (isCurrent()) await openCustomerSection('favorites');
+        }, message);
         list.append(row);
       }
       return;
@@ -601,11 +629,11 @@ async function openCustomerSection(section) {
       }
       if (!card.joined) profileAction(row,'Stempelkarte aktivieren',async () => {
         await customerRequest('stamp-card',{id:card.id});
-        await openCustomerSection('stamps');
-      });
+        if (isCurrent()) await openCustomerSection(section);
+      }, message);
       list.append(row);
     }
-  } catch (error) { message.textContent = error.message; }
+  } catch (error) { if (isCurrent()) message.textContent = error.message; }
 }
 document.getElementById('menuAddresses').onclick = () => openCustomerSection('addresses');
 form.addEventListener('bringness:save-address',async event => {
@@ -1328,6 +1356,7 @@ if (hasSearch) {
     if (!orderingMenu.open) menuStatus.textContent = '';
   });
   function openMenuSection(section, emptyMessage) {
+    closeCustomerCollection();
     if (section.hidden) {
       menuStatus.textContent = emptyMessage;
       return;
