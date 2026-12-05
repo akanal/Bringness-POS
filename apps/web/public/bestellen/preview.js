@@ -62,17 +62,10 @@ async function renderStorefront(restaurant, mode, postcode) {
   document.getElementById('storefrontOperator').hidden = true;
   document.getElementById('storefrontCover').hidden = true;
   document.getElementById('storefrontMenuHeading').hidden = true;
+  updateStorefrontModes(restaurant, mode, postcode);
   if (!restaurant) {
     heading.textContent = 'Shop nicht verfügbar';
     status.textContent = 'Für diesen Bestellort und diese Bestellart ist der Shop nicht verfügbar.';
-    basket.hidden = true;
-    return;
-  }
-
-  if (restaurant.openingStatus?.isOpen === false) {
-    heading.textContent = restaurant.name;
-    storefront.classList.add('closed-storefront');
-    updateStorefrontAvailability(restaurant.openingStatus);
     basket.hidden = true;
     return;
   }
@@ -114,12 +107,10 @@ async function renderStorefront(restaurant, mode, postcode) {
     }
     const profile = restaurant.shopProfile ?? {};
     updateStorefrontAvailability(restaurant.openingStatus);
+    const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
+    const addressPrompt = document.getElementById('shopDeliveryAddressPrompt');
+    addressPrompt.hidden = !needsAddress;
     document.querySelector('.shop-checkout-note').textContent = checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testPickup ? 'Testabholung. Die Bestellung erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
-    for (const link of document.querySelectorAll('.shop-fulfillment a')) {
-      link.setAttribute('aria-current', String(link.dataset.mode === mode));
-      link.classList.toggle('active', link.dataset.mode === mode);
-      link.hidden = (!demo || restaurant === modeDemoShop) && restaurant[link.dataset.mode] !== true;
-    }
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
     const cover = document.getElementById('storefrontCover');
@@ -211,7 +202,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       add.textContent = '+';
       add.title = 'Zum Warenkorb hinzufügen';
       add.setAttribute('aria-label', dish.name + ' · Zum Warenkorb hinzufügen');
-      add.disabled = checkout.openingStatus?.isOpen === false;
+      add.disabled = shopClosed || needsAddress;
       add.onclick = () => addDish(restaurant, delivery, dish, postcode,
         checkout.mollieTestCheckout, checkout.onlinePickup, Boolean(checkout.basketPreview));
       item.append(add);
@@ -269,8 +260,12 @@ async function renderStorefront(restaurant, mode, postcode) {
     if(shopLanguageRefresh)languagePicker.removeEventListener('change',shopLanguageRefresh);
     shopLanguageRefresh=refreshShopLanguage;languagePicker.addEventListener('change',shopLanguageRefresh);
     refreshShopLanguage();
-    restoreShopBasket(restaurant, delivery, postcode, menu, checkout);
-    renderBasket();
+    if (needsAddress || shopClosed) basket.hidden = true;
+    else {
+      basket.hidden = false;
+      restoreShopBasket(restaurant, delivery, postcode, menu, checkout);
+      renderBasket();
+    }
   } catch {
     if (requestVersion !== storefrontRequestVersion) return;
     status.textContent = foodShop
@@ -662,7 +657,7 @@ async function searchSaveTaste(postcode) {
 }
 
 async function search() {
-  const { mode, postcode } = Object.fromEntries(new FormData(form));
+  let { mode, postcode } = Object.fromEntries(new FormData(form));
   const delivery = mode === 'delivery';
   results.replaceChildren();
   if (saveTaste) return searchSaveTaste(postcode);
@@ -674,7 +669,10 @@ async function search() {
   const isTestShopName = name => name === samples[0].name || name === 'Bringness Testbetrieb';
   async function loadCatalog(restaurantId, orderMode = mode) {
     const query = new URLSearchParams({postcode,mode:orderMode,category});
-    if (restaurantId) query.set('restaurantId',restaurantId);
+    if (restaurantId) {
+      query.set('restaurantId',restaurantId);
+      if (orderMode === 'delivery') query.set('addressPreview','1');
+    }
     try {
       const point = JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
       if (point?.postcode === postcode && Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
@@ -693,21 +691,26 @@ async function search() {
       matches = [modeDemoShop];
     } else if (testAlias) {
       const named = (await loadCatalog()).filter(shop => isTestShopName(shop.name));
-      matches = named.length === 1 ? await loadCatalog(named[0].id) : [testAlias];
+      matches = named.length === 1 ? await loadCatalog(named[0].id) : demo ? [testAlias] : [];
     } else {
       const shops = await loadCatalog(restaurantKey);
-      matches = restaurantKey ? shops : [...shops, ...testShops.filter(shop => !shops.some(real => isTestShopName(real.name)))];
+      matches = restaurantKey ? shops : [...shops, ...testShops.filter(() => demo && !shops.some(real => isTestShopName(real.name)))];
     }
-    const missingShop = testAlias ? matches[0] === testAlias : matches.length === 0;
-    if (restaurantKey && delivery && missingShop) {
-      const pickupShops = await loadCatalog(testAlias ? null : restaurantKey, 'pickup');
-      const available = pickupShops.filter(shop => shop.pickup === true
+    const missingShop = !matches.length || matches[0] === testAlias;
+    if (restaurantKey && missingShop && !modeDemo) {
+      const alternate = delivery ? 'pickup' : 'delivery';
+      const otherShops = await loadCatalog(testAlias ? orderingTestShopId : restaurantKey, alternate);
+      const available = otherShops.filter(shop => (shop[alternate] === true || (!delivery && shop.requiresDeliveryAddress === true))
         && (testAlias ? isTestShopName(shop.name) : String(shop.id) === restaurantKey));
       if (available.length === 1) {
-        location.replace('/bestellen/?' + new URLSearchParams({
-          category, postcode, mode:'pickup', restaurant:available[0].id
-        }));
-        return;
+        const target = orderingUrl({category, postcode, mode:alternate, restaurant:available[0].id});
+        if (testAlias) {
+          location.replace('/bestellen/?' + new URLSearchParams({category, postcode, mode:alternate, restaurant:available[0].id}));
+          return;
+        }
+        history.replaceState(history.state,'',target);
+        form.elements.mode.value = mode = alternate;
+        matches = available;
       }
     }
   } catch {
@@ -1029,6 +1032,13 @@ if (hasSearch) {
     if (saveTaste && mode === 'delivery') link.hidden = true;
   }
   if (restaurantKey) {
+    const shopInput = document.createElement('input');
+    shopInput.type = 'hidden';
+    shopInput.name = 'restaurant';
+    shopInput.value = restaurantKey;
+    form.append(shopInput);
+    document.getElementById('headerDelivery').hidden = true;
+    document.getElementById('headerPickup').hidden = true;
     document.body.classList.add('storefront-page');
     storefront.hidden = false;
     setupStorefrontUI();
@@ -1124,8 +1134,24 @@ if (!hasSearch) {
 }
 
 
+function updateStorefrontModes(restaurant, mode, postcode) {
+  for (const [value,id] of [['delivery','headerDelivery'],['pickup','headerPickup']]) {
+    const available = restaurant && (restaurant[value] === true ||
+      (value === 'delivery' && samples.includes(restaurant) && restaurant.delivery.includes(postcode)) ||
+      (value === 'delivery' && restaurant.requiresDeliveryAddress === true));
+    const links = [document.getElementById(id),document.querySelector('.shop-fulfillment a[data-mode="' + value + '"]')];
+    for (const link of links) {
+      link.hidden = !available;
+      link.href = orderingUrl({category, mode:value, postcode, restaurant:restaurant?.id ?? restaurantKey});
+      if (value === mode) link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+      link.classList.toggle('active',value === mode);
+    }
+  }
+}
+
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=guest-pickup-20261205'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=delivery-modes-20261205'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
@@ -1133,7 +1159,21 @@ function setupStorefrontUI() {
   const header=document.createElement('div'); header.className='shop-heading';
   const name=document.getElementById('storefrontName');name.before(header);header.append(name,document.getElementById('storefrontFavorite'));
   const notice=document.createElement('p');notice.id='shopOpeningNotice';notice.setAttribute('role','status');notice.textContent='Öffnungszeiten werden geprüft …';
-  document.getElementById('storefrontTerms').after(notice);
+  const addressPrompt = document.createElement('button');
+  addressPrompt.id = 'shopDeliveryAddressPrompt';
+  addressPrompt.type = 'button';
+  addressPrompt.hidden = true;
+  addressPrompt.textContent = 'Lieferadresse auswählen, um das Liefergebiet zu prüfen';
+  addressPrompt.onclick = () => {
+    document.body.classList.add('shop-location-open');
+    const editor = document.getElementById('locationEditor');
+    editor.open = true;
+    editor.querySelector('#addressSearch').focus();
+  };
+  document.getElementById('locationEditor').addEventListener('toggle', event => {
+    if (!event.currentTarget.open) document.body.classList.remove('shop-location-open');
+  });
+  document.getElementById('storefrontTerms').after(notice,addressPrompt);
   const searchLabel=document.createElement('label');searchLabel.className='shop-search';searchLabel.textContent='Im Shop suchen';
   const input=document.createElement('input');input.id='shopProductQuery';input.type='search';input.placeholder='Gericht oder Artikel suchen';searchLabel.append(input);
   document.getElementById('storefrontCategories').before(searchLabel);
@@ -1169,6 +1209,7 @@ function setupStorefrontUI() {
   const segment=document.createElement('nav');segment.className='shop-fulfillment';segment.setAttribute('aria-label','Bestellart im Warenkorb');
   for (const [value,label,icon] of [['delivery','Lieferung','<path d="M3 16h3m2 0h9l-2-7H9l-3 7m12-7h3l2 7h-6M8 9l2-4h4M7 19a2 2 0 1 0 0 .1m13-.1a2 2 0 1 0 0 .1"/>'],['pickup','Abholen','<path d="M5 9h14l2 12H3ZM9 10V6a3 3 0 0 1 6 0v4"/>']]) {
     const link=document.createElement('a');link.dataset.mode=value;link.href=orderingUrl({category,mode:value,postcode:initialPostcode,restaurant:restaurantKey});
+    link.hidden = true;
     link.innerHTML='<svg aria-hidden="true" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7">'+icon+'</svg><span>'+label+'</span>';
     segment.append(link);
   }
@@ -1193,7 +1234,7 @@ function setupStorefrontUI() {
       mobileBasketButton.classList.toggle('checkout-in-view', entry.isIntersecting);
     }).observe(finish);
   }
-  basket.hidden=false;finish.hidden=true;document.getElementById('basketHeading').textContent='Warenkorb';
+  basket.hidden=true;finish.hidden=true;document.getElementById('basketHeading').textContent='Warenkorb';
   const disclaimer=document.createElement('p');disclaimer.className='shop-checkout-note';disclaimer.textContent='Verfügbare Bestell- und Zahlungsarten werden vom Shop bereitgestellt.';basket.append(disclaimer);
 }
 function updateStorefrontAvailability(opening) {
@@ -1206,7 +1247,7 @@ function updateStorefrontAvailability(opening) {
     notice.textContent=opening?.isOpen===true ? 'Der Shop ist geöffnet.' : 'Öffnungszeiten sind noch nicht hinterlegt. Bitte die Verfügbarkeit beim Shop prüfen.';
   }
 }
-function shopBasketKey(){return 'bringness-shop-basket:'+restaurantKey+':'+initialMode+':'+initialPostcode;}
+function shopBasketKey(){return 'bringness-shop-basket:'+restaurantKey+':'+form.elements.mode.value+':'+initialPostcode;}
 function saveShopBasket(){
   if (!restaurantKey || pendingOrder || sending) return;
   try {sessionStorage.setItem(shopBasketKey(),JSON.stringify([...quantities].map(([dish,qty])=>({id:String(dish.id??dish.name),qty}))));}catch{}
