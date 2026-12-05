@@ -95,7 +95,14 @@ async function renderStorefront(restaurant, mode, postcode) {
     const menu = restaurant.menu;
     const testOrder = !demo && foodShop && restaurant.id === orderingTestShopId;
     const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
-    const checkout = {basketPreview: needsAddress || (!demo && !testOrder)};
+    let onlinePickup = false;
+    if (!demo && !needsAddress) {
+      const query = new URLSearchParams({restaurantId:restaurant.id,postcode});
+      const availability = await fetch('/api/v1/delivery-portal/availability?' + query)
+        .then(response => response.ok ? response.json() : null).catch(() => null);
+      onlinePickup = (delivery ? availability?.onlineDelivery : availability?.onlinePickup) === true;
+    }
+    const checkout = {onlinePickup,basketPreview: needsAddress || (!demo && !testOrder && !onlinePickup)};
     const offer = document.getElementById('shopOffer');
     if (offer) {
       offer.hidden = !restaurant.offer;
@@ -110,7 +117,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     if (restaurant.deliveryAddressOutsideArea) {
       addressPrompt.textContent = 'Adresse liegt außerhalb des Liefergebiets. Andere Adresse auswählen';
     }
-    document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
+    document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? 'Online-Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
     const cover = document.getElementById('storefrontCover');
@@ -729,7 +736,7 @@ function renderBasket() {
   }
   if (basket.hidden) return;
   const {restaurant, delivery} = selection;
-  addressFields.hidden = !delivery || !selection.mollieTestCheckout;
+  addressFields.hidden = !delivery || !(selection.mollieTestCheckout || selection.onlinePickup);
   addressFields.disabled = addressFields.hidden || Boolean(pendingOrder);
   document.getElementById('basketRestaurant').textContent = restaurant.name + (delivery ? ' · Lieferung' : ' · Abholung');
   let subtotal = 0;
@@ -843,7 +850,7 @@ finish.addEventListener('click', async event => {
   }
   const {restaurant, delivery, postcode, onlinePickup} = selection;
   let address;
-  if (delivery && selection.mollieTestCheckout && !pendingOrder) {
+  if (delivery && (selection.mollieTestCheckout || onlinePickup) && !pendingOrder) {
     for (const field of Object.values(addressInputs)) {
       if (!field.value.trim()) {
         basketMessage.textContent = 'Bitte die Lieferadresse vollständig eingeben.';
