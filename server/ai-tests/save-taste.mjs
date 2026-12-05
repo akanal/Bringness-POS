@@ -80,9 +80,23 @@ const overview = new JSDOM(asset('index.html'),{
   url:'https://bringness.de/bestellen/?postcode=10551&mode=delivery&category=save-taste',
   runScripts:'outside-only'
 }).window;
-overview.fetch = fetchOffers;
+const overviewFavorites = new Set();
+overview.fetch = async (path,options) => {
+  if (path === '/api/v1/delivery-portal/customer/profile') {
+    return {ok:true,json:async()=>({favorites:[...overviewFavorites]})};
+  }
+  if (path === '/api/v1/delivery-portal/customer/favorite') {
+    const {id,active} = JSON.parse(options.body);
+    if (active) overviewFavorites.add(id);
+    else overviewFavorites.delete(id);
+    return {ok:true,json:async()=>({ok:true})};
+  }
+  return fetchOffers(path,options);
+};
 overview.eval(asset('preview.js'));
 overview.eval(asset('language.js'));
+overview.dispatchEvent(new overview.Event('pageshow'));
+await settle(()=>!overview.document.getElementById('saveCustomerAddressLabel').hidden);
 await settle(()=>overview.document.querySelector('#restaurants .restaurant-shop-link'));
 const listing = overview.document;
 const detail = listing.querySelector('#restaurants .restaurant-shop-link').href;
@@ -101,7 +115,9 @@ query.dispatchEvent(new overview.Event('input'));
 assert.equal(card.hidden,true);
 query.value = '';
 query.dispatchEvent(new overview.Event('input'));
-card.querySelector('.restaurant-favorite').click();
+const favorite = card.querySelector('.restaurant-favorite');
+favorite.click();
+await settle(()=>favorite.getAttribute('aria-pressed')==='true');
 listing.querySelector('#showFavorites').click();
 assert.equal(card.hidden,false);
 overview.close();
