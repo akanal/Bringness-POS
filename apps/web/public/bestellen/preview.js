@@ -591,7 +591,14 @@ async function openCustomerSection(section) {
       const row = document.createElement('li');
       const count = Math.min(card.stamps,card.target);
       row.textContent = card.name + ' · ' + count + ' von ' + card.target + ' Stempeln · ' + card.reward;
-      if (card.joined && count === card.target) row.append(' · Prämie erreicht');
+      if (card.joined && count === card.target) {
+        const code = document.createElement('p');
+        row.append(code);
+        profileAction(row,'Prämiencode anzeigen',async () => {
+          const result = await customerRequest('reward',{id:card.id});
+          code.textContent = 'An der Kasse vorzeigen: ' + result.code;
+        });
+      }
       if (!card.joined) profileAction(row,'Stempelkarte aktivieren',async () => {
         await customerRequest('stamp-card',{id:card.id});
         await openCustomerSection('stamps');

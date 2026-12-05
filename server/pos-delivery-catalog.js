@@ -1,3 +1,4 @@
+import {redeemReward} from './storefront-rewards.js';
 import {distanceKm} from './ai-planning-core.js';
 import {createHash} from 'node:crypto';
 import {registerImage} from './online-register-tools.js';
@@ -228,6 +229,10 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       await client.query('ROLLBACK');
       throw error;
     } finally { client.release(); }
+  }
+  if (path === '/api/v1/pos/delivery-reward') {
+    const actor = await owner(req,res,db);
+    return actor ? redeemReward(req,res,db,actor,json) : true;
   }
   if (path === '/api/v1/pos/delivery-catalog') {
     const actor = await owner(req,res,db);
