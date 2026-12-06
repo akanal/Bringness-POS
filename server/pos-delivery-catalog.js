@@ -23,6 +23,12 @@ const products = `FROM products p LEFT JOIN categories c ON c.id=p.category_id A
 
 export async function migratePosDeliveryCatalog(db) {
   await migrateStorefrontCustomers(db);
+  await db.query(`CREATE TABLE IF NOT EXISTS delivery_platform_terms (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    commission_bps integer NOT NULL CHECK (commission_bps BETWEEN 0 AND 10000)
+  )`);
+  await db.query(`INSERT INTO delivery_platform_terms(singleton,commission_bps)
+    VALUES(true,0) ON CONFLICT DO NOTHING`);
   await db.query(`CREATE TABLE IF NOT EXISTS pos_delivery_catalog (
     restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
     settings jsonb NOT NULL,
@@ -205,10 +211,14 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   if (path === '/api/v1/platform/control/delivery-offer-categories') {
     const token = /^Bearer ([^\s]{1,512})$/i.exec(req.headers.authorization ?? '')?.[1];
     if (!token) return json(res,401,{error:'Bitte anmelden.'});
-    if (req.method !== 'GET' && req.method !== 'POST') return json(res,405,{error:'Methode nicht erlaubt.'});
-    const input = req.method === 'POST' ? await readJsonObject(req,{maxBytes:2048}) : null;
+    if (!['GET','POST','PUT'].includes(req.method)) return json(res,405,{error:'Methode nicht erlaubt.'});
+    const input = req.method === 'GET' ? null : await readJsonObject(req,{maxBytes:2048});
+    const commissionBps = input?.commissionBps;
+    if (req.method === 'PUT' && (!Number.isInteger(commissionBps) || commissionBps < 0 || commissionBps > 10000)) {
+      return json(res,400,{error:'Bitte eine Provision von 0 bis 100 Prozent eingeben.'});
+    }
     const name = typeof input?.name === 'string' ? input.name.trim() : '';
-    if (input && (!categories.includes(input.shopType) || !name || name.length>48 || /[\p{Cc}\p{Cf}]/u.test(name))) {
+    if (req.method === 'POST' && (!categories.includes(input?.shopType) || !name || name.length>48 || /[\p{Cc}\p{Cf}]/u.test(name))) {
       return json(res,400,{error:'Bitte Shopart und Rubrikname prüfen.'});
     }
     const hash = createHash('sha256').update(token).digest('hex');
@@ -224,11 +234,15 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         await client.query('ROLLBACK');
         return json(res,403,{error:'Nur Bringness-Plattformadministratoren.'});
       }
-      if (input) await client.query(`INSERT INTO delivery_offer_categories(shop_type,name)
+      if (req.method === 'PUT') {
+        await client.query('UPDATE delivery_platform_terms SET commission_bps=$1 WHERE singleton',[commissionBps]);
+      }
+      if (req.method === 'POST') await client.query(`INSERT INTO delivery_offer_categories(shop_type,name)
         VALUES ($1,$2) ON CONFLICT DO NOTHING`,[input.shopType,name]);
       const {rows} = await client.query('SELECT shop_type AS "shopType",name FROM delivery_offer_categories ORDER BY shop_type,name');
+      const {rows:[terms]} = await client.query('SELECT commission_bps FROM delivery_platform_terms WHERE singleton');
       await client.query('COMMIT');
-      return json(res,200,{categories:rows,shopTypes:categories});
+      return json(res,200,{categories:rows,shopTypes:categories,commissionBps:terms.commission_bps});
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
