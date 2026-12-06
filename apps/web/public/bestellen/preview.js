@@ -366,7 +366,6 @@ const customerLogin = document.getElementById('customerLogin');
 const emailForm = document.getElementById('customerEmailForm');
 const codeForm = document.getElementById('customerCodeForm');
 const loginStatus = document.getElementById('customerLoginStatus');
-document.getElementById('shopHeaderLogin').onclick = () => openCustomerLogin();
 function openCustomerLogin(next) {
   afterCustomerLogin = next;
   document.getElementById('orderingMenu').open = false;
@@ -391,7 +390,8 @@ async function submitCustomerForm(event, action, callback) {
   button.disabled = true;
   loginStatus.textContent = '';
   try {
-    callback(await customerRequest(action,{...data,...(challengeId && action==='confirm-code' ? {challengeId} : {})}));
+    const payload = action === 'confirm-code' ? {code:data.code,challengeId,remember:data.remember === 'on'} : data;
+    callback(await customerRequest(action,payload));
   } catch (error) {
     loginStatus.textContent = error.message || 'Kundenanmeldung derzeit nicht verfügbar.';
   } finally { button.disabled = false; }
@@ -431,7 +431,7 @@ document.getElementById('customerNewCode').onclick = () => {
   loginStatus.textContent = '';
   emailForm.elements.email.focus();
 };
-document.getElementById('menuCustomerLogin').onclick = async () => {
+async function openCustomerAccess() {
   try {
     setCustomerSignedIn((await customerRequest('session')).signedIn === true);
     if (customerSignedIn) {
@@ -440,7 +440,9 @@ document.getElementById('menuCustomerLogin').onclick = async () => {
     }
   } catch {}
   openCustomerLogin();
-};
+}
+document.getElementById('menuCustomerLogin').onclick = openCustomerAccess;
+document.getElementById('shopHeaderLogin').onclick = openCustomerAccess;
 
 document.getElementById('menuCustomerLogout').onclick = async () => {
   const status = document.getElementById('orderingMenuStatus');
@@ -1572,7 +1574,7 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-header-media-20261206'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-session-header-20261206'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
