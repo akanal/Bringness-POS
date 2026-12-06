@@ -4,6 +4,9 @@ import {readJsonObject} from './http-body.js';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 export async function migrateStorefrontProfile(db) {
+  await db.query(`CREATE TABLE IF NOT EXISTS storefront_customer_details (
+    email text PRIMARY KEY, details jsonb NOT NULL
+  )`);
   await db.query(`CREATE TABLE IF NOT EXISTS storefront_favorites (
     email text NOT NULL, restaurant_id uuid NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
     PRIMARY KEY (email,restaurant_id)
@@ -26,7 +29,7 @@ export async function migrateStorefrontProfile(db) {
 
 export async function handleStorefrontProfile(req,res,action,db,email,json) {
   if (action === 'profile' && req.method === 'GET') {
-    const [favorites,addresses,orders,cards] = await Promise.all([
+    const [favorites,addresses,orders,cards,details] = await Promise.all([
       db.query(`SELECT r.id,r.name,s.settings->>'category' AS category
         FROM storefront_favorites f JOIN restaurants r ON r.id=f.restaurant_id
         LEFT JOIN pos_delivery_catalog s ON s.restaurant_id=r.id
@@ -46,15 +49,27 @@ export async function handleStorefrontProfile(req,res,action,db,email,json) {
         FROM restaurants r LEFT JOIN pos_delivery_catalog catalog ON catalog.restaurant_id=r.id
         LEFT JOIN storefront_stamp_cards card ON card.restaurant_id=r.id AND card.email=$1
         WHERE card.email IS NOT NULL OR (catalog.settings->>'enabled'='true' AND jsonb_typeof(catalog.settings->'loyalty')='object')
-        ORDER BY card.joined_at DESC NULLS LAST,r.name LIMIT 100`,[email])
+        ORDER BY card.joined_at DESC NULLS LAST,r.name LIMIT 100`,[email]),
+      db.query('SELECT details FROM storefront_customer_details WHERE email=$1',[email])
     ]);
-    return json(res,200,{email,favorites:favorites.rows.map(row=>row.id),favoriteShops:favorites.rows,addresses:addresses.rows,orders:orders.rows,cards:cards.rows});
+    return json(res,200,{email,details:details.rows[0]?.details ?? null,favorites:favorites.rows.map(row=>row.id),favoriteShops:favorites.rows,addresses:addresses.rows,orders:orders.rows,cards:cards.rows});
   }
   if (req.method !== 'POST' || !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) {
     return json(res,405,{error:'Ungültige Anfrage.'});
   }
   const input = await readJsonObject(req,{maxBytes:4000});
-  if (action === 'favorite') {
+  if (action === 'profile') {
+    const fields = ['firstName','lastName','street','postcode','city','phone'];
+    const details = Object.fromEntries(fields.map(key => [key,typeof input[key] === 'string' ? input[key].trim() : '']));
+    if (fields.some(key => !details[key] || details[key].length > 120 || /[\r\n]/.test(details[key])) ||
+        !/^\d{5}$/.test(details.postcode) || !/^\+?[0-9 ()/.-]{6,30}$/.test(details.phone) ||
+        details.phone.replace(/\D/g,'').length < 6) {
+      return json(res,400,{error:'Bitte prüfe Name, vollständige Adresse und Telefonnummer.'});
+    }
+    await db.query(`INSERT INTO storefront_customer_details(email,details) VALUES($1,$2::jsonb)
+      ON CONFLICT(email) DO UPDATE SET details=excluded.details`,[email,JSON.stringify(details)]);
+    return json(res,200,{details});
+  } else if (action === 'favorite') {
     if (!uuid.test(input.id ?? '') || typeof input.active !== 'boolean') return json(res,400,{error:'Ungültiger Favorit.'});
     if (input.active) await db.query(`INSERT INTO storefront_favorites(email,restaurant_id)
       SELECT $1,id FROM restaurants WHERE id=$2 ON CONFLICT DO NOTHING`,[email,input.id]);

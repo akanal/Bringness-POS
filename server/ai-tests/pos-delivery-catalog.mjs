@@ -119,10 +119,10 @@ const customerUrl = '/api/v1/delivery-portal/customer/';
 const challenge = await call(customerUrl+'request-code',{email:'customer@example.test'},false,'POST');
 assert.equal(challenge.status,202);
 assert.match(challenge.challengeId,/^[a-f0-9-]+$/);
-const testCode = '111111ABCDEF';
+const testCode = '011111';
 const fixtureHash = createHash('sha256').update(challenge.challengeId+':'+testCode).digest('hex');
 await db.query('UPDATE storefront_customer_challenges SET code_hash=$2 WHERE id=$1',[challenge.challengeId,fixtureHash]);
-assert.equal((await call(customerUrl+'confirm-code',{challengeId:challenge.challengeId,code:'000000000000'},false,'POST')).status,401);
+assert.equal((await call(customerUrl+'confirm-code',{challengeId:challenge.challengeId,code:'000000'},false,'POST')).status,401);
 assert.equal((await call(customerUrl+'confirm-code',{challengeId:challenge.challengeId,code:testCode},false,'POST')).signedIn,true);
 assert.equal((await call(customerUrl+'session',undefined,false)).signedIn,true);
 assert.equal((await call(customerUrl+'confirm-code',{challengeId:challenge.challengeId,code:testCode},false,'POST')).status,401);
@@ -159,6 +159,11 @@ assert.deepEqual((await db.query('SELECT status,qr_service_mode,total_cents FROM
 assert.deepEqual(await call(testOrderUrl,inRange,false,'POST'),{...createdDelivery,status:200});
 const profileUrl = customerUrl+'profile';
 assert.equal((await call(profileUrl,undefined,false,'GET',null)).status,401);
+assert.equal((await call(profileUrl,undefined,false)).details,null);
+const primaryAddress = {firstName:'Erika',lastName:'Muster',street:'Musterstraße 1',postcode:'10551',city:'Berlin',phone:'+49 30 123456'};
+assert.equal((await call(profileUrl,{...primaryAddress,postcode:'Berlin'},false,'POST')).status,400);
+assert.deepEqual((await call(profileUrl,primaryAddress,false,'POST')).details,primaryAddress);
+assert.deepEqual((await call(profileUrl,undefined,false)).details,primaryAddress);
 assert.equal((await call(customerUrl+'favorite',{id:testId,active:true},false,'POST')).status,200);
 for (const label of ['Stromstraße 56, 10551 Berlin','Turmstraße 21, 10559 Berlin']) {
   const saved = await call(customerUrl+'address',{label,postcode:label.match(/\d{5}/)[0],latitude:52.53,longitude:13.34},false,'POST');
@@ -180,6 +185,7 @@ await db.query("INSERT INTO storefront_customer_sessions VALUES($1,'different@ex
   createHash('sha256').update(otherToken).digest('hex')
 ]);
 const otherCookie = '__Host-bringness-customer='+otherToken;
+assert.equal((await call(profileUrl,undefined,false,'GET',otherCookie)).details,null);
 const otherProfile = await call(profileUrl,undefined,false,'GET',otherCookie);
 assert.deepEqual(otherProfile.orders,[]);
 assert.deepEqual(otherProfile.addresses,[]);
