@@ -110,11 +110,12 @@ export async function handleStorefrontCustomer(req,res,path,db,json) {
     }
     await client.query('UPDATE storefront_customer_challenges SET used_at=now() WHERE id=$1',[id]);
     const token = randomBytes(32).toString('hex');
+    const sessionAge = (input.remember === true ? 30 : 7) * 24 * 60 * 60;
     await client.query(`INSERT INTO storefront_customer_sessions(token_hash,email,expires_at)
-      VALUES($1,$2,now()+interval '7 days')`,[hash(token),challenge.email]);
+      VALUES($1,$2,now()+$3::int*interval '1 second')`,[hash(token),challenge.email,sessionAge]);
     await client.query('COMMIT');
     committed = true;
-    setSessionCookie(res,token,604800);
+    setSessionCookie(res,token,sessionAge);
     return json(res,200,{signedIn:true});
   } finally {
     try { if (!committed) await client.query('ROLLBACK'); } finally { client.release(); }

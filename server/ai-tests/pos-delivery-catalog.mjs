@@ -33,13 +33,14 @@ await db.query(`INSERT INTO products VALUES
 await db.query('INSERT INTO pos_deposit_rules VALUES ($1,25,2)',[first]);
 
 let customerCookie;
+let customerCookieHeader;
 async function call(url, body, signedIn = true, method = body ? 'PUT' : 'GET', cookie = customerCookie, headers = {}) {
   const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
   req.method = method;
   req.headers = {...(body ? {'content-type':'application/json'} : {}), ...headers};
   if (cookie) req.headers.cookie = cookie;
   let result;
-  const response = {setHeader(name,value) { if (name==='Set-Cookie') customerCookie=value.split(';')[0]; }};
+  const response = {setHeader(name,value) { if (name==='Set-Cookie') { customerCookieHeader=value; customerCookie=value.split(';')[0]; } }};
   function json(res,status,data) { result = {status,...data}; return true; }
   await handlePosDeliveryCatalog(req,response,new URL(url,'http://test'),{query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})},{
     json,
@@ -125,7 +126,10 @@ const testCode = '011111';
 const fixtureHash = createHash('sha256').update(challenge.challengeId+':'+testCode).digest('hex');
 await db.query('UPDATE storefront_customer_challenges SET code_hash=$2 WHERE id=$1',[challenge.challengeId,fixtureHash]);
 assert.equal((await call(customerUrl+'confirm-code',{challengeId:challenge.challengeId,code:'000000'},false,'POST')).status,401);
-assert.equal((await call(customerUrl+'confirm-code',{challengeId:challenge.challengeId,code:testCode},false,'POST')).signedIn,true);
+assert.equal((await call(customerUrl+'confirm-code',{challengeId:challenge.challengeId,code:testCode,remember:true},false,'POST')).signedIn,true);
+assert.match(customerCookieHeader,/Max-Age=2592000; Secure; HttpOnly; SameSite=Strict/);
+const {days} = (await db.query('SELECT extract(epoch FROM expires_at-now())/86400 AS days FROM storefront_customer_sessions')).rows[0];
+assert.ok(Number(days)>29.99 && Number(days)<=30);
 assert.equal((await call(customerUrl+'session',undefined,false)).signedIn,true);
 assert.equal((await call(customerUrl+'confirm-code',{challengeId:challenge.challengeId,code:testCode},false,'POST')).status,401);
 assert.equal((await call(testOrderUrl,{...orderInput,restaurantId:other},false,'POST')).status,400);
@@ -216,7 +220,10 @@ assert.deepEqual(await call(rewardUrl,{restaurantId:testId,code:issuedReward.cod
   {status:200,reward:'Ein Getränk',alreadyRedeemed:true});
 assert.equal((await call(profileUrl,undefined,false)).cards[0].stamps,0);
 assert.equal((await call(customerUrl+'reward',rewardPayload,false,'POST')).status,409);
+const rememberedCookie = customerCookie;
 assert.equal((await call(customerUrl+'logout',{},false,'POST')).signedIn,false);
+assert.match(customerCookieHeader,/Max-Age=0/);
+assert.equal((await call(customerUrl+'session',undefined,false,'GET',rememberedCookie)).signedIn,false);
 assert.equal((await call(customerUrl+'session',undefined,false)).signedIn,false);
 assert.equal((await call(testOrderUrl,orderInput,false,'POST')).status,401);
 const guestHeaders = {origin:'https://bringness.de','sec-fetch-site':'same-origin'};

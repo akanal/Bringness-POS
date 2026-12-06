@@ -211,3 +211,22 @@
     box-shadow:0 6px 20px #17372b40;
   }
 }
+
+.storefront-page .ordering-modes { display:none; }
+.storefront-page #orderingLanguage { position:relative; }
+.storefront-page #orderingLanguage::after {
+  content:"";
+  width:.36rem;
+  height:.36rem;
+  border:solid currentColor;
+  border-width:0 1.5px 1.5px 0;
+  transform:translateY(-2px) rotate(45deg);
+}
+.storefront-page #languageSelect {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  opacity:0;
+}
+.storefront-page #orderingLanguage:focus-within { outline:2px solid currentColor; outline-offset:2px; }
