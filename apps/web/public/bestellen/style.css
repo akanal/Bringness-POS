@@ -833,3 +833,17 @@ body[data-category=save-taste] [hidden] {display:none!important}
 #customerProfile[data-section="favorites"] li button {
   margin:0 0 0 auto; background:white; color:#34443d; border:1px solid var(--line);
 }
+
+#shopHeaderLogin {
+  flex-shrink:0;
+  padding:7px 10px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--paper);
+  color:var(--ink);
+  box-shadow:0 1px 3px #26352f14;
+  font-size:.8rem;
+  font-weight:550;
+}
+#shopHeaderLogin:hover { background:#f2f5f2; }
+#shopHeaderLogin:focus-visible { outline:2px solid currentColor; outline-offset:2px; }

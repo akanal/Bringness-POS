@@ -39,6 +39,12 @@
   e.preventDefault();if(busy||uncertain||!ready)return;const s={...snapshot(),generation};if(!same(s)){status('Anmeldung oder Betrieb geändert. Bitte die Seite neu laden.');return;}busy=true;controls();
   try{
    if(!pending){const v=values();let id=selected;
+    const photoEditor=photoHost.querySelector('.product-photo-inline');
+    if(id&&photoEditor?.saveProductPhoto&&!(await photoEditor.saveProductPhoto())){
+     if(same(s))status('Foto noch nicht gespeichert. Bitte prüfe den Hinweis beim Artikelfoto.');
+     return;
+    }
+    if(!same(s))return;
     if(!id){const name=document.getElementById('productName').value.trim(),price=Number(document.getElementById('productPrice').value),categoryId=document.getElementById('productCategory').value;if(!name||!categoryId||!Number.isFinite(price)||price<0)throw Error('Bitte Artikelname, Kategorie und gültigen Preis eingeben.');const emoji=window.bnProductPhotos?.newImage()||document.getElementById('productEmoji').value;
      try{const created=await config.api('/products',{method:'POST',body:JSON.stringify({restaurantId:s.restaurantId,categoryId,name,price,tax:document.getElementById('tax').value,emoji})});id=created.id;if(!id)throw Error('Artikelantwort unvollständig.');}catch(error){if(!error.status||error.status>=500){uncertain=true;throw Error('Anlegestatus unklar. Bitte die Artikelliste neu laden und prüfen, bevor du denselben Artikel erneut anlegst.');}throw error;}
     }
