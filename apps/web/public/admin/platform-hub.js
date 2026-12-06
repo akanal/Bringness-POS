@@ -85,6 +85,23 @@
     }));
    }
    show(initial.categories);
+   const commission=document.createElement('form');
+   commission.innerHTML='<label>Interne Vermittlungsprovision (%) <input type="number" min="0" max="100" step="0.01" required></label> <button type="submit">Provision speichern</button><p role="status"></p>';
+   const rate=commission.querySelector('input'), saveRate=commission.querySelector('button');
+   const rateStatus=commission.querySelector('[role="status"]');
+   rate.value=String(initial.commissionBps/100);
+   commission.onsubmit=async event=>{
+    event.preventDefault();
+    if(saveRate.disabled || !commission.reportValidity())return;
+    saveRate.disabled=true;
+    try {
+     const result=await api(endpoint,{method:'PUT',body:JSON.stringify({commissionBps:Math.round(rate.valueAsNumber*100)})});
+     rate.value=String(result.commissionBps/100);
+     rateStatus.textContent='Provision gespeichert.';
+    }catch(error){rateStatus.textContent=error.message;}
+    finally{saveRate.disabled=false;}
+   };
+   host.prepend(commission);
    const starters={essen:'Mittagstisch',lebensmittel:'Wochenangebote',kiosk:'Snack-Angebote',blumen:'Strauß der Woche',mode:'Saisonangebote'};
    const suggestion=document.createElement('button');
    suggestion.type='button';
