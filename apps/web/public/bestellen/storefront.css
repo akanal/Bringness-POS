@@ -171,7 +171,11 @@
 
 .storefront-page .ordering-modes a[hidden],
 .storefront-page .ordering-modes:not(:has(a:not([hidden]))) { display:none; }
-.storefront-page #shopDeliveryAddressPrompt:not([hidden]) { margin-block:.75rem; }
+.storefront-page #locationEditor:not([open]),
+.storefront-page #locationSummary[hidden],
+.storefront-page #shopHeaderLogin[hidden],
+.storefront-page #orderingMenu[hidden] { display:none; }
+.storefront-page #shopHeaderLogin { padding:7px 12px; border-radius:12px; font-size:.85rem; }
 .storefront-page.shop-location-open header #orderingLocation { display:flex !important; }
 
 @media (max-width:700px) {
