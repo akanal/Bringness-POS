@@ -293,6 +293,7 @@ const customerShopId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 let customerFavorites = new Set();
 let customerGeneration = 0;
 const favoriteViews = new EventTarget();
+let customerMainAddress;
 
 function applyCustomerFavorites(ids) {
   customerFavorites = new Set(ids);
@@ -305,6 +306,7 @@ async function loadCustomerProfile() {
   if (generation !== customerGeneration) throw Error('Die Anmeldung hat sich geändert. Bitte versuche es erneut.');
   if (!Array.isArray(profile.favorites)) throw Error('Kundenkonto derzeit nicht verfügbar.');
   setCustomerSignedIn(true);
+  customerMainAddress = formatMainAddress(profile.details);
   applyCustomerFavorites(profile.favorites);
   return profile;
 }
@@ -340,6 +342,7 @@ function setCustomerSignedIn(signedIn) {
   }
   document.getElementById('saveCustomerAddressLabel').hidden = !signedIn;
   if (!signedIn) {
+    customerMainAddress = undefined;
     applyCustomerFavorites([]);
     document.getElementById('saveCustomerAddress').checked = false;
   }
@@ -349,6 +352,7 @@ function setCustomerSignedIn(signedIn) {
 }
 let challengeId;
 let afterCustomerLogin;
+const customerDetailsForm = document.getElementById('customerDetailsForm');
 const customerLogin = document.getElementById('customerLogin');
 const emailForm = document.getElementById('customerEmailForm');
 const codeForm = document.getElementById('customerCodeForm');
@@ -396,10 +400,17 @@ codeForm.onsubmit = event => submitCustomerForm(event,'confirm-code',result => {
   const next = afterCustomerLogin;
   afterCustomerLogin = undefined;
   customerLogin.close();
-  void loadCustomerProfile().catch(() => {}).then(() => next?.());
+  challengeId = undefined;
+  codeForm.reset();
+  codeForm.hidden = true;
+  emailForm.hidden = false;
+  void loadCustomerProfile().then(profile => {
+    if (profile.details === null) return openCustomerSection('account',next);
+    return next?.();
+  },() => next?.());
   if (selection) {
     renderBasket();
-    basketMessage.textContent = 'Du bist angemeldet. Prüfe deinen Warenkorb und sende die Testbestellung.';
+    basketMessage.textContent = 'Du bist angemeldet. Prüfe deinen Warenkorb.';
     finish.focus();
   }
 });
@@ -529,7 +540,7 @@ function profileAction(row,label,action) {
   };
   row.append(button);
 }
-async function openCustomerSection(section) {
+async function openCustomerSection(section, afterSave) {
   if (!customerSignedIn) { openCustomerLogin(() => openCustomerSection(section)); return; }
   document.getElementById('orderingMenu').open = false;
   const dialog = document.getElementById('customerProfile');
@@ -538,14 +549,41 @@ async function openCustomerSection(section) {
   document.getElementById('customerProfileHeading').textContent = {
     account:'Mein Kundenkonto',addresses:'Gespeicherte Adressen',favorites:'Meine Favoriten',stamps:'Stempelkarten',rewards:'Prämien'
   }[section];
+  dialog.dataset.section = section;
+  customerDetailsForm.hidden = true;
+  customerDetailsForm.onsubmit = null;
+  customerDetailsForm.reset();
   list.replaceChildren();
   message.textContent = 'Wird geladen …';
   if (!dialog.open) dialog.showModal();
   try {
     const profile = await loadCustomerProfile();
-    if (!dialog.open) return;
+    if (!dialog.open || dialog.dataset.section !== section) return;
     message.textContent = '';
-    if (section === 'account') { message.textContent = 'Angemeldet als ' + profile.email; return; }
+    if (section === 'account') {
+      message.textContent = profile.email;
+      customerDetailsForm.hidden = false;
+      for (const [key,value] of Object.entries(profile.details ?? {})) {
+        const input = customerDetailsForm.elements.namedItem(key);
+        if (input) input.value = value;
+      }
+      customerDetailsForm.onsubmit = async event => {
+        event.preventDefault();
+        const button = customerDetailsForm.querySelector('button[type=submit]');
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+          const saved = await customerRequest('profile',Object.fromEntries(new FormData(customerDetailsForm)));
+          if (customerSignedIn) customerMainAddress = formatMainAddress(saved.details);
+          if (afterSave) {
+            dialog.close();
+            await afterSave();
+          } else message.textContent = 'Hauptadresse gespeichert.';
+        } catch (error) { message.textContent = error.message; }
+        finally { button.disabled = false; }
+      };
+      return;
+    }
     if (section === 'favorites') {
       const shops = profile.favoriteShops ?? [];
       if (!shops.length) message.textContent = 'Du hast noch keine Shops in deinen Favoriten.';
@@ -555,7 +593,11 @@ async function openCustomerSection(section) {
         link.href = orderingUrl({category:shop.category ?? category,mode:form.elements.mode.value,
           postcode:initialPostcode,restaurant:shop.id});
         link.textContent = shop.name;
-        row.append(link);
+        const heart = document.createElement('span');
+        heart.className = 'customer-favorite-heart';
+        heart.setAttribute('aria-hidden','true');
+        heart.textContent = '♥';
+        row.append(heart,link);
         profileAction(row,'Aus Favoriten entfernen',async () => {
           await customerRequest('favorite',{id:shop.id,active:false});
           await openCustomerSection('favorites');
@@ -574,7 +616,21 @@ async function openCustomerSection(section) {
         openDeliveryAddress();
       });
       list.append(addRow);
-      message.textContent = profile.addresses.length ? '' : 'Wähle im Shop eine Lieferadresse aus und aktiviere „Adresse im Kundenkonto speichern“.';
+      message.textContent = profile.addresses.length || profile.details ? '' : 'Wähle im Shop eine Lieferadresse aus und aktiviere „Adresse im Kundenkonto speichern“.';
+      if (profile.details) {
+        const label = formatMainAddress(profile.details);
+        const row = document.createElement('li');
+        row.textContent = 'Hauptadresse · ' + label;
+        profileAction(row,'Verwenden',event => {
+          event.stopPropagation();
+          dialog.close();
+          form.elements.mode.value = 'delivery';
+          document.getElementById('saveCustomerAddress').checked = false;
+          openDeliveryAddress(label);
+        });
+        profileAction(row,'Bearbeiten',() => openCustomerSection('account'));
+        list.append(row);
+      }
       for (const address of profile.addresses) {
         const row = document.createElement('li');
         row.textContent = address.label;
@@ -1339,18 +1395,6 @@ if (hasSearch) {
   orderingMenu.addEventListener('toggle', () => {
     if (!orderingMenu.open) menuStatus.textContent = '';
   });
-  function openMenuSection(section, emptyMessage) {
-    if (section.hidden) {
-      menuStatus.textContent = emptyMessage;
-      return;
-    }
-    orderingMenu.open = false;
-    section.scrollIntoView?.({block:'start'});
-    section.setAttribute('tabindex', '-1');
-    section.focus({preventScroll:true});
-  }
-  document.getElementById('menuBasket').onclick = () => openMenuSection(basket, 'Dein Warenkorb ist leer.');
-  document.getElementById('menuTracking').onclick = () => openMenuSection(tracking, 'Es gibt noch keine Bestellung in dieser Sitzung.');
   document.getElementById('menuFavorites').onclick = () => openCustomerSection('favorites');
   const categoryInput = document.createElement('input');
   categoryInput.type = 'hidden'; categoryInput.name = 'category'; categoryInput.value = category; form.append(categoryInput);
@@ -1496,7 +1540,11 @@ function updateStorefrontModes(restaurant, mode, postcode) {
   }
 }
 
-function openDeliveryAddress() {
+function formatMainAddress(details) {
+  return details ? details.street + ', ' + details.postcode + ' ' + details.city : undefined;
+}
+
+function openDeliveryAddress(prefill) {
   if (restaurantKey && !customerSignedIn) return;
   document.getElementById('orderingMenu').open = false;
   if (restaurantKey) document.body.classList.add('shop-location-open');
@@ -1504,6 +1552,11 @@ function openDeliveryAddress() {
   editor.open = true;
   const address = editor.querySelector('#addressSearch');
   address.focus();
+  const saved = prefill ?? (restaurantKey && /^\d{0,5}$/.test(address.value.trim()) ? customerMainAddress : undefined);
+  if (saved && form.elements.mode.value === 'delivery') {
+    address.value = saved;
+    address.dispatchEvent(new Event('input',{bubbles:true}));
+  }
   address.select();
   document.getElementById('addressMessage').textContent =
     'Gib Straße, Hausnummer und PLZ ein. Wähle die Adresse aus den Vorschlägen.';

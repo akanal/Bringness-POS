@@ -1,4 +1,4 @@
-import {createHash, randomBytes, randomUUID} from 'node:crypto';
+import {createHash, randomBytes, randomInt, randomUUID} from 'node:crypto';
 import {readJsonObject} from './http-body.js';
 import {handleStorefrontProfile,migrateStorefrontProfile} from './storefront-profile.js';
 import {cleanMailAddress, enqueueMail} from './transactional-mail.js';
@@ -81,7 +81,7 @@ export async function handleStorefrontCustomer(req,res,path,db,json) {
         return json(res,429,{error:'Zu viele Anmeldungen. Warte bitte 15 Minuten und versuche es erneut.'});
       }
       const id = randomUUID();
-      const code = randomBytes(6).toString('hex').toUpperCase();
+      const code = String(randomInt(1000000)).padStart(6,'0');
       const expiresAt = new Date(Date.now()+20*60*1000).toISOString();
       await client.query(`INSERT INTO storefront_customer_challenges(id,email,code_hash,expires_at)
         VALUES($1,$2,$3,$4)`,[id,email,hash(id+':'+code),expiresAt]);
@@ -97,8 +97,8 @@ export async function handleStorefrontCustomer(req,res,path,db,json) {
 
     const id = typeof input.challengeId === 'string' ? input.challengeId.toLowerCase() : '';
     const code = typeof input.code === 'string' ? input.code.trim().toUpperCase() : '';
-    if (!challengeId.test(id) || !/^[A-F0-9]{12}$/.test(code)) {
-      return json(res,400,{error:'Gib den 12-stelligen Code aus der E-Mail ein.'});
+    if (!challengeId.test(id) || !/^(?:[0-9]{6}|[A-F0-9]{12})$/.test(code)) {
+      return json(res,400,{error:'Gib den Anmeldecode aus der E-Mail ein.'});
     }
     const challenge = (await client.query(`UPDATE storefront_customer_challenges
       SET attempts=attempts+1 WHERE id=$1 AND expires_at>now() AND used_at IS NULL AND attempts<5
