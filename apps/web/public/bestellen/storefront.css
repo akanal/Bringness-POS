@@ -57,6 +57,8 @@
 .storefront-page #basketMinimum,.storefront-page #basketMessage,.storefront-page #basketPreviewNotice{font-size:.72rem;line-height:1.6;color:#888}
 .storefront-page #finishDemo{width:100%;background:#ff7900;color:#fff;font-size:.88rem;font-weight:650;padding:14px 12px;border-radius:24px}
 .storefront-page #finishDemo[hidden]{display:none}
+.storefront-page #finishDemo.address-needs-login:disabled{background:#e5e7e5;color:#505650;opacity:1;cursor:not-allowed}
+.storefront-page #basketAddressLoginNotice{font-size:.72rem;line-height:1.6;color:#505650}
 .storefront-page .shop-checkout-note{font-size:.68rem;line-height:1.6;color:#aaa;border:0;padding:0;margin:8px 0 0;text-align:center}
 .storefront-page .shop-closed-dialog{max-width:440px;width:calc(100vw - 64px);padding:28px;border:1px solid #eee;border-radius:20px;color:#222;box-shadow:0 20px 70px #0003}
 .storefront-page .shop-closed-dialog::backdrop{background:#0006}
