@@ -182,7 +182,7 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
     if (typeof input.requestId!=='string' || !idPattern.test(input.requestId)) {
       return send(400,{error:'Ungültige Vorgangskennung.'});
     }
-    if (cart.mode!=='delivery' || cart.restaurantId.toLowerCase()!==liveRestaurantId.toLowerCase()) {
+    if (cart.mode!=='delivery' || typeof liveRestaurantId!=='string' || !idPattern.test(liveRestaurantId) || cart.restaurantId.toLowerCase()!==liveRestaurantId.toLowerCase()) {
       return send(404,{error:'Onlinezahlung ist an diesem Standort derzeit nicht verfügbar.'});
     }
     const id = input.requestId.toLowerCase();
