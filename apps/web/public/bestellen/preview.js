@@ -219,7 +219,7 @@ if (paymentReturn) {
         }
         const status = statusLabels[payment.fulfillmentStatus] ?? 'Online bezahlt';
         trackingText.textContent = '#'+payment.orderId.slice(0,8)+' · '+status;
-        if (['collected','cancelled'].includes(payment.fulfillmentStatus)) return;
+        if (['collected','delivered','cancelled'].includes(payment.fulfillmentStatus)) return;
         trackingTimer = setTimeout(refreshPayment,5000);
         return;
       }
@@ -241,14 +241,14 @@ function renderBasket() {
   basketItems.replaceChildren();
   if (basket.hidden) return;
   const {restaurant, delivery} = selection;
-  addressFields.hidden = !delivery || !selection.mollieTestCheckout;
+  addressFields.hidden = !delivery || !(selection.mollieTestCheckout || selection.onlinePickup);
   addressFields.disabled = addressFields.hidden || Boolean(pendingOrder);
   document.getElementById('basketRestaurant').textContent = restaurant.name + (delivery ? ' · Lieferung' : ' · Abholung');
   let subtotal = 0;
   for (const [dish, quantity] of quantities) {
     const row = document.createElement('li');
     const remove = document.createElement('button');
-    row.textContent = quantity + ' × ' + dish.name + ' · ' + money.format(dish.cents * quantity / 100) + ' ';
+    row.textContent = quantity + ' × ' + dish.name + ' · ' + money.format((dish.cents + (dish.depositCents ?? 0)) * quantity / 100) + ' ';
     remove.type = 'button';
     remove.textContent = '1 entfernen';
     remove.setAttribute('aria-label','Eine Portion ' + dish.name + ' entfernen');
@@ -261,7 +261,7 @@ function renderBasket() {
     };
     row.append(remove);
     basketItems.append(row);
-    subtotal += dish.cents * quantity;
+    subtotal += (dish.cents + (dish.depositCents ?? 0)) * quantity;
   }
   const fee = delivery ? restaurant.feeCents : 0;
   const missing = delivery ? Math.max(0,restaurant.minimumCents - subtotal) : 0;
@@ -286,7 +286,7 @@ finish.addEventListener('click', async () => {
 
   const {restaurant, delivery, postcode, onlinePickup} = selection;
   let address;
-  if (delivery && selection.mollieTestCheckout && !pendingOrder) {
+  if (delivery && (selection.mollieTestCheckout || onlinePickup) && !pendingOrder) {
     for (const field of Object.values(addressInputs)) {
       if (!field.value.trim()) {
         basketMessage.textContent = 'Bitte die Lieferadresse vollständig eingeben.';
@@ -301,7 +301,7 @@ finish.addEventListener('click', async () => {
     mode:delivery ? 'delivery' : 'pickup',
     address,
     items:[...quantities].map(([dish,qty])=>({id:dish.id,qty})),
-    expectedTotalCents:[...quantities].reduce((sum,[dish,qty])=>sum+dish.cents*qty,0) +
+    expectedTotalCents:[...quantities].reduce((sum,[dish,qty])=>sum+(dish.cents+(dish.depositCents ?? 0))*qty,0) +
       (delivery ? restaurant.feeCents : 0)
   };
   sending = true;
@@ -351,7 +351,7 @@ function addDish(restaurant, delivery, dish, postcode = '', mollieTestCheckout =
   }
   const previousDish = demo ? dish : [...quantities.keys()].find(entry => entry.id === dish.id);
   const previousQuantity = quantities.get(previousDish) ?? 0;
-  const changedPrice = previousQuantity > 0 && previousDish.cents !== dish.cents;
+  const changedPrice = previousQuantity > 0 && (previousDish.cents !== dish.cents || previousDish.depositCents !== dish.depositCents);
   const changedDelivery = delivery && quantities.size > 0 &&
     (selection.restaurant.feeCents !== restaurant.feeCents || selection.restaurant.minimumCents !== restaurant.minimumCents);
   if (previousDish && previousDish !== dish) quantities.delete(previousDish);

@@ -22,7 +22,7 @@ export async function migrateDeliveryPortal(db,{testOrders=false,liveCheckout=fa
   if (testOrders || liveCheckout) await migrateDeliveryCheckout(db);
 }
 
-export function createDeliveryPortal(db,{testOrders=false,sandbox,liveCheckoutOrigin,liveRestaurantId}={}) {
+export function createDeliveryPortal(db,{testOrders=false,sandbox,liveCheckoutOrigin,liveRestaurantId,liveDelivery=false,deliveryFeeTaxRate}={}) {
   const access = `SELECT r.id FROM restaurants r JOIN users u ON u.company_id=r.company_id
       JOIN sessions s ON s.user_id=u.id WHERE r.id=$1 AND s.token_hash=$2
       AND s.expires_at>clock_timestamp() AND u.status='active' AND u.role IN ('owner','admin')
@@ -39,7 +39,7 @@ export function createDeliveryPortal(db,{testOrders=false,sandbox,liveCheckoutOr
   const liveOrigin = checkoutOriginUrl(liveCheckoutOrigin);
   const checkout = createDeliveryCheckout(db,{idPattern,postcodePattern,origin,sandboxRestaurantId:sandbox?.restaurantId});
   const liveCheckout = liveOrigin && createDeliveryCheckout(db,{
-    idPattern,postcodePattern,origin:liveOrigin,liveRestaurantId,mode:'live'
+    idPattern,postcodePattern,origin:liveOrigin,liveRestaurantId,liveDelivery,deliveryFeeTaxRate,mode:'live'
   });
   return async (req,res) => {
     const url = new URL(req.url,'http://localhost');
@@ -107,13 +107,19 @@ export function createDeliveryPortal(db,{testOrders=false,sandbox,liveCheckoutOr
         let mollieTestCheckout = false;
         const sandboxMenu = sandbox && req.headers.host?.toLowerCase()===origin.host &&
           rid.toLowerCase()===sandbox.restaurantId.toLowerCase();
-        if (rows.length && (sandboxMenu || (liveCheckout && mode==='pickup' && rid.toLowerCase()===liveRestaurantId.toLowerCase()))) {
+        if (rows.length && (sandboxMenu || (liveCheckout && (mode==='pickup' || liveDelivery) && rid.toLowerCase()===liveRestaurantId.toLowerCase()))) {
           const {rows:verified} = await db.query(`SELECT 1 FROM pos_delivery_merchants m
             JOIN center_mollie_credentials c USING (restaurant_id,organization_id,profile_id)
             WHERE m.restaurant_id=$1 AND m.verified_at>now()-interval '24 hours'
               AND c.verified_at IS NOT NULL AND c.expires_at>now()`,[rid]);
           onlinePickup = !sandboxMenu && Boolean(verified.length);
           mollieTestCheckout = Boolean(sandboxMenu && verified.length);
+        }
+        if (onlinePickup && mode==='delivery') {
+          const {rows:depositRules} = await db.query(`SELECT product_id,amount_cents*units AS cents
+            FROM pos_deposit_rules WHERE product_id=ANY($1::uuid[])`,[rows.map(row=>row.id)]);
+          const deposits = new Map(depositRules.map(row=>[row.product_id,row.cents]));
+          for (const row of rows) row.depositCents = deposits.get(row.id) ?? 0;
         }
         const profile = await db.query(`SELECT s.settings->'shopProfile' AS profile
           FROM pos_delivery_locations s WHERE s.restaurant_id=$3 AND ${eligible}`,[postcode,mode,rid]);

@@ -128,7 +128,9 @@ const deliveryLiveOrigin=!isolatedPreview() && process.env.BRINGNESS_DELIVERY_LI
   ? process.env.BRINGNESS_DELIVERY_LIVE_CHECKOUT_ORIGIN : null;
 const handleDeliveryPortal=createDeliveryPortal(platformGatewayPool,{
   testOrders:deliveryTestOrders,sandbox:deliverySandbox,
-  liveCheckoutOrigin:deliveryLiveOrigin,liveRestaurantId:process.env.BRINGNESS_DELIVERY_LIVE_RESTAURANT_ID
+  liveCheckoutOrigin:deliveryLiveOrigin,liveRestaurantId:process.env.BRINGNESS_DELIVERY_LIVE_RESTAURANT_ID,
+  liveDelivery:process.env.BRINGNESS_DELIVERY_LIVE_ENABLED==='true',
+  deliveryFeeTaxRate:Number(process.env.BRINGNESS_DELIVERY_FEE_TAX_RATE || NaN)
 });
 const handlePosSetup=createPosSetup(platformGatewayPool,{fiscalStatus:readFiscalSetupStatus});
 const handlePlaceTerminology=createPlaceTerminology(platformGatewayPool);

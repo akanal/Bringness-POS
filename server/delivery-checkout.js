@@ -61,7 +61,7 @@ function validatePayment(payment,attempt) {
   }
 }
 
-export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,liveRestaurantId,sandboxRestaurantId,mode='test',withToken=withMerchantToken,fetcher=fetch}) {
+export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,liveRestaurantId,sandboxRestaurantId,liveDelivery=false,deliveryFeeTaxRate,mode='test',withToken=withMerchantToken,fetcher=fetch}) {
   if (mode!=='test' && (mode!=='live' || !idPattern.test(liveRestaurantId ?? ''))) throw Error('INVALID_DELIVERY_CHECKOUT_MODE');
   const live = mode==='live';
   const prefix = live ? '' : 'test-';
@@ -103,9 +103,14 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
       if (locked.order_id) return {status:'paid',orderId:locked.order_id,...(live ? {fulfillmentStatus:locked.status} : {})};
       const {rows:[order]} = await client.query(`INSERT INTO orders (restaurant_id,source,status,total_cents,delivery_test_address,delivery_test_paid_at)
         VALUES ($1,$2,'open',$3,$4,$5) RETURNING id`,[attempt.restaurant_id,
-        live ? 'web_pickup' : attempt.delivery_address ? 'web_test_delivery' : 'web_test_pickup',
+        live ? (attempt.delivery_address ? 'web_delivery' : 'web_pickup') : attempt.delivery_address ? 'web_test_delivery' : 'web_test_pickup',
         attempt.total_cents,attempt.delivery_address,live ? null : new Date(paidAt).toISOString()]);
+      if (live && attempt.delivery_address) await client.query("SELECT set_config('bringness.deposit_checkout','yes',true)");
       for (const item of attempt.items) {
+        if (item.depositProductId) {
+          await client.query(`INSERT INTO pos_deposit_lines(order_id,product_id,label,unit_cents,tax_rate,quantity)
+            VALUES($1,$2,$3,$4,$5,$6)`,[order.id,item.depositProductId,item.depositLabel,item.cents,item.taxRate,item.qty]);
+        }
         await client.query(`INSERT INTO order_items
           (order_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity,product_id)
           VALUES ($1,$2,$3,$4,$5,(SELECT id FROM products WHERE id=$6 AND restaurant_id=$7))`,
@@ -174,7 +179,7 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
     if (sandboxRestaurantId && cart.restaurantId.toLowerCase()!==sandboxRestaurantId.toLowerCase()) {
       return send(404,{error:'Testzahlung ist an diesem Standort nicht verfügbar.'});
     }
-    if (live && (cart.mode!=='pickup' || cart.restaurantId.toLowerCase()!==liveRestaurantId.toLowerCase())) {
+    if (live && ((cart.mode==='delivery' && !liveDelivery) || cart.restaurantId.toLowerCase()!==liveRestaurantId.toLowerCase())) {
       return send(404,{error:'Onlinezahlung ist an diesem Standort derzeit nicht verfügbar.'});
     }
     const id = input.requestId.toLowerCase();
@@ -193,13 +198,22 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
         WHERE m.restaurant_id=$1 AND m.verified_at>now()-interval '24 hours'
         AND c.verified_at IS NOT NULL FOR SHARE OF m`,[cart.restaurantId]);
       if (!merchant) return {error:'Für diesen Standort fehlt die Mollie-Freigabe.'};
-      const price = await priceDeliveryCart(client,cart);
+      const paidDelivery = live && cart.mode==='delivery';
+      const price = await priceDeliveryCart(client,cart,{includeDeposits:paidDelivery});
       if (price.error) return {error:price.error};
       const items = cart.cart.map(({id,qty})=>{
         const product = price.byId.get(id);
         return {productId:id,name:product.name,cents:product.price_cents,taxRate:product.tax_rate,qty};
       });
-      if (price.fee) items.push({name:'Liefergebühr (Test)',cents:price.fee,taxRate:0,qty:1});
+      for (const line of price.deposits) items.push({
+        name:'Pfand: '+line.label,depositLabel:line.label,depositProductId:line.productId,
+        cents:line.unitCents,taxRate:line.taxRate,qty:line.qty
+      });
+      if (price.fee && paidDelivery && ![0,7,19].includes(deliveryFeeTaxRate)) {
+        return {error:'Für die Liefergebühr fehlt der Steuersatz.'};
+      }
+      if (price.fee) items.push({name:paidDelivery ? 'Liefergebühr' : 'Liefergebühr (Test)',
+        cents:price.fee,taxRate:paidDelivery ? deliveryFeeTaxRate : 0,qty:1});
       const {rows:[attempt]} = await client.query(`INSERT INTO pos_delivery_checkout_tests
         (id,restaurant_id,fingerprint,organization_id,profile_id,total_cents,items,delivery_address,payment_mode)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,

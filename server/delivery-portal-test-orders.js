@@ -93,7 +93,7 @@ export async function advanceDeliveryOrder(db,req,send,idPattern,{live=false}={}
     return send(error.status,{error:error.message});
   }
   const {orderId,status} = input;
-  if (typeof orderId !== 'string' || !idPattern.test(orderId) || !Object.hasOwn(fulfillment,status) || (live && !['ready','collected'].includes(status))) {
+  if (typeof orderId !== 'string' || !idPattern.test(orderId) || !Object.hasOwn(fulfillment,status) || (live && !['ready','collected','dispatched','delivered'].includes(status))) {
     return send(400,{error:'Ungültiger Bestellstatus.'});
   }
   const {previous,sources} = fulfillment[status];
@@ -113,6 +113,6 @@ export async function advanceDeliveryOrder(db,req,send,idPattern,{live=false}={}
           AND u.status='active' AND u.role IN ('owner','admin','manager','kitchen')
           AND NOT coalesce(u.must_change_password,false)
       )
-    RETURNING o.status`,[orderId,status,live ? ['web_pickup'] : sources,previous,hash]);
+    RETURNING o.status`,[orderId,status,live ? sources.map(source=>source.replace('web_test_','web_')) : sources,previous,hash]);
   return rows.length ? send(200,rows[0]) : send(409,{error:'Statuswechsel für diese Bestellung nicht verfügbar.'});
 }
