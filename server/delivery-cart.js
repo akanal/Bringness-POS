@@ -1,3 +1,5 @@
+import {depositQuote} from './pos-deposit.js';
+
 export function parseDeliveryCart(input,idPattern,postcodePattern) {
   const {restaurantId,postcode,mode,items,expectedTotalCents} = input;
   if (typeof restaurantId!=='string' || !idPattern.test(restaurantId) ||
@@ -11,7 +13,7 @@ export function parseDeliveryCart(input,idPattern,postcodePattern) {
   return {restaurantId,postcode,mode,cart,expectedTotalCents};
 }
 
-export async function priceDeliveryCart(client,{restaurantId,postcode,mode,cart,expectedTotalCents}) {
+export async function priceDeliveryCart(client,{restaurantId,postcode,mode,cart,expectedTotalCents},{includeDeposits=false}={}) {
   const settings = (await client.query('SELECT settings FROM pos_delivery_locations WHERE restaurant_id=$1 FOR SHARE',[restaurantId])).rows[0]?.settings;
   const available = mode==='pickup' ? settings?.pickup && settings.postcode===postcode : settings?.delivery && settings.zones?.includes(postcode);
   if (!available) {
@@ -28,10 +30,14 @@ export async function priceDeliveryCart(client,{restaurantId,postcode,mode,cart,
   }
   const subtotal = cart.reduce((sum,item)=>sum+byId.get(item.id).price_cents*item.qty,0);
   const fee = mode==='delivery' ? settings.feeCents : 0;
-  const totalCents = subtotal+fee;
+  const deposits = includeDeposits ? depositQuote(
+    (await client.query('SELECT * FROM pos_deposit_rules WHERE product_id=ANY($1::uuid[]) FOR SHARE',[cart.map(item=>item.id)])).rows,
+    cart.map(({id,qty})=>({productId:id,qty}))
+  ) : [];
+  const totalCents = subtotal+fee+deposits.reduce((sum,line)=>sum+line.totalCents,0);
   if (totalCents<=0 || totalCents>100000000 || totalCents!==expectedTotalCents ||
       (mode==='delivery' && subtotal<settings.minimumCents)) {
     return {error:'Preis oder Mindestbestellwert hat sich geändert. Bitte prüfe den Warenkorb.'};
   }
-  return {byId,subtotal,fee,totalCents};
+  return {byId,subtotal,fee,totalCents,deposits};
 }

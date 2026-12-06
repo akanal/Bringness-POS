@@ -8,7 +8,7 @@ import {advanceDeliveryOrder} from '../delivery-portal-test-orders.js';
 import {migrateDeliveryPortal} from '../delivery-portal.js';
 import {recordPosOnlineSettlement} from '../pos-online-settlement.js';
 
-for (const [mode,paymentMode] of [['pickup','test'],['delivery','test'],['pickup','live']]) test('Mollie '+paymentMode+' '+mode+' reaches the kitchen once after a matching paid response',async()=>{
+for (const [mode,paymentMode] of [['pickup','test'],['delivery','test'],['pickup','live'],['delivery','live']]) test('Mollie '+paymentMode+' '+mode+' reaches the kitchen once after a matching paid response',async()=>{
   const live = paymentMode==='live';
   const database = new PGlite();
   try {
@@ -25,6 +25,8 @@ for (const [mode,paymentMode] of [['pickup','test'],['delivery','test'],['pickup
       CREATE SEQUENCE receipt_number_seq;
       CREATE TABLE categories(id uuid,restaurant_id uuid,active boolean);
       CREATE TABLE products(id uuid,restaurant_id uuid,category_id uuid,name text,price_cents int,tax_rate int,active boolean);
+      CREATE TABLE pos_deposit_rules(product_id uuid,amount_cents int,units int,label text,tax_rate int);
+      CREATE TABLE pos_deposit_lines(order_id uuid,product_id uuid,label text,unit_cents int,tax_rate int,quantity int);
       CREATE TABLE center_mollie_credentials(restaurant_id uuid,organization_id text,profile_id text,token_envelope text,verified_at timestamptz);
       CREATE TABLE orders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),restaurant_id uuid,source text,status text,total_cents int,closed_at timestamptz);
       CREATE TABLE order_items(order_id uuid,product_id uuid,product_name_snapshot text,unit_price_cents int,tax_rate_snapshot int,quantity int);
@@ -38,6 +40,7 @@ for (const [mode,paymentMode] of [['pickup','test'],['delivery','test'],['pickup
     await query("INSERT INTO pos_delivery_merchants (restaurant_id,organization_id,profile_id) VALUES ($1,'org_1','pfl_1')",[restaurantId]);
     await query('INSERT INTO pos_delivery_locations VALUES ($1,$2)',[restaurantId,JSON.stringify({pickup:true,delivery:true,postcode:'10551',zones:['10551'],minimumCents:500,feeCents:200,productIds:[productId]})]);
     await query("INSERT INTO products VALUES ($1,$2,NULL,'Pizza',799,7,true)",[productId,restaurantId]);
+    if (live && mode==='delivery') await query("INSERT INTO pos_deposit_rules VALUES ($1,25,1,'Flasche',19)",[productId]);
     let payment;
     let creations = 0;
     const fetcher = async (url,options)=>{
@@ -55,12 +58,12 @@ for (const [mode,paymentMode] of [['pickup','test'],['delivery','test'],['pickup
       return Response.json(payment);
     };
     const checkout = createDeliveryCheckout(db,{
-      origin:'https://preview.example/',mode:paymentMode,liveRestaurantId:restaurantId,idPattern:/^[a-f0-9-]{36}$/,postcodePattern:/^\d{5}$/,
+      origin:'https://preview.example/',mode:paymentMode,liveRestaurantId:restaurantId,liveDelivery:true,deliveryFeeTaxRate:19,idPattern:/^[a-f0-9-]{36}$/,postcodePattern:/^\d{5}$/,
       withToken:async (_db,_id,operation)=>operation('token','encrypted'),fetcher
     });
     const delivery = mode==='delivery';
     const address = delivery ? {recipient:'Test Gast',street:'Teststraße 1',city:'Berlin'} : undefined;
-    const total = delivery ? 999 : 799;
+    const total = delivery ? (live ? 1024 : 999) : 799;
     const input = {restaurantId,requestId,mode,postcode:'10551',items:[{id:productId,qty:1}],expectedTotalCents:total,address};
     const send = (code,data)=>({code,data});
     const start = ()=>{
@@ -112,12 +115,12 @@ for (const [mode,paymentMode] of [['pickup','test'],['delivery','test'],['pickup
     const {rows:receipts} = await query('SELECT fiscal_status FROM receipts');
     assert.deepEqual(receipts,live ? [{fiscal_status:'pending'}] : []);
     const {rows:items} = await query('SELECT product_name_snapshot,unit_price_cents,product_id FROM order_items ORDER BY unit_price_cents');
-    assert.deepEqual(items.map(item=>item.unit_price_cents),delivery ? [200,799] : [799]);
+    assert.deepEqual(items.map(item=>item.unit_price_cents),delivery ? (live ? [25,200,799] : [200,799]) : [799]);
     assert.equal(items.at(-1).product_id,live ? productId : null);
     assert.deepEqual((await query('SELECT source,total_cents,delivery_test_address FROM orders')).rows,[
       {source:(live ? 'web_' : 'web_test_')+mode,total_cents:total,delivery_test_address:delivery ? {...address,postcode:'10551'} : null}
     ]);
-    if (live) {
+    if (live && !delivery) {
       const operator = randomUUID(), foreignOperator = randomUUID();
       await query("INSERT INTO users VALUES ($1,$2,'kitchen','active',false),($3,$4,'owner','active',false)",
         [operator,company,foreignOperator,randomUUID()]);
