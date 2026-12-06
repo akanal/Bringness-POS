@@ -16,6 +16,7 @@ await db.exec(`
     price_cents int,tax_rate numeric,active boolean,ai_stock_available boolean,image_url text);
   CREATE TABLE users(id uuid PRIMARY KEY,company_id uuid,role text,status text,must_change_password boolean);
   CREATE TABLE sessions(user_id uuid,token_hash text,expires_at timestamptz);
+  CREATE TABLE platform_admins(user_id uuid,active boolean);
   CREATE TABLE pos_deposit_rules(product_id uuid PRIMARY KEY,amount_cents int,units int);
 `);
 await migratePosDeliveryCatalog(db);
@@ -48,6 +49,22 @@ async function call(url, body, signedIn = true, method = body ? 'PUT' : 'GET', c
   });
   return result;
 }
+const termsUrl = '/api/v1/platform/control/delivery-offer-categories';
+const adminHeader = {authorization:'Bearer platform-test'};
+const adminHash = createHash('sha256').update('platform-test').digest('hex');
+await db.query("INSERT INTO sessions VALUES ($1,$2,now()+interval '1 day')",[ownerId,adminHash]);
+const terms = (method, body) => call(termsUrl,body,true,method,null,adminHeader);
+assert.equal((await terms('PUT',{commissionBps:0})).status,403);
+await db.query('INSERT INTO platform_admins VALUES ($1,true)',[ownerId]);
+assert.equal((await terms('GET')).commissionBps,0);
+assert.equal((await terms('PUT',{commissionBps:null})).status,400);
+assert.equal((await terms('PUT',{commissionBps:125})).commissionBps,125);
+await migratePosDeliveryCatalog(db);
+assert.equal((await terms('GET')).commissionBps,125);
+assert.equal((await terms('PUT',{commissionBps:0})).commissionBps,0);
+assert.equal((await terms('GET')).commissionBps,0);
+assert.equal((await terms('POST',{shopType:'essen',name:'Mittagstisch'})).categories[0].name,'Mittagstisch');
+
 const privateUrl = '/api/v1/pos/delivery-catalog?restaurantId='+restaurantId;
 const publicUrl = '/api/v1/delivery-catalog?category=essen&restaurantId='+restaurantId+'&postcode=10551&mode=';
 const config = {version:0,enabled:true,delivery:true,pickup:true,postcode:'10551',zones:['10551'],category:'essen',
