@@ -183,8 +183,17 @@ async function renderStorefront(restaurant, mode, postcode) {
       }
       item.append(titleRow, price);
       if (dish.image && typeof dish.image === 'string' && (/^(https:\/\/|\/(?!\/)|data:image\/(?:jpeg|png|webp);base64,)/.test(dish.image))) {
-        const image = document.createElement('img'); image.src = dish.image; image.alt = dish.name; image.loading = 'lazy'; image.decoding = 'async';
-        item.append(image); item.classList.add('has-image');
+        const image = document.createElement('img');
+        image.alt = dish.name;
+        image.loading = 'lazy';
+        image.decoding = 'async';
+        image.addEventListener('error', () => {
+          image.remove();
+          item.classList.remove('has-image');
+        }, {once:true});
+        item.append(image);
+        item.classList.add('has-image');
+        image.src = dish.image;
       }
       if (dish.description || dish.translations?.some(t=>t.description)) {
         const description = document.createElement('p');
@@ -331,12 +340,12 @@ function setCustomerSignedIn(signedIn) {
   const changed = customerSignedIn !== signedIn;
   if (changed) customerGeneration++;
   customerSignedIn = signedIn;
-  if (restaurantKey && hasSearch) {
+  if (hasSearch) {
     const menu = document.getElementById('orderingMenu');
     menu.hidden = !signedIn;
     if (!signedIn) {
       menu.open = false;
-      document.getElementById('locationEditor').open = false;
+      if (restaurantKey) document.getElementById('locationEditor').open = false;
     }
     document.getElementById('shopHeaderLogin').hidden = signedIn;
   }
@@ -1389,8 +1398,8 @@ if (hasSearch) {
   label.hidden = true;
   const orderingMenu = document.getElementById('orderingMenu');
   const menuStatus = document.getElementById('orderingMenuStatus');
-  orderingMenu.hidden = Boolean(restaurantKey && !customerSignedIn);
-  document.getElementById('shopHeaderLogin').hidden = !restaurantKey || customerSignedIn;
+  orderingMenu.hidden = !customerSignedIn;
+  document.getElementById('shopHeaderLogin').hidden = customerSignedIn;
   document.getElementById('orderingLanguage').hidden = false;
   orderingMenu.addEventListener('toggle', () => {
     if (!orderingMenu.open) menuStatus.textContent = '';
@@ -1563,7 +1572,7 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=guest-address-gate-20261206'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-header-media-20261206'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;

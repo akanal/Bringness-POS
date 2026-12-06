@@ -31,7 +31,7 @@
  async function open(id,host=null){
   if(!config)return;closeEditor?.(true);const snapshot=context(),product=config.product(id);if(!product||!same(snapshot))return;
   const opener=document.activeElement,box=document.createElement(host?'section':'dialog');dialog=box;box.className=host?'product-photo-inline':'product-photo-dialog';box.setAttribute('aria-label','Artikelfoto bearbeiten');if(host)box.setAttribute('role','region');
-  box.innerHTML='<h3></h3><img class="product-photo-preview" alt="Vorschau des Artikelfotos" hidden><p data-empty>Kein Artikelfoto gespeichert.</p><label>Foto auswählen (bis 8 MB)<input type="file" accept="image/jpeg,image/png,image/webp" disabled></label><p>Das Bild wird automatisch verkleinert. Gespeichert wird erst mit „Foto speichern“.</p><div class="product-photo-actions"><button type="button" data-remove disabled>Foto entfernen</button><button type="button" data-save disabled>Foto speichern</button><button type="button" data-reload>Neu laden</button><button type="button" data-close>Schließen</button></div><p role="status">Foto wird geladen…</p>';
+  box.innerHTML='<h3></h3><img class="product-photo-preview" alt="Vorschau des Artikelfotos" hidden><p data-empty>Kein Artikelfoto gespeichert.</p><label>Foto auswählen (bis 8 MB)<input type="file" accept="image/jpeg,image/png,image/webp" disabled></label><p>Das Bild wird automatisch verkleinert. Gespeichert wird mit „Foto speichern“'+(host?' oder „Artikelangaben speichern“':'')+'.</p><div class="product-photo-actions"><button type="button" data-remove disabled>Foto entfernen</button><button type="button" data-save disabled>Foto speichern</button><button type="button" data-reload>Neu laden</button><button type="button" data-close>Schließen</button></div><p role="status">Foto wird geladen…</p>';
   box.querySelector('h3').textContent=product.name+' · Artikelfoto';(host||document.body).append(box);
   const input=box.querySelector('input'),img=box.querySelector('img'),empty=box.querySelector('[data-empty]'),notice=box.querySelector('[role=status]'),save=box.querySelector('[data-save]'),remove=box.querySelector('[data-remove]'),reload=box.querySelector('[data-reload]');
   let current=null,selected=null,dirty=false,busy=false,pending=null,read=0;
@@ -53,13 +53,19 @@
    finally{if(version===read){busy=false;if(valid())controls();}}
   };
   remove.onclick=()=>{selected=null;dirty=true;input.value='';display();notice.textContent='Das Foto wird erst mit „Foto speichern“ entfernt.';};
-  save.onclick=async()=>{
-   if(busy||!current||!valid()||(!dirty&&!pending))return;
+  async function savePhoto(){
+   if(!valid())return true;
+   if(busy){notice.textContent='Bitte warte, bis das Foto vorbereitet ist.';return false;}
+   if(!dirty&&!pending)return true;
+   if(!current)return false;
    pending??={restaurantId:snapshot.restaurantId,expectedVersion:current.version,image:selected};busy=true;controls();notice.textContent='Foto wird gespeichert…';
-   try{const d=await request(id,snapshot,{method:'PUT',body:JSON.stringify(pending)});if(!valid())return;current=d;selected=d.image;dirty=false;pending=null;input.value='';config.saved(id,d.image);display();notice.textContent='Artikelfoto gespeichert.';save.textContent='Foto speichern';}
+   try{const d=await request(id,snapshot,{method:'PUT',body:JSON.stringify(pending)});if(!valid())return;current=d;selected=d.image;dirty=false;pending=null;input.value='';config.saved(id,d.image);display();notice.textContent='Artikelfoto gespeichert.';save.textContent='Foto speichern';return true;}
    catch(e){if(valid()){if(e.status&&e.status<500){pending=null;notice.textContent=e.message;}else{notice.textContent='Speicherstatus unklar. Bitte denselben Vorgang erneut prüfen oder den gespeicherten Stand neu laden.';save.textContent='Speicherung erneut prüfen';}}}
    finally{busy=false;if(valid())controls();}
-  };
+   return false;
+  }
+  save.onclick=savePhoto;
+  if(host) box.saveProductPhoto=savePhoto;
   await load();
  }
  window.bnProductPhotos={
