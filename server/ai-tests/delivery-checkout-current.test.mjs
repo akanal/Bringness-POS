@@ -69,6 +69,18 @@ test('current storefront books one paid delivery with a deposit',async()=>{
       connections:{loadConnection:async()=>({status:'verified',merchantId:'org_1',profileId:'pfl_1',connectionId:'test'}),
         withAccessToken:async (_company,_connection,operation)=>operation('token')},fetcher
     });
+    for (const invalidRestaurantId of [undefined, null, '', 'invalid']) {
+      const disabledCheckout = createDeliveryCheckout(db,{
+        origin,liveRestaurantId:invalidRestaurantId,deliveryFeeTaxRate:19,
+        idPattern:/^[a-f0-9-]{36}$/,postcodePattern:/^\d{5}$/,
+        connections:{},fetcher:async()=>{throw Error('Payment must not be created');}
+      });
+      const req = Readable.from([Buffer.from(JSON.stringify({
+        restaurantId,requestId,mode,postcode:'10551',items:[{id:productId,qty:1}],expectedTotalCents:424
+      }))]);
+      Object.assign(req,{method:'POST',headers:{'content-type':'application/json',origin,cookie}});
+      assert.equal((await disabledCheckout(req,(code,data)=>({code,data}),'start')).code,404);
+    }
     const delivery = mode==='delivery';
     const address = delivery ? {recipient:'Test Gast',street:'Teststraße 1',city:'Berlin'} : undefined;
     const total = 424;
