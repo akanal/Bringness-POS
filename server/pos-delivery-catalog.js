@@ -107,7 +107,7 @@ export function validateDeliveryCatalog(input) {
   return {...settings, postcode:input.postcode, zones:[...new Set(input.zones)], category:input.category};
 }
 
-export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
+export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json,liveDeliveryRestaurantId}) {
   const path = url.pathname;
   if (await handleStorefrontCustomer(req,res,path,db,json)) return true;
   if (path === '/api/v1/delivery-portal/test-order') {
@@ -331,6 +331,13 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         ($5 OR ($6 AND ($4 IS NOT NULL OR substring(s.settings->'deliveryArea'->>'address' FROM ',[[:space:]]*([0-9]{5})[[:space:]]')=$1)))))
         ELSE s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 END
     ORDER BY r.name,r.id`,[zip,mode,category,restaurantId,validPoint(point),addressPreview]);
+  let onlineDelivery = false;
+  if (mode==='delivery' && liveDeliveryRestaurantId && restaurantId===liveDeliveryRestaurantId && rows.length) {
+    const {rows:verified} = await db.query(`SELECT 1 FROM delivery_mollie_connections m
+      JOIN restaurants r ON r.company_id=m.seller_company_id
+      WHERE r.id=$1 AND m.status='verified' AND m.merchant_id IS NOT NULL AND m.profile_id IS NOT NULL`,[restaurantId]);
+    onlineDelivery = verified.length>0;
+  }
   const now = new Date();
   return json(res,200,{restaurants:rows.map(({hours,deliveryArea,deliveryEnabled,...row}) => {
     if (deliveryArea) {
@@ -340,6 +347,6 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     return {...row, ...(addressPreview && deliveryArea && deliveryEnabled && !row.delivery ? {
       requiresDeliveryAddress:true, deliveryAddressOutsideArea:validPoint(point)
     } : {}),
-      openingStatus:deliveryOpeningStatus(hours,now)};
+      openingStatus:deliveryOpeningStatus(hours,now), ...(onlineDelivery && row.delivery ? {onlineDelivery:true} : {})};
   }).filter(row => mode !== 'delivery' || row.delivery || row.requiresDeliveryAddress)});
 }

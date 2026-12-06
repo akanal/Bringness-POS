@@ -1,3 +1,4 @@
+import {createDeliveryCheckout,migrateDeliveryCheckout} from './delivery-checkout.js';
 import {createCashReversal,migrateCashReversal} from './cash-reversal.js';
 import {createPartialSettlement} from './partial-settlement.js';
 import {createPosSetup,migratePosSetup} from './pos-setup.js';
@@ -113,6 +114,21 @@ const deliveryMollie=appMode!=='ai'&&!isolatedPreview()&&process.env.SAVE_TASTE_
   ? createMarketplaceConnections(platformGatewayPool,{purpose:'delivery',publicOrigin:deliveryOrigin,
     clientId:process.env.DELIVERY_MOLLIE_CLIENT_ID,clientSecret:process.env.DELIVERY_MOLLIE_CLIENT_SECRET,
     tokenKey:process.env.DELIVERY_MOLLIE_TOKEN_KEY}) : null;
+const liveDeliveryRestaurantId=process.env.BRINGNESS_DELIVERY_LIVE_RESTAURANT_ID;
+const deliveryFeeTaxRate=Number(process.env.BRINGNESS_DELIVERY_FEE_TAX_RATE || NaN);
+const deliveryIdPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const liveDeliveryCheckout=deliveryMollie?.configured &&
+  process.env.BRINGNESS_DELIVERY_LIVE_ENABLED==='true' && deliveryIdPattern.test(liveDeliveryRestaurantId ?? '') &&
+  [0,7,19].includes(deliveryFeeTaxRate)
+  ? createDeliveryCheckout(platformGatewayPool,{
+    idPattern:deliveryIdPattern,postcodePattern:/^\d{5}$/,origin:deliveryOrigin,
+    liveRestaurantId:liveDeliveryRestaurantId,deliveryFeeTaxRate,connections:deliveryMollie
+  }) : null;
+const deliveryCheckoutActions = new Map([
+  ['/api/v1/delivery-portal/checkout','start'],
+  ['/api/v1/delivery-portal/payment-status','status'],
+  ['/api/v1/delivery-portal/payment-webhook','webhook']
+]);
 const saveTasteTestPayments=deliveryMollie?.configured
   ? {...createSaveTasteTestPayments({...deliveryMollie,publicOrigin:deliveryOrigin,
       liveRestaurantId:process.env.SAVE_TASTE_LIVE_RESTAURANT_ID}),
@@ -220,8 +236,15 @@ http.createServer = function patchedCreateServer(listener) {
       if (appMode!=='ai' && await handlePosDiagnosticReports(req,res)) return;
       if (appMode!=='ai' && await handlePosAdminOverview(req,res)) return;
       const platformUrl = new URL(req.url, 'http://local');
-      if (appMode !== 'ai' && platformUrl.pathname === '/api/v1/platform/control/delivery-offer-categories') {
+      const deliveryAction=deliveryCheckoutActions.get(platformUrl.pathname);
+      if (deliveryAction && liveDeliveryCheckout) return await liveDeliveryCheckout(req,(status,data)=>{
+        res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});
+        res.end(JSON.stringify(data));
+      },deliveryAction);
+      if (appMode !== 'ai' && (platformUrl.pathname === '/api/v1/platform/control/delivery-offer-categories' ||
+        (platformUrl.pathname === '/api/v1/delivery-catalog' && liveDeliveryCheckout))) {
         return await handlePosDeliveryCatalog(req, res, platformUrl, platformGatewayPool, {
+          liveDeliveryRestaurantId:liveDeliveryCheckout ? liveDeliveryRestaurantId : null,
           json(response, status, data) {
             response.writeHead(status, {'content-type':'application/json; charset=utf-8','cache-control':'no-store'});
             response.end(JSON.stringify(data));
@@ -342,6 +365,7 @@ async function migrateWithRetry(){
       await migratePlaceTerminology(platformGatewayPool);
       await migratePosDiagnosticReports(platformGatewayPool);
       if (appMode !== 'ai') await migratePosDeliveryCatalog(platformGatewayPool);
+      if (liveDeliveryCheckout) await migrateDeliveryCheckout(platformGatewayPool);
       await cleanupPosDiagnosticReports(platformGatewayPool);
       setInterval(()=>cleanupPosDiagnosticReports(platformGatewayPool).catch(()=>{}),3600000).unref();
       setInterval(()=>cleanupRemoteSupport(platformGatewayPool).catch(()=>{}),30000).unref();
