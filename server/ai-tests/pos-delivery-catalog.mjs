@@ -33,10 +33,10 @@ await db.query(`INSERT INTO products VALUES
 await db.query('INSERT INTO pos_deposit_rules VALUES ($1,25,2)',[first]);
 
 let customerCookie;
-async function call(url, body, signedIn = true, method = body ? 'PUT' : 'GET', cookie = customerCookie) {
+async function call(url, body, signedIn = true, method = body ? 'PUT' : 'GET', cookie = customerCookie, headers = {}) {
   const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
   req.method = method;
-  req.headers = body ? {'content-type':'application/json'} : {};
+  req.headers = {...(body ? {'content-type':'application/json'} : {}), ...headers};
   if (cookie) req.headers.cookie = cookie;
   let result;
   const response = {setHeader(name,value) { if (name==='Set-Cookie') customerCookie=value.split(';')[0]; }};
@@ -211,6 +211,14 @@ assert.equal((await call(customerUrl+'reward',rewardPayload,false,'POST')).statu
 assert.equal((await call(customerUrl+'logout',{},false,'POST')).signedIn,false);
 assert.equal((await call(customerUrl+'session',undefined,false)).signedIn,false);
 assert.equal((await call(testOrderUrl,orderInput,false,'POST')).status,401);
+const guestHeaders = {origin:'https://bringness.de','sec-fetch-site':'same-origin'};
+await db.query("UPDATE orders SET created_at=now()-interval '2 minutes' WHERE source='shop_pickup_test'");
+assert.equal((await call(testOrderUrl,orderInput,false,'POST',null,guestHeaders)).status,409);
+const guestInput = {...inRange,requestId:randomUUID()};
+const guestOrder = await call(testOrderUrl,guestInput,false,'POST',null,guestHeaders);
+assert.equal(guestOrder.status,201);
+assert.deepEqual(await call(testOrderUrl,guestInput,false,'POST',null,guestHeaders),{...guestOrder,status:200});
+assert.equal((await db.query('SELECT count(*)::int AS count FROM storefront_customer_orders WHERE order_id=$1',[guestOrder.orderId])).rows[0].count,0);
 await db.close();
 console.log('POS delivery catalogue: defaults, tenant, revision, mode rules, live prices and stock passed.');
 
@@ -465,15 +473,8 @@ const {window: testPickupWindow} = new JSDOM(storefront('index.html'),{
   runScripts:'outside-only'
 });
 let sentOrder;
-let signedInCustomer = false;
 testPickupWindow.fetch = async (path,options) => {
-  if (path === customerUrl+'session') return {ok:true,json:async()=>({signedIn:signedInCustomer})};
-  if (path === customerUrl+'request-code') return {ok:true,json:async()=>({challengeId:challenge.challengeId})};
-  if (path === customerUrl+'confirm-code') {
-    assert.equal(JSON.parse(options.body).challengeId,challenge.challengeId);
-    signedInCustomer = true;
-    return {ok:true,json:async()=>({signedIn:true})};
-  }
+  if (path === customerUrl+'session') return {ok:true,json:async()=>({signedIn:false})};
   if (path === testOrderUrl) {
     assert.equal(options.headers.authorization,undefined);
     sentOrder = JSON.parse(options.body);
@@ -494,22 +495,7 @@ loginDialog.showModal = () => { loginDialog.open = true; };
 loginDialog.close = () => { loginDialog.open = false; };
 testPickupDocument.querySelector('#finishDemo').click();
 await new Promise(resolve=>setTimeout(resolve,0));
-assert.equal(loginDialog.open,true);
-assert.equal(sentOrder,undefined);
-const emailForm = testPickupDocument.getElementById('customerEmailForm');
-emailForm.elements.email.value = 'customer@example.test';
-emailForm.requestSubmit();
-await new Promise(resolve=>setTimeout(resolve,0));
-const codeForm = testPickupDocument.getElementById('customerCodeForm');
-assert.equal(codeForm.hidden,false);
-codeForm.elements.code.value = testCode;
-codeForm.requestSubmit();
-await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(loginDialog.open,false);
-assert.equal(sentOrder,undefined);
-assert.equal(testPickupDocument.getElementById('finishDemo').textContent,'Testbestellung senden');
-testPickupDocument.querySelector('#finishDemo').click();
-await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(sentOrder.restaurantId,testId);
 assert.equal(sentOrder.mode,'pickup');
 assert.equal(testPickupDocument.querySelector('#testTracking').hidden,false);
@@ -559,8 +545,8 @@ const historyDialog = testDeliveryDocument.getElementById('orderHistory');
 historyDialog.showModal = () => { historyDialog.open = true; };
 historyDialog.close = () => { historyDialog.open = false; };
 testDeliveryDocument.getElementById('confirmationHistory').click();
-assert.equal(historyDialog.open,true);
 await new Promise(resolve=>setTimeout(resolve,0));
+assert.equal(historyDialog.open,true);
 assert.match(historyDialog.textContent,/Bestellung.*Lieferung/);
 assert.equal(testDeliveryWindow.sessionStorage.getItem('bringness-order-history'),null);
 testDeliveryDocument.querySelector('#orderHistoryList button').click();
