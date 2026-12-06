@@ -2,7 +2,7 @@
  const q=new URLSearchParams(location.search);
  if(document.documentElement.dataset.bringnessEdition==='download'||q.get('desktop')==='1'||q.get('edition')==='download'||window.offlinePOS)return;
  const photo=window.BringnessProductPhoto;if(!photo)return;
- const style=document.createElement('link');style.rel='stylesheet';style.href='/pos/product-photos.css?v=20261118';document.head.append(style);
+ const style=document.createElement('link');style.rel='stylesheet';style.href='/pos/product-photos.css?v=product-tile-20261206';document.head.append(style);
  document.addEventListener('error',e=>{const img=e.target;if(img instanceof HTMLImageElement&&img.closest('#products .pic'))img.replaceWith(document.createTextNode('🍽️'));},true);
  let config,dialog=null,closeEditor=null,draft=null,draftContext=null,reading=false,readVersion=0,creating=false;
  const form=document.getElementById('productForm');if(!form)return;

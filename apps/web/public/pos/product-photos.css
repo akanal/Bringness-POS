@@ -10,6 +10,9 @@
 .product-photo-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .product-photo-dialog p[role=status]{overflow-wrap:anywhere}
 .cash>.goods .product:has(.pic img){justify-content:flex-start}
-.cash>.goods .product:has(.pic img) .pic{display:flex;flex:1;min-height:0;width:100%;overflow:hidden}
-.cash>.goods .product .pic img{height:100%!important;object-fit:contain!important;min-height:0}
+.cash>.goods .product:has(.pic img) .pic{position:relative;display:block;flex:1;min-height:0;width:100%;overflow:hidden}
+.cash>.goods .product .pic img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;border-radius:8px}
+@media(max-width:720px){
+  .cash>.goods .product:has(.pic img) .pic{flex:0 0 clamp(80px,24vw,140px)}
+}
 .cash>.goods .product:has(.pic img) b,.cash>.goods .product:has(.pic img) small{flex-shrink:0}
