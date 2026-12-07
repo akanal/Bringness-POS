@@ -69,9 +69,10 @@ function validatePayment(payment,attempt) {
   }
 }
 
-export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,liveRestaurantId,deliveryFeeTaxRate,connections,fetcher=fetch}) {
-  const mode='live';
-  const live=true;
+export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,liveRestaurantId,deliveryFeeTaxRate,connections,fetcher=fetch,paymentMode='live'}) {
+  if (!['live','test'].includes(paymentMode)) throw Error('INVALID_DELIVERY_PAYMENT_MODE');
+  const mode=paymentMode;
+  const live=mode==='live';
   const prefix='';
   async function provider(attempt,operation) {
     const {rows:[restaurant]} = await db.query('SELECT company_id FROM restaurants WHERE id=$1',[attempt.restaurant_id]);
