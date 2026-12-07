@@ -1,0 +1,20 @@
+name: Delivery integration tests
+on:
+  push:
+    branches:
+      - codex/delivery-integration-ten-20261206
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checkout-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false @electric-sql/pglite@0.3
+      - run: node --test server/ai-tests/delivery-checkout-current.test.mjs
