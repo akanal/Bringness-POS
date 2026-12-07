@@ -234,6 +234,12 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
     if (reservation.error) return send(409,{error:reservation.error});
     if (reservation.existing?.checkout_url) return send(200,{checkoutUrl:reservation.existing.checkout_url});
     const attempt = reservation.attempt ?? reservation.existing;
+    // Calculate the prospective platform fee in integer cents, rounding half up.
+    // The gross order total is a provisional basis; provider charging stays disabled.
+    const commissionCents = attempt.commission_bps == null ? null :
+      Number((BigInt(attempt.total_cents)*BigInt(attempt.commission_bps)+5000n)/10000n);
+    if (commissionCents === null || commissionCents < 0 || commissionCents > Number(attempt.total_cents))
+      return send(409,{error:'Ungültige Provisionsberechnung.'});
     // Nonzero fees require a verified provider settlement integration; never silently waive them.
     if (attempt.commission_bps !== 0) return send(409,{error:'Die Provisionsabrechnung ist noch nicht freigegeben.'});
     try {
