@@ -234,6 +234,8 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
     if (reservation.error) return send(409,{error:reservation.error});
     if (reservation.existing?.checkout_url) return send(200,{checkoutUrl:reservation.existing.checkout_url});
     const attempt = reservation.attempt ?? reservation.existing;
+    // Nonzero fees require a verified provider settlement integration; never silently waive them.
+    if (attempt.commission_bps !== 0) return send(409,{error:'Die Provisionsabrechnung ist noch nicht freigegeben.'});
     try {
       const checkoutUrl = await provider(attempt,async headers=>{
         const response = await mollieFetch('https://api.mollie.com/v2/payments',{
