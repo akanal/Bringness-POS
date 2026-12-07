@@ -11,6 +11,12 @@ import {readJsonObject,readRequestBytes} from './http-body.js';
 const paymentIdPattern = /^tr_[a-zA-Z0-9]+$/;
 
 export async function migrateDeliveryCheckout(db) {
+  await db.query(`CREATE TABLE IF NOT EXISTS delivery_platform_terms (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    commission_bps integer NOT NULL CHECK (commission_bps BETWEEN 0 AND 10000)
+  )`);
+  await db.query(`INSERT INTO delivery_platform_terms(singleton,commission_bps)
+    VALUES(true,0) ON CONFLICT DO NOTHING`);
   await db.query(`CREATE TABLE IF NOT EXISTS pos_delivery_checkout_tests (
     id uuid PRIMARY KEY,
     restaurant_id uuid NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -27,6 +33,7 @@ export async function migrateDeliveryCheckout(db) {
   await db.query("ALTER TABLE pos_delivery_checkout_tests ADD COLUMN IF NOT EXISTS payment_mode text NOT NULL DEFAULT 'test' CHECK (payment_mode IN ('test','live'))");
   await db.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_test_address jsonb');
   await db.query('ALTER TABLE pos_delivery_checkout_tests ADD COLUMN IF NOT EXISTS customer_email text');
+  await db.query('ALTER TABLE pos_delivery_checkout_tests ADD COLUMN IF NOT EXISTS commission_bps integer CHECK (commission_bps BETWEEN 0 AND 10000)');
 }
 
 async function transaction(db,operation) {
@@ -216,10 +223,12 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
       }
       if (price.fee) items.push({name:paidDelivery ? 'Liefergebühr' : 'Liefergebühr (Test)',
         cents:price.fee,taxRate:paidDelivery ? deliveryFeeTaxRate : 0,qty:1});
+      const {rows:[terms]} = await client.query('SELECT commission_bps FROM delivery_platform_terms WHERE singleton FOR SHARE');
+      if (!terms) return {error:'Plattformkonditionen fehlen.'};
       const {rows:[attempt]} = await client.query(`INSERT INTO pos_delivery_checkout_tests
-        (id,restaurant_id,fingerprint,organization_id,profile_id,total_cents,items,delivery_address,payment_mode,customer_email)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-      [id,cart.restaurantId,fingerprint,merchant.organization_id,merchant.profile_id,price.totalCents,JSON.stringify(items),address,mode,customer.email]);
+        (id,restaurant_id,fingerprint,organization_id,profile_id,total_cents,items,delivery_address,payment_mode,customer_email,commission_bps)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      [id,cart.restaurantId,fingerprint,merchant.organization_id,merchant.profile_id,price.totalCents,JSON.stringify(items),address,mode,customer.email,terms.commission_bps]);
       return {attempt};
     });
     if (reservation.error) return send(409,{error:reservation.error});
