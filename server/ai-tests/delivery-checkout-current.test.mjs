@@ -114,6 +114,13 @@ test('current storefront books one paid delivery with a deposit',async()=>{
     }
     assert.equal((await start()).code,200);
     assert.equal(creations,1);
+    const originalRequestId = input.requestId;
+    input.requestId = randomUUID();
+    assert.equal((await start()).code,409);
+    assert.equal(creations,1);
+    input.requestId = originalRequestId;
+    await query('UPDATE delivery_platform_terms SET commission_bps=0 WHERE singleton');
+
     assert.deepEqual((await check()).data,{status:'pending'});
     payment.status='paid';
     const paidAt = new Date().toISOString();
