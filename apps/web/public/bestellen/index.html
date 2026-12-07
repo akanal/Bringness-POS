@@ -234,11 +234,12 @@
         <p id="basketTotal"></p>
         <p id="basketMinimum"></p>
         <fieldset id="deliveryAddress" hidden>
-          <legend>Lieferadresse für den Test</legend>
-          <p>Bitte Beispieldaten verwenden.</p>
+          <legend>Lieferadresse</legend>
+          <p id="deliveryTestAddressHint" hidden>Bitte Beispieldaten verwenden.</p>
           <label>Name <input id="deliveryRecipient" maxlength="100" required></label>
           <label>Straße und Hausnummer <input id="deliveryStreet" maxlength="140" required></label>
           <label>Ort <input id="deliveryCity" maxlength="100" required></label>
+          <label>Telefonnummer für Rückfragen zur Lieferung <input id="deliveryPhone" type="tel" autocomplete="tel" maxlength="40" required></label>
         </fieldset>
         <button id="finishDemo" type="button">Testbestellung abschließen</button>
         <p id="basketAddressLoginNotice" hidden>Melde dich an, um eine Lieferadresse auszuwählen.</p>
@@ -251,7 +252,7 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=shop-session-header-20261206" defer></script>
+<script src="/bestellen/preview.js?v=delivery-contact-20261208" defer></script>
 <script src="/bestellen/address-search.js?v=shop-session-header-20261206" defer></script>
 <script src="/bestellen/language.js?v=save-taste-shop-20261201" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">

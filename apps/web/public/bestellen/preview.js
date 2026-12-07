@@ -95,7 +95,8 @@ async function renderStorefront(restaurant, mode, postcode) {
     const menu = restaurant.menu;
     const testOrder = !demo && foodShop && restaurant.id === orderingTestShopId;
     const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
-    const checkout = {basketPreview: needsAddress || (!demo && !testOrder)};
+    const onlineDelivery = !demo && delivery && !needsAddress && restaurant.onlineDelivery === true;
+    const checkout = {onlinePickup:onlineDelivery,basketPreview: needsAddress || (!demo && !testOrder && !onlineDelivery)};
     const offer = document.getElementById('shopOffer');
     if (offer) {
       offer.hidden = !restaurant.offer;
@@ -105,7 +106,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     updateStorefrontAvailability(restaurant.openingStatus);
     form.dataset.requireDeliveryAddress = String(needsAddress);
     if (needsAddress) form.querySelector('.search-row > button').textContent = 'Lieferadresse prüfen';
-    document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
+    document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? (delivery ? 'Online-Lieferung: Zahlung über den Anbieter des Shops.' : 'Online-Abholung: Zahlung über den Anbieter des Shops.') : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
     const cover = document.getElementById('storefrontCover');
@@ -291,7 +292,8 @@ const addressFields = document.getElementById('deliveryAddress');
 const addressInputs = {
   recipient:document.getElementById('deliveryRecipient'),
   street:document.getElementById('deliveryStreet'),
-  city:document.getElementById('deliveryCity')
+  city:document.getElementById('deliveryCity'),
+  phone:document.getElementById('deliveryPhone')
 };
 const finish = document.getElementById('finishDemo');
 let selection = null;
@@ -804,8 +806,9 @@ function renderBasket() {
   }
   if (basket.hidden) return;
   const {restaurant, delivery} = selection;
-  addressFields.hidden = !delivery || !selection.mollieTestCheckout;
+  addressFields.hidden = !delivery || !(selection.mollieTestCheckout || selection.onlinePickup);
   addressFields.disabled = addressFields.hidden || Boolean(pendingOrder);
+  document.getElementById('deliveryTestAddressHint').hidden = !selection.mollieTestCheckout || selection.onlinePickup;
   document.getElementById('basketRestaurant').textContent = restaurant.name + (delivery ? ' · Lieferung' : ' · Abholung');
   let subtotal = 0;
   let deposit = 0;
@@ -921,10 +924,12 @@ finish.addEventListener('click', async event => {
   }
   const {restaurant, delivery, postcode, onlinePickup} = selection;
   let address;
-  if (delivery && selection.mollieTestCheckout && !pendingOrder) {
+  if (delivery && (selection.mollieTestCheckout || onlinePickup) && !pendingOrder) {
     for (const field of Object.values(addressInputs)) {
       if (!field.value.trim()) {
-        basketMessage.textContent = 'Bitte die Lieferadresse vollständig eingeben.';
+        basketMessage.textContent = field === addressInputs.phone
+          ? 'Bitte gib eine Telefonnummer für Rückfragen zur Lieferung ein.'
+          : 'Bitte die Lieferadresse vollständig eingeben.';
         field.focus();
         return;
       }
