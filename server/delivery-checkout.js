@@ -241,7 +241,7 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
     if (commissionCents === null || commissionCents < 0 || commissionCents > Number(attempt.total_cents))
       return send(409,{error:'Ungültige Provisionsberechnung.'});
     // Nonzero fees require a verified provider settlement integration; never silently waive them.
-    if (attempt.commission_bps !== 0) return send(409,{error:'Die Provisionsabrechnung ist noch nicht freigegeben.'});
+    if (attempt.commission_bps !== 0 && (live || commissionCents >= Number(attempt.total_cents))) return send(409,{error:'Die Provisionsabrechnung ist noch nicht freigegeben.'});
     try {
       const checkoutUrl = await provider(attempt,async headers=>{
         const response = await mollieFetch('https://api.mollie.com/v2/payments',{
@@ -252,6 +252,7 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
             description:(live ? 'Bringness Bestellung ' : 'Bringness Testbestellung ')+id,
             profileId:attempt.profile_id,testmode:!live,
             metadata:{bringnessDeliveryCheckout:id},
+            ...(commissionCents > 0 ? {applicationFee:{amount:{currency:'EUR',value:(commissionCents/100).toFixed(2)},description:'Bringness Vermittlungsprovision '+id}} : {}),
             redirectUrl:new URL('/bestellen/#'+(live ? 'onlinezahlung=' : 'zahlung=')+id,origin).href,
             webhookUrl:new URL('/api/v1/delivery-portal/'+prefix+'payment-webhook',origin).href
           })
