@@ -103,6 +103,10 @@ test('current storefront books one paid delivery with a deposit',async()=>{
       input.restaurantId = restaurantId;
     }
     assert.equal((await start()).code,201);
+    assert.equal((await query('SELECT commission_bps FROM pos_delivery_checkout_tests WHERE id=$1',[requestId])).rows[0].commission_bps,0);
+    await query('UPDATE delivery_platform_terms SET commission_bps=125 WHERE singleton');
+    assert.equal((await query('SELECT commission_bps FROM pos_delivery_checkout_tests WHERE id=$1',[requestId])).rows[0].commission_bps,0);
+
     if (delivery) {
       input.address = {...address,street:'Teststraße 2'};
       assert.equal((await start()).code,409);
