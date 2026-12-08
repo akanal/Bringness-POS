@@ -806,7 +806,17 @@ body[data-category=save-taste] [hidden] {display:none!important}
 #orderHistory::backdrop { background:#17342a88; }
 #orderHistoryList { list-style:none; padding:0; }
 #orderHistoryList li { border-top:1px solid var(--line); padding:.75rem 0; }
-#orderHistoryList li button { text-align:start; }
+#orderHistoryList li button {
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+  background: #eff5f0;
+  color: var(--sage);
+  border-color: #c9d6cc;
+  font-weight: 650;
+}
+#orderHistoryList li button:hover { background: #e9f2ec; border-color: #b1c4b7; }
+#orderHistoryList li button:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
 
 :is(#customerLogin,#customerProfile) { width:min(30rem,calc(100% - 2rem)); max-height:85dvh; margin:auto; overflow:auto; }
 :is(#customerLogin,#customerProfile)::backdrop { background:#17342a88; }
