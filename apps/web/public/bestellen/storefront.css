@@ -57,6 +57,11 @@
 .storefront-page #basketMinimum,.storefront-page #basketMessage,.storefront-page #basketPreviewNotice{font-size:.72rem;line-height:1.6;color:#888}
 .storefront-page #finishDemo{width:100%;background:#ff7900;color:#fff;font-size:.88rem;font-weight:650;padding:14px 12px;border-radius:24px}
 .storefront-page #finishDemo[hidden]{display:none}
+.storefront-page .shop-basket-checkout #search { display:block; padding:0; margin:0; }
+.storefront-page .shop-basket-checkout #search .search-row { display:grid; gap:8px; }
+.storefront-page .shop-basket-checkout #addressSearch { width:100%; box-sizing:border-box; }
+.storefront-page .shop-basket-checkout #search .search-row > button { width:100%; }
+
 .storefront-page #finishDemo.address-needs-login:disabled{background:#e5e7e5;color:#505650;opacity:1;cursor:not-allowed}
 .storefront-page #basketAddressLoginNotice{font-size:.72rem;line-height:1.6;color:#505650}
 .storefront-page .shop-checkout-note{font-size:.68rem;line-height:1.6;color:#aaa;border:0;padding:0;margin:8px 0 0;text-align:center}

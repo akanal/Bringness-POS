@@ -271,8 +271,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       renderBasket();
     }
     if (restaurant.deliveryAddressOutsideArea && customerSignedIn) {
-      openDeliveryAddress();
-      document.getElementById('addressMessage').textContent = 'Diese Adresse liegt außerhalb des Liefergebiets. Wähle bitte eine andere Lieferadresse.';
+      basketMessage.textContent = 'Diese Adresse liegt außerhalb des Liefergebiets.';
     }
   } catch {
     if (requestVersion !== storefrontRequestVersion) return;
@@ -897,15 +896,16 @@ function renderBasket() {
   const addressNeedsLogin = Boolean(restaurantKey) && needsAddress && !customerSignedIn;
   finish.classList.toggle('address-needs-login', addressNeedsLogin);
   document.getElementById('basketAddressLoginNotice').hidden = !addressNeedsLogin;
-  finish.textContent = needsAddress ? 'Lieferadresse prüfen' : selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
-  finish.hidden = false;
+  const testDelivery = foodShop && restaurant.id === orderingTestShopId;
+  finish.textContent = needsAddress ? (testDelivery ? 'Testbestellung abschließen' : 'Lieferadresse auswählen') : selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung abschließen';
+  finish.hidden = basket.contains(form);
   finish.disabled = addressNeedsLogin || (selection.basketPreview && !needsAddress) || sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && shopClosed);
   if (restaurantKey) saveShopBasket();
   document.getElementById('basketPreviewNotice').hidden = !selection.basketPreview || needsAddress;
 }
 
 finish.addEventListener('click', async event => {
-  if (basket.hidden || finish.disabled || sending || (restaurantKey && shopClosed)) return;
+  if (basket.hidden || finish.hidden || finish.disabled || sending || (restaurantKey && shopClosed)) return;
   if (selection.delivery && selection.restaurant.requiresDeliveryAddress) {
     event.stopPropagation();
     const current = selection;
@@ -926,18 +926,26 @@ finish.addEventListener('click', async event => {
       current.basketPreview = !demo && !testOrder;
       updateStorefrontAvailability(verified.openingStatus);
       basketMessage.textContent = 'Lieferadresse bestätigt.';
+      renderBasket();
+      if (!testOrder || finish.disabled) return;
     } else {
-      const choose = document.createElement('button');
-      choose.type = 'button';
-      choose.textContent = 'Lieferadresse ändern';
-      choose.onclick = click => {
-        click.stopPropagation();
+      if (restaurantKey && customerSignedIn) {
+        const input = document.getElementById('addressSearch');
+        const editor = document.getElementById('locationEditor');
+        editor.open = false;
+        document.body.classList.remove('shop-location-open');
+        finish.after(form);
+        form.querySelector('fieldset').hidden = true;
+        form.querySelector('.search-row > button').textContent = 'Lieferadresse übernehmen';
+        if (customerMainAddress && /^\d{0,5}$/.test(input.value.trim())) input.value = customerMainAddress;
+        input.focus();
+        basketMessage.textContent = 'Wähle die vollständige Adresse aus den Vorschlägen, um die Bestellung fortzusetzen.';
+      } else {
         openDeliveryAddress();
-      };
-      basketMessage.replaceChildren('Die gespeicherte Adresse konnte für diesen Shop nicht bestätigt werden. ',choose);
+      }
+      renderBasket();
+      return;
     }
-    renderBasket();
-    return;
   }
   if (selection.basketPreview) return;
   if (demo) {
@@ -1148,20 +1156,6 @@ async function primaryDeliveryPoint(postcode) {
       Number.isFinite(address.latitude) && Number.isFinite(address.longitude);
   });
   if (saved) return {label,generation,latitude:saved.latitude,longitude:saved.longitude};
-
-  const url = new URL('https://photon.komoot.io/api/');
-  url.search = new URLSearchParams({q:label,countrycode:'DE',lang:'de',limit:'6'});
-  const response = await fetch(url,{signal:AbortSignal.timeout(3500),referrerPolicy:'no-referrer'});
-  if (!response.ok) return;
-  const {features} = await response.json();
-  const matches = features.filter(({properties:place,geometry}) =>
-    place?.countrycode === 'DE' && place.postcode === postcode && place.housenumber &&
-    matchesAddress((place.street ?? '')+' '+place.housenumber,place.city) &&
-    geometry?.type === 'Point' && geometry.coordinates.slice(0,2).length === 2 &&
-    geometry.coordinates.slice(0,2).every(Number.isFinite));
-  if (matches.length !== 1) return;
-  const [longitude,latitude] = matches[0].geometry.coordinates;
-  return {label,generation,latitude,longitude};
 }
 
 async function search() {
@@ -1659,6 +1653,11 @@ function openDeliveryAddress(prefill) {
   document.getElementById('orderingMenu').open = false;
   if (restaurantKey) document.body.classList.add('shop-location-open');
   const editor = document.getElementById('locationEditor');
+  if (form.parentElement !== editor) {
+    editor.append(form);
+    form.querySelector('fieldset').hidden = false;
+    renderBasket();
+  }
   editor.open = true;
   const address = editor.querySelector('#addressSearch');
   address.focus();
@@ -1673,7 +1672,7 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-session-header-20261206'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=delivery-address-in-cart-20261208'; document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
