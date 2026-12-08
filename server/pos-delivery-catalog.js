@@ -331,12 +331,31 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         ($5 OR ($6 AND ($4 IS NOT NULL OR substring(s.settings->'deliveryArea'->>'address' FROM ',[[:space:]]*([0-9]{5})[[:space:]]')=$1)))))
         ELSE s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 END
     ORDER BY r.name,r.id`,[zip,mode,category,restaurantId,validPoint(point),addressPreview]);
+  let mainAddress;
+  if (mode === 'delivery' && restaurantId && !validPoint(point) && rows.some(row=>row.deliveryArea) &&
+      url.searchParams.get('useMainAddress') === '1') {
+    const customer = await storefrontCustomer(db,req);
+    if (customer) {
+      const {rows:[profile]} = await db.query('SELECT details FROM storefront_customer_details WHERE email=$1',[customer.email]);
+      const details = profile?.details;
+      if (details?.postcode === zip && details.street && details.city) {
+        mainAddress = details.street+', '+details.postcode+' '+details.city;
+      }
+    }
+  }
+  const normalizedAddress = address => String(address ?? '').toLocaleLowerCase('de')
+    .replace(/straße|strasse|str\./g,'str').replace(/[^\p{L}\p{N}]/gu,'');
   const now = new Date();
   return json(res,200,{restaurants:rows.map(({hours,deliveryArea,deliveryEnabled,...row}) => {
+    const mainAddressPoint = mainAddress && validPoint(deliveryArea) &&
+      normalizedAddress(mainAddress) === normalizedAddress(deliveryArea.address)
+      ? {latitude:deliveryArea.latitude,longitude:deliveryArea.longitude} : undefined;
+    const deliveryPoint = mainAddressPoint ?? point;
     if (deliveryArea) {
-      row.delivery = Boolean(deliveryEnabled && validPoint(point) && validPoint(deliveryArea) &&
-        distanceKm(deliveryArea,point) <= deliveryArea.radiusKm);
+      row.delivery = Boolean(deliveryEnabled && validPoint(deliveryPoint) && validPoint(deliveryArea) &&
+        distanceKm(deliveryArea,deliveryPoint) <= deliveryArea.radiusKm);
     }
+    if (row.delivery && mainAddressPoint) row.mainAddressPoint = mainAddressPoint;
     return {...row, ...(addressPreview && deliveryArea && deliveryEnabled && !row.delivery ? {
       requiresDeliveryAddress:true, deliveryAddressOutsideArea:validPoint(point)
     } : {}),

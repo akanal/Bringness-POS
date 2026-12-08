@@ -170,6 +170,14 @@ const primaryAddress = {firstName:'Erika',lastName:'Muster',street:'Musterstraß
 assert.equal((await call(profileUrl,{...primaryAddress,postcode:'Berlin'},false,'POST')).status,400);
 assert.deepEqual((await call(profileUrl,primaryAddress,false,'POST')).details,primaryAddress);
 assert.deepEqual((await call(profileUrl,undefined,false)).details,primaryAddress);
+const primaryDeliveryCatalog = '/api/v1/delivery-catalog?restaurantId='+testId+'&mode=delivery&postcode=10551&addressPreview=1&useMainAddress=1';
+assert.equal((await call(primaryDeliveryCatalog,undefined,false)).restaurants[0].requiresDeliveryAddress,true);
+assert.equal((await call(profileUrl,{...primaryAddress,street:'Stromstr. 56'},false,'POST')).status,200);
+const verifiedPrimary = (await call(primaryDeliveryCatalog,undefined,false)).restaurants[0];
+assert.equal(verifiedPrimary.delivery,true);
+assert.deepEqual(verifiedPrimary.mainAddressPoint,{latitude:52.53,longitude:13.34});
+assert.equal((await call(primaryDeliveryCatalog,undefined,false,'GET',null)).restaurants[0].mainAddressPoint,undefined);
+assert.equal((await call(profileUrl,primaryAddress,false,'POST')).status,200);
 assert.equal((await call(customerUrl+'favorite',{id:testId,active:true},false,'POST')).status,200);
 for (const label of ['Stromstraße 56, 10551 Berlin','Turmstraße 21, 10559 Berlin']) {
   const saved = await call(customerUrl+'address',{label,postcode:label.match(/\d{5}/)[0],latitude:52.53,longitude:13.34},false,'POST');
@@ -401,9 +409,12 @@ deliveryOnlyWindow.setCustomerSignedIn(true);
 assert.equal(finishWithoutAddress.disabled,false);
 assert.equal(deliveryOnlyDocument.getElementById('basketAddressLoginNotice').hidden,true);
 finishWithoutAddress.click();
-assert.equal(deliveryOnlyDocument.getElementById('locationEditor').open,true);
+await new Promise(resolve => setTimeout(resolve,0));
+assert.equal(deliveryOnlyDocument.getElementById('locationEditor').open,false);
+assert.equal(finishWithoutAddress.hidden,true);
 deliveryOnlyWindow.eval(storefront('address-search.js'));
 const deliveryAddressForm = deliveryOnlyDocument.getElementById('search');
+assert.ok(deliveryAddressForm.closest('.shop-basket-checkout'));
 const onlyPostcode = new deliveryOnlyWindow.Event('submit',{cancelable:true,bubbles:true});
 assert.equal(deliveryAddressForm.dispatchEvent(onlyPostcode),false);
 assert.match(deliveryOnlyDocument.getElementById('addressMessage').textContent,/Straße, Hausnummer und PLZ/);

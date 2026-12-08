@@ -1110,9 +1110,14 @@ async function searchSaveTaste(postcode) {
 async function verifyMainDeliveryAddress(restaurant,postcode) {
   const existing = savedDeliveryPoint(postcode);
   const point = existing ?? await primaryDeliveryPoint(postcode);
-  if (!point) return;
-  const query = new URLSearchParams({postcode,mode:'delivery',category,restaurantId:restaurant.id,
-    addressPreview:'1',latitude:point.latitude,longitude:point.longitude});
+  if (!point?.label && !existing) return;
+  const query = new URLSearchParams({postcode,mode:'delivery',category,restaurantId:restaurant.id,addressPreview:'1'});
+  if (Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
+    query.set('latitude',point.latitude);
+    query.set('longitude',point.longitude);
+  } else {
+    query.set('useMainAddress','1');
+  }
   const response = await fetch('/api/v1/delivery-catalog?'+query);
   if (!response.ok) return;
   const {restaurants} = await response.json();
@@ -1123,8 +1128,10 @@ async function verifyMainDeliveryAddress(restaurant,postcode) {
   if (existing ? currentPoint?.latitude !== existing.latitude || currentPoint?.longitude !== existing.longitude :
       !customerSignedIn || customerGeneration !== point.generation || currentPoint) return;
   if (!existing) {
-    sessionStorage.setItem('bringness-delivery-point',JSON.stringify({postcode,latitude:point.latitude,
-      longitude:point.longitude,fromMainAddress:true}));
+    const coordinates = verified.mainAddressPoint ?? point;
+    if (!Number.isFinite(coordinates.latitude) || !Number.isFinite(coordinates.longitude)) return;
+    sessionStorage.setItem('bringness-delivery-point',JSON.stringify({postcode,latitude:coordinates.latitude,
+      longitude:coordinates.longitude,fromMainAddress:true}));
     document.getElementById('addressSearch').value = point.label;
   }
   return verified;
@@ -1155,7 +1162,7 @@ async function primaryDeliveryPoint(postcode) {
       matchesAddress(street,locality.slice(6)) &&
       Number.isFinite(address.latitude) && Number.isFinite(address.longitude);
   });
-  if (saved) return {label,generation,latitude:saved.latitude,longitude:saved.longitude};
+  return {label,generation,latitude:saved?.latitude,longitude:saved?.longitude};
 }
 
 async function search() {
