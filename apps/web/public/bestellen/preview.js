@@ -352,6 +352,10 @@ function setCustomerSignedIn(signedIn) {
   document.getElementById('saveCustomerAddressLabel').hidden = !signedIn;
   if (!signedIn) {
     customerMainAddress = undefined;
+    try {
+      const point = JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
+      if (point?.fromMainAddress) sessionStorage.removeItem('bringness-delivery-point');
+    } catch {}
     applyCustomerFavorites([]);
     document.getElementById('saveCustomerAddress').checked = false;
   }
@@ -1068,6 +1072,39 @@ function savedDeliveryPoint(postcode) {
   } catch {}
 }
 
+async function primaryDeliveryPoint(postcode) {
+  const profile = await loadCustomerProfile();
+  const generation = customerGeneration;
+  const details = profile.details;
+  if (details?.postcode !== postcode) return;
+  const label = formatMainAddress(details);
+  const normalize = value => String(value ?? '').toLocaleLowerCase('de')
+    .replace(/straße|strasse|str\./g,'str').replace(/[^\p{L}\p{N}]/gu,'');
+  const matchesAddress = (street,city) =>
+    normalize(street) === normalize(details.street) && normalize(city) === normalize(details.city);
+  const saved = (profile.addresses ?? []).find(address => {
+    const [street, locality] = address.label.split(', ');
+    return address.postcode === postcode && locality?.startsWith(postcode+' ') &&
+      matchesAddress(street,locality.slice(6)) &&
+      Number.isFinite(address.latitude) && Number.isFinite(address.longitude);
+  });
+  if (saved) return {label,generation,latitude:saved.latitude,longitude:saved.longitude};
+
+  const url = new URL('https://photon.komoot.io/api/');
+  url.search = new URLSearchParams({q:label,countrycode:'DE',lang:'de',limit:'6'});
+  const response = await fetch(url,{signal:AbortSignal.timeout(3500),referrerPolicy:'no-referrer'});
+  if (!response.ok) return;
+  const {features} = await response.json();
+  const matches = features.filter(({properties:place,geometry}) =>
+    place?.countrycode === 'DE' && place.postcode === postcode && place.housenumber &&
+    matchesAddress((place.street ?? '')+' '+place.housenumber,place.city) &&
+    geometry?.type === 'Point' && geometry.coordinates.slice(0,2).length === 2 &&
+    geometry.coordinates.slice(0,2).every(Number.isFinite));
+  if (matches.length !== 1) return;
+  const [longitude,latitude] = matches[0].geometry.coordinates;
+  return {label,generation,latitude,longitude};
+}
+
 async function search() {
   let { mode, postcode } = Object.fromEntries(new FormData(form));
   let delivery = mode === 'delivery';
@@ -1079,11 +1116,10 @@ async function search() {
     : restaurant.pickup && restaurant.postcode === postcode);
   const testAlias = testShops.find(shop => shop.name === restaurantKey);
   const isTestShopName = name => name === samples[0].name || name === 'Bringness Testbetrieb';
-  async function loadCatalog(restaurantId, orderMode = mode) {
+  async function loadCatalog(restaurantId, orderMode = mode, point = savedDeliveryPoint(postcode)) {
     const query = new URLSearchParams({postcode,mode:orderMode,category});
     if (restaurantId) query.set('restaurantId',restaurantId);
     if (orderMode === 'delivery') query.set('addressPreview','1');
-    const point = savedDeliveryPoint(postcode);
     if (point) {
       query.set('latitude',point.latitude);
       query.set('longitude',point.longitude);
@@ -1136,7 +1172,24 @@ async function search() {
     return;
   }
   if (restaurantKey) {
-    const restaurant = matches.find(entry => String(entry.id ?? entry.name) === restaurantKey || (testAlias && isTestShopName(entry.name)));
+    let restaurant = matches.find(entry => String(entry.id ?? entry.name) === restaurantKey || (testAlias && isTestShopName(entry.name)));
+    if (!demo && delivery && mode === 'delivery' && restaurant?.requiresDeliveryAddress && !savedDeliveryPoint(postcode)) {
+      try {
+        const point = await primaryDeliveryPoint(postcode);
+        if (point && customerSignedIn && customerGeneration === point.generation) {
+          const [verified] = await loadCatalog(restaurant.id,'delivery',point);
+          if (verified?.id === restaurant.id && verified.delivery === true && !verified.requiresDeliveryAddress &&
+              customerSignedIn && customerGeneration === point.generation && !savedDeliveryPoint(postcode) &&
+              form.elements.mode.value === 'delivery' && form.elements.postcode.value === postcode) {
+            sessionStorage.setItem('bringness-delivery-point',JSON.stringify({postcode,latitude:point.latitude,longitude:point.longitude,fromMainAddress:true}));
+            document.getElementById('addressSearch').value = point.label;
+            restaurant = verified;
+          }
+        }
+      } catch {
+        // Keep manual address selection available when a saved address cannot be verified.
+      }
+    }
     await renderStorefront(restaurant, mode, postcode);
     return;
   }
