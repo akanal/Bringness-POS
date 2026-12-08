@@ -15,7 +15,14 @@ fieldset label { display: inline-block; margin-right: 16px; }
 .search-row label { display: grid; gap: 4px; }
 .search-row input, button { font: inherit; padding: 12px; border-radius: 10px; }
 .search-row input { border: 1px solid #748395; width: 10rem; }
-button { background: #ff7628; color: #121212; font-weight: 750; border: 1px solid transparent; cursor: pointer; }
+button {
+  --button-accent: linear-gradient(to right, #c3d6e4, #c8dbc2) center bottom / 100% 2px no-repeat;
+  background: var(--button-accent) #fcfdfc;
+  color: #31574b;
+  font-weight: 750;
+  border: 1px solid #c9d6cc;
+  cursor: pointer;
+}
 :focus-visible { outline: 3px solid #1769aa; outline-offset: 3px; }
 .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 16px; }
 article { background: white; border: 1px solid #d9e2ea; border-radius: 16px; padding: 20px; }
@@ -39,7 +46,7 @@ h1 em {color:#ff9c61;font-style:normal}
 #search input[type=radio] {accent-color:#a74414}
 .slide-controls {position:absolute;left:clamp(16px,6vw,96px);bottom:18px;display:flex;gap:8px;flex-wrap:wrap}
 .slide-controls button {padding:6px 12px;color:white;background:#101623cc;border:1px solid #ffffff80}
-.slide-controls button[aria-pressed=true] {background:#ff7628;color:#121212;border-color:#ff7628}
+.slide-controls button[aria-pressed=true] {background:var(--button-accent) #fcfdfc;color:#31574b;border-color:#c9d6cc}
 .campaign {position:absolute;right:clamp(16px,6vw,96px);bottom:20px;padding:10px 16px;background:#101623e8;border:1px solid #ffffff55;border-radius:12px}
 .campaign span,.campaign strong {display:block}
 .campaign span {font-size:.875rem;color:#ffc197}
@@ -810,12 +817,12 @@ body[data-category=save-taste] [hidden] {display:none!important}
   width: 100%;
   min-height: 44px;
   text-align: start;
-  background: #eff5f0;
+  background: var(--button-accent) #fcfdfc;
   color: var(--sage);
   border-color: #c9d6cc;
   font-weight: 650;
 }
-#orderHistoryList li button:hover { background: #e9f2ec; border-color: #b1c4b7; }
+#orderHistoryList li button:hover { background-color: #f3f7f3; border-color: #b1c4b7; }
 #orderHistoryList li button:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
 
 :is(#customerLogin,#customerProfile) { width:min(30rem,calc(100% - 2rem)); max-height:85dvh; margin:auto; overflow:auto; }
