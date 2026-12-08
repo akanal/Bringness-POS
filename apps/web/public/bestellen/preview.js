@@ -309,8 +309,16 @@ function applyCustomerFavorites(ids) {
   document.getElementById('storefrontFavorite').oncustomerfavorites?.();
   favoriteViews.dispatchEvent(new Event('change'));
 }
+let customerProfileRequest;
 async function loadCustomerProfile() {
   const generation = customerGeneration;
+  if (customerProfileRequest?.generation === generation) return customerProfileRequest.promise;
+  const request = {generation,promise:fetchCustomerProfile(generation)};
+  customerProfileRequest = request;
+  try { return await request.promise; }
+  finally { if (customerProfileRequest === request) customerProfileRequest = undefined; }
+}
+async function fetchCustomerProfile(generation) {
   const profile = await customerRequest('profile');
   if (generation !== customerGeneration) throw Error('Die Anmeldung hat sich geändert. Bitte versuche es erneut.');
   if (!Array.isArray(profile.favorites)) throw Error('Kundenkonto derzeit nicht verfügbar.');
@@ -889,7 +897,7 @@ function renderBasket() {
   const addressNeedsLogin = Boolean(restaurantKey) && needsAddress && !customerSignedIn;
   finish.classList.toggle('address-needs-login', addressNeedsLogin);
   document.getElementById('basketAddressLoginNotice').hidden = !addressNeedsLogin;
-  finish.textContent = needsAddress ? 'Lieferadresse auswählen' : selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
+  finish.textContent = needsAddress ? 'Lieferadresse prüfen' : selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung senden';
   finish.hidden = false;
   finish.disabled = addressNeedsLogin || (selection.basketPreview && !needsAddress) || sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && shopClosed);
   if (restaurantKey) saveShopBasket();
@@ -898,9 +906,37 @@ function renderBasket() {
 
 finish.addEventListener('click', async event => {
   if (basket.hidden || finish.disabled || sending || (restaurantKey && shopClosed)) return;
-  if (selection.restaurant.requiresDeliveryAddress) {
+  if (selection.delivery && selection.restaurant.requiresDeliveryAddress) {
     event.stopPropagation();
-    openDeliveryAddress();
+    const current = selection;
+    sending = true;
+    finish.disabled = true;
+    basketMessage.textContent = 'Gespeicherte Lieferadresse wird geprüft …';
+    let verified;
+    try { verified = await verifyMainDeliveryAddress(current.restaurant,current.postcode); }
+    catch { /* Let the customer choose a different address if verification fails. */ }
+    finally { sending = false; }
+    if (selection !== current || !quantities.size) {
+      renderBasket();
+      return;
+    }
+    if (verified) {
+      const testOrder = foodShop && verified.id === orderingTestShopId;
+      current.restaurant = verified;
+      current.basketPreview = !demo && !testOrder;
+      updateStorefrontAvailability(verified.openingStatus);
+      basketMessage.textContent = 'Lieferadresse bestätigt.';
+    } else {
+      const choose = document.createElement('button');
+      choose.type = 'button';
+      choose.textContent = 'Lieferadresse ändern';
+      choose.onclick = click => {
+        click.stopPropagation();
+        openDeliveryAddress();
+      };
+      basketMessage.replaceChildren('Die gespeicherte Adresse konnte für diesen Shop nicht bestätigt werden. ',choose);
+    }
+    renderBasket();
     return;
   }
   if (selection.basketPreview) return;
@@ -1063,6 +1099,29 @@ async function searchSaveTaste(postcode) {
   }
 }
 
+async function verifyMainDeliveryAddress(restaurant,postcode) {
+  const existing = savedDeliveryPoint(postcode);
+  const point = existing ?? await primaryDeliveryPoint(postcode);
+  if (!point) return;
+  const query = new URLSearchParams({postcode,mode:'delivery',category,restaurantId:restaurant.id,
+    addressPreview:'1',latitude:point.latitude,longitude:point.longitude});
+  const response = await fetch('/api/v1/delivery-catalog?'+query);
+  if (!response.ok) return;
+  const {restaurants} = await response.json();
+  const verified = restaurants?.find(entry => entry.id === restaurant.id);
+  if (verified?.delivery !== true || verified.requiresDeliveryAddress ||
+      form.elements.mode.value !== 'delivery' || form.elements.postcode.value !== postcode) return;
+  const currentPoint = savedDeliveryPoint(postcode);
+  if (existing ? currentPoint?.latitude !== existing.latitude || currentPoint?.longitude !== existing.longitude :
+      !customerSignedIn || customerGeneration !== point.generation || currentPoint) return;
+  if (!existing) {
+    sessionStorage.setItem('bringness-delivery-point',JSON.stringify({postcode,latitude:point.latitude,
+      longitude:point.longitude,fromMainAddress:true}));
+    document.getElementById('addressSearch').value = point.label;
+  }
+  return verified;
+}
+
 function savedDeliveryPoint(postcode) {
   try {
     const point = JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
@@ -1174,21 +1233,8 @@ async function search() {
   if (restaurantKey) {
     let restaurant = matches.find(entry => String(entry.id ?? entry.name) === restaurantKey || (testAlias && isTestShopName(entry.name)));
     if (!demo && delivery && mode === 'delivery' && restaurant?.requiresDeliveryAddress && !savedDeliveryPoint(postcode)) {
-      try {
-        const point = await primaryDeliveryPoint(postcode);
-        if (point && customerSignedIn && customerGeneration === point.generation) {
-          const [verified] = await loadCatalog(restaurant.id,'delivery',point);
-          if (verified?.id === restaurant.id && verified.delivery === true && !verified.requiresDeliveryAddress &&
-              customerSignedIn && customerGeneration === point.generation && !savedDeliveryPoint(postcode) &&
-              form.elements.mode.value === 'delivery' && form.elements.postcode.value === postcode) {
-            sessionStorage.setItem('bringness-delivery-point',JSON.stringify({postcode,latitude:point.latitude,longitude:point.longitude,fromMainAddress:true}));
-            document.getElementById('addressSearch').value = point.label;
-            restaurant = verified;
-          }
-        }
-      } catch {
-        // Keep manual address selection available when a saved address cannot be verified.
-      }
+      try { restaurant = await verifyMainDeliveryAddress(restaurant,postcode) ?? restaurant; }
+      catch { /* The cart offers manual address selection if automatic verification fails. */ }
     }
     await renderStorefront(restaurant, mode, postcode);
     return;
