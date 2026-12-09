@@ -15,7 +15,7 @@ fieldset label { display: inline-block; margin-right: 16px; }
 .search-row label { display: grid; gap: 4px; }
 .search-row input, button { font: inherit; padding: 12px; border-radius: 10px; }
 .search-row input { border: 1px solid #748395; width: 10rem; }
-button { background: #ff7628; color: #121212; font-weight: 750; border: 1px solid transparent; cursor: pointer; }
+button { background: #f1f4ef; color: #31574b; font-weight: 600; border: 1px solid #d8e1d8; cursor: pointer; }
 :focus-visible { outline: 3px solid #1769aa; outline-offset: 3px; }
 .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 16px; }
 article { background: white; border: 1px solid #d9e2ea; border-radius: 16px; padding: 20px; }
@@ -39,7 +39,7 @@ h1 em {color:#ff9c61;font-style:normal}
 #search input[type=radio] {accent-color:#a74414}
 .slide-controls {position:absolute;left:clamp(16px,6vw,96px);bottom:18px;display:flex;gap:8px;flex-wrap:wrap}
 .slide-controls button {padding:6px 12px;color:white;background:#101623cc;border:1px solid #ffffff80}
-.slide-controls button[aria-pressed=true] {background:#ff7628;color:#121212;border-color:#ff7628}
+.slide-controls button[aria-pressed=true] {background:#f1f4ef;color:#31574b;border-color:#d8e1d8}
 .campaign {position:absolute;right:clamp(16px,6vw,96px);bottom:20px;padding:10px 16px;background:#101623e8;border:1px solid #ffffff55;border-radius:12px}
 .campaign span,.campaign strong {display:block}
 .campaign span {font-size:.875rem;color:#ffc197}
@@ -575,6 +575,7 @@ body[data-category]:not([data-category=essen]) #restaurantHighlights .highlight-
 .search-page #locationEditor label {font-size:.76rem;font-weight:500}
 .search-page #locationEditor input {font-size:.88rem;border-radius:9px;border-color:#d8e1d8}
 .search-page #locationEditor button {font-size:.8rem;font-weight:600;border-radius:9px;padding:10px 14px}
+.search-page #locationEditor .search-row > button {padding:7px 11px}
 .search-page #restaurantControls {box-shadow:none;border:1px solid #e3e8df;padding:18px}
 .search-page #restaurantControls h3 {font-size:.85rem;font-weight:600}
 .search-page .restaurant-switch {font-size:.8rem}
