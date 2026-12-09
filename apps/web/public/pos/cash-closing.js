@@ -4,7 +4,12 @@
  window.cashClosingCsv=s=>{if(!s.closed_at)throw Error('Nur gespeicherte Abschlüsse exportieren.');const rows=[['Bringness Kassenschicht','Wert'],['Schicht-ID',s.id],['Geöffnet',s.opened_at],['Geschlossen',s.closed_at],['Anfangsbestand Cent',s.opening_cents],['Sollbestand Cent',s.expectedCents],['Gezählt Cent',s.countedCents],['Differenz Cent',s.differenceCents],['Begründung',s.reason||''],['Pfand berechnet Cent',s.deposit?.chargedCents||0],['Pfand zurückgenommen Cent',s.deposit?.returnedCents||0],[],['Betriebsart','Zahlungsart','Betrag Cent'],...s.payments.map(p=>[p.mode,p.method,p.amount_cents]),[],['Bewegung','Betrag Cent','Begründung'],...s.movements.map(m=>[m.action,m.amount_cents,m.reason]),[],['Hinweis','Kassenschichtbericht; kein fiskalischer Tages-/Z-Abschluss. Offline-Nachmeldungen zählen zum Servereingang.']];if(Array.isArray(s.cashReversals)){
  rows.push([],['Barstorno am','Betrag Cent','Grund','Originalbeleg','Gegenbeleg'],
    ...reversalRows(s).map(v=>[localTime(v.created_at),Number(v.amount_cents),v.reason,v.original_receipt_number,v.reversal_receipt_number]));
- }return '\ufeff'+rows.map(row=>row.map(csvCell).join(';')).join('\r\n')+'\r\n';};
+ }
+ if(Array.isArray(s.rewards)){
+   rows.push([],['Eingelöste Treueprämien',s.rewards.length],['Eingelöst am','Prämie'],
+     ...s.rewards.map(v=>[localTime(v.redeemed_at),v.reward??'Prämie historisch nicht gespeichert']));
+ }
+ return '\ufeff'+rows.map(row=>row.map(csvCell).join(';')).join('\r\n')+'\r\n';};
  const reversalRows=s=>Array.isArray(s.cashReversals)?s.cashReversals:[];
  const localTime=value=>new Date(value).toLocaleString('de-DE',{timeZone:'Europe/Berlin',hourCycle:'h23'});
  const money=c=>(Number(c)/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
@@ -55,6 +60,18 @@
    for(const v of reversalRows(s)){
      const line=document.createElement('p');
      line.textContent=localTime(v.created_at)+' · '+money(v.amount_cents)+' · '+(v.reason||'Grund nicht erfasst')+' · Originalbeleg '+v.original_receipt_number+' · Gegenbeleg '+v.reversal_receipt_number;
+     section.append(line);
+   }
+   card.append(section);
+ }
+ if(Array.isArray(s.rewards)){
+   const section=document.createElement('section');
+   const title=document.createElement('h4');
+   title.textContent='Eingelöste Treueprämien ('+s.rewards.length+')';
+   section.append(title);
+   for(const v of s.rewards){
+     const line=document.createElement('p');
+     line.textContent=localTime(v.redeemed_at)+' · '+(v.reward??'Prämie historisch nicht gespeichert');
      section.append(line);
    }
    card.append(section);
