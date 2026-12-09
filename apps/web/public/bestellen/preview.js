@@ -258,6 +258,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       filterMenu();
     }
     searchInput.oninput=filterMenu;
+    bindSearchButton(searchInput, filterMenu);
     document.getElementById('shopProductSort').onchange=filterMenu;
     document.getElementById('shopClearSearch').onclick=()=>{searchInput.value='';filterMenu();searchInput.focus()};
     const languagePicker=document.getElementById('languageSelect');
@@ -1316,6 +1317,16 @@ function setUpRailNavigation(track, prefix) {
   return updateArrows;
 }
 
+function bindSearchButton(input, search) {
+  const button = input.parentElement.querySelector('.search-icon-button');
+  button.onclick = search;
+  input.onkeydown = event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    search();
+  };
+}
+
 function setUpRestaurantControls(delivery, searchFailed = false) {
   const controls = document.getElementById('restaurantControls');
   const query = document.getElementById('restaurantQuery');
@@ -1419,6 +1430,7 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
       : (shown === 1 ? '1 Restaurant' : shown + ' Restaurants');
   }
   query.oninput = update;
+  bindSearchButton(query, update);
   sort.onchange = update;
   free.onchange = update;
   lowFee.onchange = update;
@@ -1548,7 +1560,7 @@ if (hasSearch) {
     const query = document.getElementById('restaurantQuery');
     query.placeholder = 'Shopname';
     query.setAttribute('aria-label', 'Shop suchen');
-    const queryLabel = query.closest('label');
+    const queryLabel = query.labels[0];
     if (queryLabel) {
       for (const node of queryLabel.childNodes) if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) node.textContent = 'Shop suchen';
     }
@@ -1691,9 +1703,24 @@ function setupStorefrontUI() {
     if (!event.currentTarget.open) document.body.classList.remove('shop-location-open');
   });
   document.getElementById('storefrontTerms').after(notice);
-  const searchLabel=document.createElement('label');searchLabel.className='shop-search';searchLabel.textContent='Im Shop suchen';
-  const input=document.createElement('input');input.id='shopProductQuery';input.type='search';input.placeholder='Gericht oder Artikel suchen';searchLabel.append(input);
-  document.getElementById('storefrontCategories').before(searchLabel);
+  const shopSearch = document.createElement('div');
+  shopSearch.className = 'shop-search';
+  const searchLabel = document.createElement('label');
+  searchLabel.htmlFor = 'shopProductQuery';
+  searchLabel.textContent = 'Im Shop suchen';
+  const input = document.createElement('input');
+  input.id = 'shopProductQuery';
+  input.type = 'search';
+  input.placeholder = 'Gericht oder Artikel suchen';
+  const searchButton = document.createElement('button');
+  searchButton.type = 'button';
+  searchButton.className = 'search-icon-button';
+  searchButton.setAttribute('aria-label', 'Suche starten');
+  const searchRow = document.createElement('div');
+  searchRow.className = 'search-with-button';
+  searchRow.append(input, searchButton);
+  shopSearch.append(searchLabel, searchRow);
+  document.getElementById('storefrontCategories').before(shopSearch);
   const toolbar=document.createElement('div');toolbar.className='shop-menu-tools';
   const counter=document.createElement('span');counter.id='shopSearchCount';counter.setAttribute('role','status');counter.setAttribute('aria-live','polite');
   const sorting=document.createElement('label');sorting.id='shopSortLabel';sorting.textContent='Sortieren';
