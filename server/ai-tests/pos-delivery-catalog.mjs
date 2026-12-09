@@ -247,14 +247,26 @@ await migrateDeliveryCheckout(db);
 const checkoutDb = {query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})};
 let paymentRequestId = randomUUID();
 let providerStatus = 'open';
+let loseCheckoutResponse = true;
+let providerCredential = 'fixture';
+const createKeys = [];
 const checkout = createDeliveryCheckout(checkoutDb,{
   idPattern:/^[a-f0-9-]{36}$/i,postcodePattern:/^\d{5}$/,origin:'https://bringness.de',
-  liveRestaurantId:testId,mode:'live',withToken:async (_db,_restaurant,operation)=>operation('fixture','fixture'),
-  fetcher:async () => Response.json({
+  liveRestaurantId:testId,mode:'live',withToken:async (_db,_restaurant,operation)=>operation(providerCredential,'fixture'),
+  fetcher:async (_url,options) => {
+    if (options.method==='POST') {
+      createKeys.push(options.headers['idempotency-key']);
+      if (loseCheckoutResponse) {
+        loseCheckoutResponse = false;
+        throw Error('simulated lost checkout response');
+      }
+    }
+    return Response.json({
     id:'tr_'+paymentRequestId.replaceAll('-',''),mode:'live',profileId:'pfl_fixture',status:providerStatus,paidAt:new Date().toISOString(),
     amount:{value:'6.48',currency:'EUR'},metadata:{bringnessDeliveryCheckout:paymentRequestId},
     _links:{checkout:{href:'https://checkout.mollie.com/fixture'}}
-  })
+    });
+  }
 });
 await db.query("INSERT INTO pos_delivery_catalog(restaurant_id,settings) VALUES($1,$2)",[other,{
   enabled:true,loyalty:{target:5,reward:'Eigene Prämie'}
@@ -275,7 +287,17 @@ assert.equal((await callCheckout('start','')).status,401);
 orderToPay.expectedTotalCents--;
 assert.equal((await callCheckout('start')).status,409);
 orderToPay.expectedTotalCents++;
+assert.equal((await callCheckout('start')).status,202);
+providerCredential = 'rotated';
+assert.equal((await callCheckout('start')).status,202);
+assert.deepEqual(createKeys,[paymentRequestId]);
+providerCredential = 'fixture';
+await db.query("UPDATE pos_delivery_checkout_tests SET create_started_at=now()-interval '11 minutes' WHERE id=$1",[paymentRequestId]);
+assert.equal((await callCheckout('start')).status,202);
+assert.deepEqual(createKeys,[paymentRequestId]);
+await db.query("UPDATE pos_delivery_checkout_tests SET create_started_at=now() WHERE id=$1",[paymentRequestId]);
 assert.equal((await callCheckout('start')).status,201);
+assert.deepEqual(createKeys,[paymentRequestId,paymentRequestId]);
 assert.equal((await callCheckout('start',otherCookie)).status,409);
 assert.equal((await callCheckout('status')).data.status,'pending');
 assert.equal((await call(profileUrl,undefined,false)).cards.find(card=>card.id===testId).stamps,0);

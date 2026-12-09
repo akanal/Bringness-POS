@@ -27,6 +27,8 @@ export async function migrateDeliveryCheckout(db) {
   )`);
   await db.query('ALTER TABLE pos_delivery_checkout_tests ADD COLUMN IF NOT EXISTS delivery_address jsonb');
   await db.query('ALTER TABLE pos_delivery_checkout_tests ADD COLUMN IF NOT EXISTS customer_email text');
+  await db.query('ALTER TABLE pos_delivery_checkout_tests ADD COLUMN IF NOT EXISTS create_credential_hash text');
+  await db.query('ALTER TABLE pos_delivery_checkout_tests ADD COLUMN IF NOT EXISTS create_started_at timestamptz');
   await db.query("ALTER TABLE pos_delivery_checkout_tests ADD COLUMN IF NOT EXISTS payment_mode text NOT NULL DEFAULT 'test' CHECK (payment_mode IN ('test','live'))");
   await db.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_test_address jsonb');
   await db.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_test_paid_at timestamptz');
@@ -253,14 +255,25 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
       return {attempt};
     });
     if (reservation.error) return send(409,{error:reservation.error});
-    if (reservation.existing) {
-      const url = reservation.existing.checkout_url;
-      return send(url ? 200 : 202,url ? {checkoutUrl:url} : {status:'unconfirmed'});
-    }
+    const attempt = reservation.existing ?? reservation.attempt;
+    if (attempt.checkout_url) return send(200,{checkoutUrl:attempt.checkout_url});
 
-    const {attempt} = reservation;
     try {
       const checkoutUrl = await provider(attempt,async headers=>{
+        const credentialHash = createHash('sha256').update(headers.authorization).digest('hex');
+        // Mollie scopes its one-hour idempotency cache to a single credential.
+        const claim = await db.query(`UPDATE pos_delivery_checkout_tests
+          SET create_credential_hash=coalesce(create_credential_hash,$2),
+              create_started_at=coalesce(create_started_at,clock_timestamp())
+          WHERE id=$1 AND checkout_url IS NULL AND
+            ((create_credential_hash IS NULL AND $3) OR
+             (create_credential_hash=$2 AND create_started_at>clock_timestamp()-interval '10 minutes'))
+          RETURNING id`,[id,credentialHash,Boolean(reservation.attempt)]);
+        if (!claim.rows.length) {
+          const {rows:[current]} = await db.query('SELECT checkout_url FROM pos_delivery_checkout_tests WHERE id=$1',[id]);
+          if (current?.checkout_url) return current.checkout_url;
+          throw Error('DELIVERY_PAYMENT_CREATE_UNCONFIRMED');
+        }
         const response = await mollieFetch('https://api.mollie.com/v2/payments',{
           method:'POST',
           headers:{...headers,'content-type':'application/json','idempotency-key':id},
