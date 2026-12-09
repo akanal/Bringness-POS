@@ -299,9 +299,9 @@
     },
     {
       "path": "server/shop-registration-http.js",
-      "bytes": 4059,
-      "sha256": "1a119c9fb9933ee8793473ce420d09ae92f0fbed964092b58c2110c7ba5f125d",
-      "gitBlob": "08038c734268568d6cc13d5fc6599a1e6c1f4029",
+      "bytes": 4928,
+      "sha256": "427637d47a2a8cc365bc232469d5ac2efd8aba6ab1300a6e93e15a9f9ea7149e",
+      "gitBlob": "f65ec97244f9ccd5c423b3a1fd07bdfb592b288f",
       "kind": "shop-candidate",
       "imports": [
         {
@@ -340,9 +340,9 @@
     },
     {
       "path": "server/shop-registration.js",
-      "bytes": 4570,
-      "sha256": "d13effe005c591c325d1be365810ce6498bcb4f9d68079ca3bc706f6abad1ef7",
-      "gitBlob": "42c1da2cd90cd325a4553162c732b016b5d9c446",
+      "bytes": 7469,
+      "sha256": "ed1aee73f858950b3c09329fc26af9561178892e75cf16d9b674b2dd4d986f13",
+      "gitBlob": "5451d92c68e975c22dd84b3bfdbde5dc3fa77bc0",
       "kind": "shop-candidate",
       "imports": [
         {

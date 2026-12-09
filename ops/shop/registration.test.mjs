@@ -58,13 +58,13 @@ test('provider confirmation queues one email and atomically binds account creati
    ADD COLUMN status text DEFAULT 'pending',ADD COLUMN attempts int DEFAULT 0,
    ADD COLUMN next_attempt_at timestamptz DEFAULT now(),ADD COLUMN created_at timestamptz DEFAULT now(),
    ADD COLUMN sent_at timestamptz,ADD COLUMN last_error text;`);
-  const request={email:registration.email,origin:'https://bringness.de'};
+  const {createMailWorker,enqueueMail}=await import('../../server/transactional-mail.js');
+  const request={email:registration.email,origin:'https://bringness.de',enqueueMail};
   await requestProviderRegistration(f.pool,request);
   await requestProviderRegistration(f.pool,request);
   assert.equal((await f.db.query('SELECT 1 FROM transactional_mail')).rows.length,1);
   assert.equal((await f.db.query('SELECT 1 FROM users WHERE email=$1',[request.email])).rows.length,0);
 
-  const {createMailWorker}=await import('../../server/transactional-mail.js');
   const sent=[];
   const deliver=createMailWorker(f.pool,{
    env:{SMTP_HOST:'fixture',SMTP_USER:'fixture',SMTP_PASSWORD:'fixture',SMTP_FROM:'service@bringness.de'},

@@ -5,7 +5,6 @@ import {legacyPasswordHash} from './secret-derivation.js';
 import {validPassword} from './password-policy.js';
 import {validShopBuyerEmail} from './shop-buyer-contact.js';
 import {uuid} from './shop-drafts.js';
-import {enqueueMail,cleanMailAddress} from './transactional-mail.js';
 import {shopError} from './shop-account.js';
 export function normalizedShopRegistration(value){
  if(registrationFieldErrors(value,{passwordValid:validPassword,emailValid:validShopBuyerEmail}).length)throw shopError('INVALID_REGISTRATION');
@@ -28,9 +27,10 @@ export async function migrateProviderRegistration(db){
  )`);
 }
 
-export async function requestProviderRegistration(pool,{email,origin}){
+export async function requestProviderRegistration(pool,{email,origin,enqueueMail}){
  if(typeof email!=='string')throw shopError('INVALID_REGISTRATION');
- try{email=cleanMailAddress(email);}catch{throw shopError('INVALID_REGISTRATION');}
+ email=email.trim().toLowerCase();
+ if(!validShopBuyerEmail(email)||/[<>]/.test(email))throw shopError('INVALID_REGISTRATION');
  const token=crypto.randomBytes(32).toString('hex'),digest=activationDigest(token);
  const db=await pool.connect();
  try{

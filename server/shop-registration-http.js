@@ -6,7 +6,8 @@ const path='/api/v1/shop/registrations';
 const providerPath='/api/v1/shop/provider-registrations';
 const statuses={INVALID_ACTIVATION:400,INVALID_REGISTRATION:400,INVALID_BODY:400,REGISTRATION_BODY_TIMEOUT:408,BODY_TOO_LARGE:413,EMAIL_UNAVAILABLE:409,REQUEST_CONFLICT:409,REGISTRATION_REVIEW:409};
 function send(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value));}
-export function createShopRegistrationRuntime(pool,{enabled=false,publicOrigin,providerEnabled=false,limiter=createShopRegistrationLimiter(),maxConcurrent=2,bodyTimeoutMs=15000}={}){
+export function createShopRegistrationRuntime(pool,{enabled=false,publicOrigin,providerEnabled=false,enqueueMail,limiter=createShopRegistrationLimiter(),maxConcurrent=2,bodyTimeoutMs=15000}={}){
+ if(providerEnabled&&typeof enqueueMail!=='function')throw TypeError('PROVIDER_MAIL_REQUIRED');
  let origin,ready=false,providerReady=false,migration,active=0;
  if(!Number.isSafeInteger(bodyTimeoutMs)||bodyTimeoutMs<1||bodyTimeoutMs>60000)throw TypeError('INVALID_REGISTRATION_BODY_TIMEOUT');
  if(!Number.isSafeInteger(maxConcurrent)||maxConcurrent<1||maxConcurrent>8)throw TypeError('INVALID_REGISTRATION_CAPACITY');
@@ -31,7 +32,7 @@ export function createShopRegistrationRuntime(pool,{enabled=false,publicOrigin,p
     const body=await readRegistrationBody(req,{maxBytes:16384,timeoutMs:bodyTimeoutMs});
     if(url.pathname===providerPath){
      if(Object.keys(body).length!==1||!Object.hasOwn(body,'email'))throw Object.assign(Error(),{code:'INVALID_REGISTRATION'});
-     await requestProviderRegistration(pool,{email:body.email,origin});
+     await requestProviderRegistration(pool,{email:body.email,origin,enqueueMail});
      send(res,202,{accepted:true});return true;
     }
     const keys=provider?['requestId','registration','activationToken']:['requestId','registration'];
