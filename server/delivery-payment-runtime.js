@@ -1,6 +1,7 @@
+import {recordDeliveryRefundReceipt} from './delivery-refund-receipt.js';
 import {reconcileDeliveryRefund} from './delivery-refund-submit.js';
 import {readJsonObject} from './http-body.js';
-import {sessionHash} from './shop-account.js';
+import {sessionHash,shopActor} from './shop-account.js';
 import {migrateDeliveryRefundRequests,reserveDeliveryRefund} from './delivery-refund-request.js';
 import {deliveryOpeningStatus} from './pos-delivery-catalog.js';
 import {createDeliveryCheckout,migrateDeliveryCheckout} from './delivery-checkout.js';
@@ -38,6 +39,7 @@ export function createDeliveryPaymentRuntime(db,{enabled=false,origin,restaurant
       await migrateDeliveryMerchant(db);
       await migrateDeliveryCheckout(db);
       await migrateDeliveryRefundRequests(db);
+      await db.query('ALTER TABLE pos_delivery_refund_requests ADD COLUMN IF NOT EXISTS credit_receipt_id uuid UNIQUE REFERENCES receipts(id)');
       ready = true;
     },
     async handle(req,res) {
@@ -89,6 +91,11 @@ export function createDeliveryPaymentRuntime(db,{enabled=false,origin,restaurant
           };
           if (action==='refund-status') {
             const result = await reconcileDeliveryRefund(db,scope);
+            if (result.state==='refunded') {
+              const {company_id:companyId} = await shopActor(db,scope.sessionHash);
+              const creditReceipt = await recordDeliveryRefundReceipt(db,{...scope,companyId});
+              return send(200,{...result,creditReceipt});
+            }
             return send(result.state==='not_found' ? 404 : 200,result);
           }
           const {status,...result} = await reserveDeliveryRefund(db,{...scope,amountCents:body.amountCents});

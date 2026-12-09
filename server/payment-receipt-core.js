@@ -100,7 +100,9 @@ export async function renderPaymentReceipt(pool,PDFDocument,QRCode,receiptUrl,re
     pool.query("SELECT method,amount_cents,created_at FROM payments WHERE order_id=$1 ORDER BY created_at,id", [receipt.order_id]),
   ]);
   const items = itemsResult.rows;
-  const payments = paymentsResult.rows;if(receipt.merchant_snapshot?.reversal)payments.push({method:'cash_refund',amount_cents:-receipt.merchant_snapshot.reversal.amountCents});
+  const payments = paymentsResult.rows;
+  const refund = receipt.merchant_snapshot?.reversal;
+  if (refund) payments.push({method:refund.method==='mollie_delivery'?'mollie_delivery_refund':'cash_refund',amount_cents:-refund.amountCents});
   let qrBuffer;
   try {
     if(!receipt.formatA4)qrBuffer=await QRCode.toBuffer(receiptUrl(req,receipt.public_token),{width:120,margin:1});
@@ -144,7 +146,11 @@ export async function renderPaymentReceipt(pool,PDFDocument,QRCode,receiptUrl,re
   }else doc.moveDown().text("Beleg: " + receipt.receipt_number);
   if(receipt.order_id)doc.text("Bestellnummer: " + orderNumber(receipt));
   doc.text("Datum: " + new Date(receipt.issued_at).toLocaleString("de-DE", { timeZone: "Europe/Berlin" }) + " Uhr");
-  if(receipt.merchant_snapshot?.reversal)doc.text('Storno zu '+receipt.merchant_snapshot.reversal.originalNumber).text(receipt.merchant_snapshot.reversal.reason);
+  const reversal = receipt.merchant_snapshot?.reversal;
+  if (reversal) {
+    doc.text('Storno zu '+reversal.originalNumber);
+    if (reversal.reason) doc.text(reversal.reason);
+  }
   doc.moveDown();
 
   const vat = new Map();
@@ -168,7 +174,7 @@ export async function renderPaymentReceipt(pool,PDFDocument,QRCode,receiptUrl,re
   doc.moveDown().font("Helvetica-Bold").text("Gesamt: " + euro(receipt.total_cents), { align: "right" });
   doc.font("Helvetica").text("Zahlung:");
   for (const payment of payments) {
-    const label = ({cash_refund:"Barerstattung",cash:"Bar",card:"Karte",mollie_delivery:"Online-Zahlung",mollie_center:"Online-Zahlung"})[payment.method] || payment.method;
+    const label = ({cash_refund:"Barerstattung",mollie_delivery_refund:"Online-Erstattung",cash:"Bar",card:"Karte",mollie_delivery:"Online-Zahlung",mollie_center:"Online-Zahlung"})[payment.method] || payment.method;
     doc.text("  " + label + ": " + euro(payment.amount_cents), { align: "right" });
   }
   if (itemsTotal !== Number(receipt.total_cents)) doc.text("Hinweis: Positionssumme weicht vom Zahlbetrag ab.");
