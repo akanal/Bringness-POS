@@ -89,6 +89,7 @@
         </details>
         <details><summary>Prämie einlösen</summary>
           <label>Prämiencode <input name="rewardCode" maxlength="20" autocomplete="off"></label>
+          <label>Prämienwert in Euro (optional) <input name="rewardValue" inputmode="decimal" maxlength="10"></label>
           <button type="button" data-redeem-reward>Code einlösen</button>
           <p role="status" data-reward-result></p>
         </details>
@@ -120,6 +121,13 @@
         rewardResult.textContent = 'Gib den 20-stelligen Prämiencode ein.';
         return;
       }
+      const value = fields.rewardValue.value.trim();
+      if (value && !/^\d{1,7}([.,]\d{1,2})?$/.test(value)) {
+        rewardResult.textContent = 'Gib den Prämienwert mit höchstens zwei Nachkommastellen ein.';
+        return;
+      }
+      const [euros,cents=''] = value.split(/[.,]/);
+      const valueCents = value ? Number(euros)*100 + Number(cents.padEnd(2,'0')) : null;
       redeem.disabled = true;
       rewardResult.textContent = 'Code wird geprüft …';
       try {
@@ -130,13 +138,14 @@
         if (!current()) return;
         const response = await fetch('/api/v1/pos/delivery-reward',{
           method:'POST',headers:{authorization:'Bearer '+session,'content-type':'application/json'},
-          body:JSON.stringify({restaurantId,code})
+          body:JSON.stringify({restaurantId,code,valueCents})
         });
         const result = await response.json();
         if (!current()) return;
         if (!response.ok) throw Error(result.error);
         rewardResult.textContent = (result.alreadyRedeemed ? 'Bereits eingelöst: ' : 'Eingelöst: ') + result.reward;
         fields.rewardCode.value = '';
+        fields.rewardValue.value = '';
       } catch (error) {
         rewardResult.textContent = error.message || 'Einlösung konnte nicht geprüft werden.';
       } finally { redeem.disabled = false; }

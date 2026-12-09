@@ -13,6 +13,7 @@ export async function migrateStorefrontRewards(db) {
   )`);
   await db.query(`ALTER TABLE storefront_rewards
     ADD COLUMN IF NOT EXISTS redeemed_reward text,
+    ADD COLUMN IF NOT EXISTS redeemed_value_cents integer CHECK (redeemed_value_cents >= 0),
     ADD COLUMN IF NOT EXISTS redeemed_by uuid REFERENCES users(id) ON DELETE SET NULL`);
   await db.query(`CREATE INDEX IF NOT EXISTS storefront_rewards_redemption_report
     ON storefront_rewards(restaurant_id,redeemed_at) WHERE redeemed_at IS NOT NULL`);
@@ -59,6 +60,10 @@ export async function redeemReward(req,res,db,actor,json) {
   const data = await readJsonObject(req,{maxBytes:2000});
   const code = typeof data.code === 'string' ? data.code.trim().toUpperCase() : '';
   const restaurantId = data.restaurantId;
+  const valueCents = data.valueCents ?? null;
+  if (valueCents !== null && (!Number.isInteger(valueCents) || valueCents < 0 || valueCents > 999999999)) {
+    return json(res,400,{error:'Ungültiger Prämienwert.'});
+  }
   if (!/^[A-F0-9]{20}$/.test(code) ||
       !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(restaurantId ?? '')) {
     return json(res,400,{error:'Gib einen gültigen Prämiencode ein.'});
@@ -79,8 +84,8 @@ export async function redeemReward(req,res,db,actor,json) {
       WHERE email=$1 AND restaurant_id=$2`,[match.email,restaurantId])).rows[0];
     if (stamps < match.target) return null;
     await client.query(`UPDATE storefront_rewards
-      SET redeemed_at=clock_timestamp(),redeemed_reward=$2,redeemed_by=$3 WHERE code=$1`,
-    [code,match.reward,actor.id]);
+      SET redeemed_at=clock_timestamp(),redeemed_reward=$2,redeemed_by=$3,redeemed_value_cents=$4 WHERE code=$1`,
+    [code,match.reward,actor.id,valueCents]);
     return {reward:match.reward,alreadyRedeemed:false};
   });
   return result ? json(res,200,result) : json(res,409,{error:'Dieser Code kann in diesem Betrieb nicht eingelöst werden.'});

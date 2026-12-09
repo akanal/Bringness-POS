@@ -77,29 +77,29 @@ export function createCashClosing(pool,authenticate){return async(req,res)=>{
    const rewardsAvailable=(await c.query("SELECT to_regclass('storefront_rewards') present")).rows[0].present;
    const rewards=rewardsAvailable&&sessions.length?(await c.query(`
      SELECT s.id AS session_id, reward.redeemed_at,
-       to_jsonb(reward)->>'redeemed_reward' AS reward
+       to_jsonb(reward)->>'redeemed_reward' AS reward,
+       (to_jsonb(reward)->>'redeemed_value_cents')::integer AS value_cents
      FROM pos_cash_sessions s
      JOIN storefront_rewards reward ON reward.restaurant_id=s.restaurant_id
        AND reward.redeemed_at >= s.opened_at AND reward.redeemed_at < s.closed_at
      WHERE s.restaurant_id=$1 AND s.id=ANY($2::uuid[])
      ORDER BY reward.redeemed_at, reward.code
    `,[b.restaurantId,sessions.map(s=>s.id)])).rows:null;
-   // The counter-receipt has a persisted booking time. The request time
-   // cannot establish when an online refund was actually confirmed.
    const onlineRefundsAvailable=(await c.query("SELECT to_regclass('pos_delivery_refund_requests') present")).rows[0].present;
    const onlineRefunds=onlineRefundsAvailable&&sessions.length?(await c.query(`
-     SELECT s.id AS session_id, credit.issued_at AS booked_at, q.amount_cents,
+     SELECT s.id AS session_id, credit.issued_at AS booked_at, q.requested_at, q.amount_cents,
        original.receipt_number AS original_receipt_number,
        credit.receipt_number AS reversal_receipt_number
      FROM pos_delivery_refund_requests q
      JOIN orders o ON o.id=q.order_id
-     JOIN receipts original ON original.order_id=o.id
-     JOIN receipts credit ON credit.id::text=to_jsonb(q)->>'credit_receipt_id'
+     LEFT JOIN receipts original ON original.order_id=o.id
+     LEFT JOIN receipts credit ON credit.id::text=to_jsonb(q)->>'credit_receipt_id'
      JOIN pos_cash_sessions s ON s.restaurant_id=o.restaurant_id
-       AND credit.issued_at >= s.opened_at AND credit.issued_at < s.closed_at
+       AND coalesce(credit.issued_at,q.requested_at) >= s.opened_at
+       AND coalesce(credit.issued_at,q.requested_at) < s.closed_at
      WHERE o.restaurant_id=$1 AND s.id=ANY($2::uuid[])
        AND to_jsonb(q)->>'provider_status'='refunded'
-     ORDER BY credit.issued_at, credit.id
+     ORDER BY coalesce(credit.issued_at,q.requested_at),q.id
    `,[b.restaurantId,sessions.map(s=>s.id)])).rows:null;
    result={sessions:sessions.map(s=>({
      ...s.report,...s,

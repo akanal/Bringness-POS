@@ -6,17 +6,21 @@
    ...reversalRows(s).map(v=>[localTime(v.created_at),Number(v.amount_cents),v.reason,v.original_receipt_number,v.reversal_receipt_number]));
  }
  if(Array.isArray(s.rewards)){
-   rows.push([],['Eingelöste Treueprämien',s.rewards.length],['Eingelöst am','Prämie'],
-     ...s.rewards.map(v=>[localTime(v.redeemed_at),v.reward??'Prämie historisch nicht gespeichert']));
+   rows.push([],['Eingelöste Treueprämien',s.rewards.length],
+     ['Erfasster Prämienwert Cent',rewardTotal(s.rewards)],['Prämien ohne Wertangabe',missingRewardValues(s.rewards)],
+     ['Eingelöst am','Prämie','Wert Cent'],
+     ...s.rewards.map(v=>[localTime(v.redeemed_at),v.reward??'Prämie historisch nicht gespeichert',v.value_cents??'Nicht erfasst']));
  }
  if(Array.isArray(s.onlineRefunds)){
-   rows.push([],['Online-Erstattungen mit Gegenbeleg'],
-     ['Gegenbeleg erstellt am','Betrag Cent','Originalbeleg','Gegenbeleg'],
-     ...s.onlineRefunds.map(v=>[localTime(v.booked_at),Number(v.amount_cents),v.original_receipt_number,v.reversal_receipt_number]));
+   rows.push([],['Bestätigte Online-Erstattungen'],['Zeitpunkt','Betrag Cent','Originalbeleg','Gegenbeleg'],
+     ...s.onlineRefunds.map(v=>[refundTime(v),Number(v.amount_cents),v.original_receipt_number,v.reversal_receipt_number??'Fehlt']));
  }
  return '\ufeff'+rows.map(row=>row.map(csvCell).join(';')).join('\r\n')+'\r\n';};
  const reversalRows=s=>Array.isArray(s.cashReversals)?s.cashReversals:[];
  const localTime=value=>new Date(value).toLocaleString('de-DE',{timeZone:'Europe/Berlin',hourCycle:'h23'});
+ const rewardTotal=rewards=>rewards.reduce((total,row)=>total+Number(row.value_cents??0),0);
+ const missingRewardValues=rewards=>rewards.filter(row=>row.value_cents==null).length;
+ const refundTime=v=>v.booked_at?'Gegenbeleg erstellt: '+localTime(v.booked_at):'Erstattung angefragt: '+localTime(v.requested_at);
  const money=c=>(Number(c)/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
  window.renderCashClosing=async()=>{
  const rid=document.getElementById('restaurant').value,host=document.getElementById('moduleBody'),key='bringness.cash.pending.v1:'+rid;
@@ -57,7 +61,7 @@
  showReports(data.sessions.filter(s=>s.closed_at));
  function showReports(sessions){
  el('reports').replaceChildren();
- for(const s of sessions){const card=document.createElement('div');card.className='modulecard';card.innerHTML='<h3>'+esc(s.closed_at?'Kassenabschluss':'Offene Schicht')+'</h3><p>'+esc(new Date(s.opened_at).toLocaleString('de-DE',{hourCycle:'h23'}))+' · '+esc(s.id)+'</p><p>Anfang '+money(s.opening_cents)+' · Soll '+money(s.expectedCents)+(s.closed_at?' · Gezählt '+money(s.countedCents)+' · Differenz '+money(s.differenceCents):'')+'</p>'+(s.deposit?'<p>Pfand berechnet '+money(s.deposit.chargedCents)+' · Pfand zurückgenommen '+money(s.deposit.returnedCents)+'</p>':'')+'<table><thead><tr><th>Betriebsart</th><th>Zahlungsart</th><th>Betrag</th></tr></thead><tbody>'+s.payments.map(p=>'<tr><td>'+esc(p.mode==='trade'?'Händler':'Normaler Betrieb')+'</td><td>'+esc(p.method)+'</td><td>'+money(p.amount_cents)+'</td></tr>').join('')+'</tbody></table><p>'+esc(s.reason||'')+'</p>'+s.movements.map(m=>'<p>'+esc(m.action==='deposit'?'Einlage':'Entnahme')+' '+money(m.amount_cents)+' · '+esc(m.reason)+'</p>').join('');
+ for(const s of sessions){const card=document.createElement('div');card.className='modulecard';card.innerHTML='<h3>'+esc(s.closed_at?'Kassenabschluss':'Offene Schicht')+'</h3><p>'+esc(new Date(s.opened_at).toLocaleString('de-DE',{hourCycle:'h23'}))+' · '+esc(s.id)+'</p><p>Anfang '+money(s.opening_cents)+' · Soll '+money(s.expectedCents)+(s.closed_at?' · Gezählt '+money(s.countedCents)+' · Differenz '+money(s.differenceCents):'')+'</p>'+(s.deposit?'<p>Pfand berechnet '+money(s.deposit.chargedCents)+' · Pfand zurückgenommen '+money(s.deposit.returnedCents)+'</p>':'')+'<table><thead><tr><th>Betriebsart</th><th>Zahlungsart</th><th>Betrag</th></tr></thead><tbody>'+s.payments.map(p=>'<tr><td>'+esc(p.mode==='trade'?'Händler':'Normaler Betrieb')+'</td><td>'+esc(p.method==='mollie_delivery'?'Online-Zahlung':p.method)+'</td><td>'+money(p.amount_cents)+'</td></tr>').join('')+'</tbody></table><p>'+esc(s.reason||'')+'</p>'+s.movements.map(m=>'<p>'+esc(m.action==='deposit'?'Einlage':'Entnahme')+' '+money(m.amount_cents)+' · '+esc(m.reason)+'</p>').join('');
  if(Array.isArray(s.cashReversals)){
    const section=document.createElement('section');
    section.innerHTML='<h4>Barstornos</h4>';
@@ -73,21 +77,23 @@
    const section=document.createElement('section');
    const title=document.createElement('h4');
    title.textContent='Eingelöste Treueprämien ('+s.rewards.length+')';
-   section.append(title);
+   const summary=document.createElement('p');
+   summary.textContent='Erfasster Prämienwert: '+money(rewardTotal(s.rewards))+' · Ohne Wertangabe: '+missingRewardValues(s.rewards);
+   section.append(title,summary);
    for(const v of s.rewards){
      const line=document.createElement('p');
-     line.textContent=localTime(v.redeemed_at)+' · '+(v.reward??'Prämie historisch nicht gespeichert');
+     line.textContent=localTime(v.redeemed_at)+' · '+(v.reward??'Prämie historisch nicht gespeichert')+' · '+(v.value_cents==null?'Wert nicht erfasst':money(v.value_cents));
      section.append(line);
    }
    card.append(section);
  }
  if(Array.isArray(s.onlineRefunds)){
    const section=document.createElement('section');
-   section.innerHTML='<h4>Online-Erstattungen mit Gegenbeleg</h4>';
-   if(!s.onlineRefunds.length)section.append('Keine bestätigten Online-Erstattungen mit Gegenbeleg in dieser Schicht.');
+   section.innerHTML='<h4>Bestätigte Online-Erstattungen</h4>';
+   if(!s.onlineRefunds.length)section.append('Keine bestätigten Online-Erstattungen in dieser Schicht.');
    for(const v of s.onlineRefunds){
      const line=document.createElement('p');
-     line.textContent='Gegenbeleg erstellt: '+localTime(v.booked_at)+' · '+money(v.amount_cents)+' · Originalbeleg '+v.original_receipt_number+' · Gegenbeleg '+v.reversal_receipt_number;
+     line.textContent=refundTime(v)+' · '+money(v.amount_cents)+' · Originalbeleg '+(v.original_receipt_number??'unbekannt')+' · '+(v.reversal_receipt_number?'Gegenbeleg '+v.reversal_receipt_number:'Gegenbeleg fehlt');
      section.append(line);
    }
    card.append(section);
