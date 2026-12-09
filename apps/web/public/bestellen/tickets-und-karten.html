@@ -4,13 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tickets und Karten · Bringness</title>
-  <link rel="stylesheet" href="/bestellen/style.css">
-  <link rel="stylesheet" href="/bestellen/tickets-und-karten.css?v=bildkacheln-20261209">
+  <link rel="stylesheet" href="/bestellen/style.css?v=cards-and-search-20261209">
+  <link rel="stylesheet" href="/bestellen/tickets-und-karten.css?v=lieferdienst-kopfzeile-20261209">
 </head>
 <body class="tickets-page">
   <header>
     <a class="brand" href="/bestellen/">Bringness</a>
-    <a href="/shop/seller.html#guided-start">Tickets und Karten verkaufen</a>
   </header>
   <main>
     <a href="/bestellen/">Zur Bestellübersicht</a>
@@ -22,45 +21,23 @@
       <img src="/bestellen/categories/tickets-und-karten.webp" alt="" width="600" height="600">
     </section>
     <nav class="tickets-links" aria-label="Angebotsbereiche">
-      <a class="tickets-tile tickets-tile--veranstaltungen" href="#veranstaltungen">
+      <a class="tickets-tile tickets-tile--veranstaltungen" id="veranstaltungen" href="/bestellen/ticket-angebote.html#veranstaltungen">
         <span class="tickets-tile-image" aria-hidden="true"></span>
         <span class="tickets-tile-label">Veranstaltungen</span>
       </a>
-      <a class="tickets-tile tickets-tile--geschenkkarten" href="#geschenkkarten">
+      <a class="tickets-tile tickets-tile--geschenkkarten" id="geschenkkarten" href="/bestellen/ticket-angebote.html#geschenkkarten">
         <span class="tickets-tile-image" aria-hidden="true"></span>
         <span class="tickets-tile-label">Geschenkkarten und Gutscheine</span>
       </a>
-      <a class="tickets-tile tickets-tile--gaming" href="#gaming">
+      <a class="tickets-tile tickets-tile--gaming" id="gaming" href="/bestellen/ticket-angebote.html#gaming">
         <span class="tickets-tile-image" aria-hidden="true"></span>
         <span class="tickets-tile-label">Gaming-Karten</span>
       </a>
-      <a class="tickets-tile tickets-tile--mobilfunk" href="#mobilfunk">
+      <a class="tickets-tile tickets-tile--mobilfunk" id="mobilfunk" href="/bestellen/ticket-angebote.html#mobilfunk">
         <span class="tickets-tile-image" aria-hidden="true"></span>
         <span class="tickets-tile-label">Mobilfunk-Aufladungen</span>
       </a>
     </nav>
-    <div class="tickets-list">
-      <section id="veranstaltungen" aria-labelledby="veranstaltungen-heading">
-        <h2 id="veranstaltungen-heading">Veranstaltungstickets</h2>
-        <p>Konzerte, Kultur und Veranstaltungen.</p>
-        <p>Derzeit keine Tickets verfügbar.</p>
-      </section>
-      <section id="geschenkkarten" aria-labelledby="geschenkkarten-heading">
-        <h2 id="geschenkkarten-heading">Geschenkkarten und Gutscheine</h2>
-        <p>Gutscheine von Geschäften und Marken.</p>
-        <p>Derzeit keine Gutscheine verfügbar.</p>
-      </section>
-      <section id="gaming" aria-labelledby="gaming-heading">
-        <h2 id="gaming-heading">Gaming-Guthaben</h2>
-        <p>Digitale Guthabencodes für Spiele und Plattformen.</p>
-        <p>Derzeit keine Gaming-Karten verfügbar.</p>
-      </section>
-      <section id="mobilfunk" aria-labelledby="mobilfunk-heading">
-        <h2 id="mobilfunk-heading">Mobilfunk-Aufladungen</h2>
-        <p>Guthabencodes für Prepaid-Tarife.</p>
-        <p>Derzeit keine Aufladecodes verfügbar.</p>
-      </section>
-    </div>
   </main>
 </body>
 </html>
