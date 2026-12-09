@@ -6,12 +6,16 @@ const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const amount = cents => ({currency:'EUR',value:(cents / 100).toFixed(2)});
 
 // The reservation and merchant binding originate from server-side records.
-export function createSaveTasteTestPayments({loadConnection,withAccessToken,publicOrigin,liveRestaurantId,fetcher = globalThis.fetch}) {
+export function createSaveTasteTestPayments({loadConnection,withAccessToken,publicOrigin,liveRestaurantId,liveRestaurantIds,fetcher = globalThis.fetch}) {
   const origin = new URL(publicOrigin);
   if (origin.protocol !== 'https:' || origin.origin !== publicOrigin) throw Error('INVALID_SAVE_TASTE_ORIGIN');
 
-  const modeForRestaurant = restaurantId =>
-    uuid.test(liveRestaurantId ?? '') && restaurantId === liveRestaurantId ? 'live' : 'test';
+  const liveRestaurants = new Set(
+    [liveRestaurantId, ...(liveRestaurantIds ?? '').split(',')]
+      .map(id => id?.trim())
+      .filter(id => uuid.test(id ?? ''))
+  );
+  const modeForRestaurant = restaurantId => liveRestaurants.has(restaurantId) ? 'live' : 'test';
 
   async function usingMerchant(order, operation) {
     if (!uuid.test(order.id) || !uuid.test(order.sellerCompanyId) || !uuid.test(order.connectionId) ||
