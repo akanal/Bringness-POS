@@ -253,7 +253,7 @@ let providerCredential = 'fixture';
 const createKeys = [];
 const checkout = createDeliveryCheckout(checkoutDb,{
   idPattern:/^[a-f0-9-]{36}$/i,postcodePattern:/^\d{5}$/,origin:'https://bringness.de',
-  liveRestaurantId:testId,mode:'live',withToken:async (_db,_restaurant,operation)=>operation(providerCredential,'fixture'),
+  liveRestaurantId:testId,deliveryFeeTaxRate:19,mode:'live',withToken:async (_db,_restaurant,operation)=>operation(providerCredential,'fixture'),
   fetcher:async (_url,options) => {
     if (options.method==='POST') {
       createKeys.push(options.headers['idempotency-key']);
@@ -359,6 +359,24 @@ for (const status of ['canceled','expired','failed']) {
   assert.equal(attempt.order_id,null);
 }
 
+const {rows:[deliveryCatalog]} = await db.query(
+  'SELECT settings FROM pos_delivery_catalog WHERE restaurant_id=$1',[testId]);
+await db.query("UPDATE pos_delivery_catalog SET settings=(settings-'deliveryArea') || $2::jsonb WHERE restaurant_id=$1",
+  [testId,{zones:['10551']}]);
+paymentRequestId = randomUUID();
+orderToPay = {...deliveryOrder,requestId:paymentRequestId,address:{
+  recipient:'Testkunde',street:'Stromstraße 56',city:'Berlin'
+}};
+providerOverrides = {amount:{value:'7.48',currency:'EUR'}};
+providerStatus = 'open';
+assert.equal((await callCheckout('start')).status,201);
+providerStatus = 'paid';
+assert.equal((await callCheckout('webhook')).status,200);
+assert.equal((await callCheckout('webhook')).status,200);
+const paidDelivery = (await callCheckout('status')).data;
+assert.equal(paidDelivery.status,'paid');
+await db.query('UPDATE pos_delivery_catalog SET settings=$2 WHERE restaurant_id=$1',[testId,deliveryCatalog.settings]);
+
 const rememberedCookie = customerCookie;
 assert.equal((await call(customerUrl+'logout',{},false,'POST')).signedIn,false);
 assert.match(customerCookieHeader,/Max-Age=0/);
@@ -373,11 +391,39 @@ const guestOrder = await call(testOrderUrl,guestInput,false,'POST',null,guestHea
 assert.equal(guestOrder.status,201);
 assert.deepEqual(await call(testOrderUrl,guestInput,false,'POST',null,guestHeaders),{...guestOrder,status:200});
 assert.equal((await db.query('SELECT count(*)::int AS count FROM storefront_customer_orders WHERE order_id=$1',[guestOrder.orderId])).rows[0].count,0);
-await db.close();
 console.log('POS delivery catalogue: defaults, tenant, revision, mode rules, live prices and stock passed.');
 
 const {readFileSync} = await import('node:fs');
 const {JSDOM} = await import('jsdom');
+const kitchen = new JSDOM('<body data-pos-view="kueche"><input id="restaurant"><div id="moduleBody"></div></body>',
+  {runScripts:'outside-only'}).window;
+kitchen.document.getElementById('restaurant').value = testId;
+const appSource = readFileSync(new URL('../../apps/web/public/pos/app.js',import.meta.url),'utf8');
+const board = appSource.slice(appSource.indexOf('function isCurrentOrderBoard('),appSource.indexOf('function updateHeaderClock('));
+kitchen.eval("const $=id=>document.getElementById(id),esc=s=>String(s??''),euro=n=>String(n);let kitchenBoardSignature='',kitchenSoundEnabled=false;const trackKitchenOrders=()=>{};"+board);
+const {rows:kitchenOrders} = await db.query(`SELECT o.id,o.source,o.status,o.created_at,o.total_cents,
+  o.delivery_test_address delivery_address,
+  EXISTS (SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.method='mollie_delivery' AND p.amount_cents=o.total_cents) online_paid,
+  (SELECT json_agg(json_build_object('name',i.product_name_snapshot,'quantity',i.quantity))
+     FROM order_items i WHERE i.order_id=o.id) items
+  FROM orders o WHERE o.restaurant_id=$1 AND o.id=ANY($2::uuid[])`,
+  [testId,[paid.orderId,paidDelivery.orderId,order.orderId]]);
+assert.equal(kitchenOrders.length,3);
+for (const state of ['open','preparing']) {
+  await kitchen.renderOrderBoard('kueche',testId,{orders:kitchenOrders.map(order=>({...order,status:state}))});
+  for (const [id,label,total] of [[paid.orderId,'Abholung',648],[paidDelivery.orderId,'Lieferung',748]]) {
+    const ticket = kitchen.document.querySelector(`[data-team-order="${id}"]`);
+    assert.equal(ticket.querySelector('[data-payment-status]').textContent,'Bezahlt');
+    assert.match(ticket.textContent,new RegExp(label));
+    assert.match(ticket.textContent,/2 × Getränk/);
+    assert.match(ticket.textContent,/2 × Pfand/);
+    assert.equal(ticket.querySelector('.kitchenfoot strong').textContent,String(total));
+  }
+  assert.equal(kitchen.document.querySelectorAll('[data-payment-status="paid"]').length,2);
+}
+kitchen.close();
+await db.close();
+
 const storefront = path => readFileSync(new URL('../../apps/web/public/bestellen/'+path,import.meta.url),'utf8');
 const {window} = new JSDOM(storefront('index.html'),{
   url:'https://bringness.de/bestellen/?mode=delivery&postcode=10551&restaurant='+restaurantId,
