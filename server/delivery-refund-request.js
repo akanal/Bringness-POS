@@ -8,6 +8,10 @@ export async function migrateDeliveryRefundRequests(db) {
     amount_cents integer NOT NULL CHECK (amount_cents > 0),
     requested_at timestamptz NOT NULL DEFAULT clock_timestamp()
   )`);
+  await db.query(`ALTER TABLE pos_delivery_refund_requests
+    ADD COLUMN IF NOT EXISTS submission_started_at timestamptz,
+    ADD COLUMN IF NOT EXISTS provider_refund_id text UNIQUE,
+    ADD COLUMN IF NOT EXISTS provider_status text`);
 }
 
 export async function reserveDeliveryRefund(db, input, {

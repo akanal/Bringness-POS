@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
+import {submitDeliveryRefund} from './delivery-refund-submit.js';
 import {PGlite} from '@electric-sql/pglite';
 import {migrateDeliveryRefundRequests, reserveDeliveryRefund} from './delivery-refund-request.js';
 
@@ -36,6 +37,42 @@ test('refund reservation enforces tenant, ceiling and immutable request identity
     assert.equal((await reserveDeliveryRefund(pool, {...request, amountCents: 1000}, limit)).status, 409);
     assert.equal((await reserveDeliveryRefund(pool, {...request, requestId: randomUUID()}, limit)).status, 409);
     assert.equal((await db.query('SELECT count(*)::int AS n FROM pos_delivery_refund_requests')).rows[0].n, 1);
+    const details = {maxRefundCents: 1049, paymentId: 'tr_original', headers: {}};
+    let submissions = 0;
+    const provider = {
+      withPayment: async (_db, _scope, operation) => operation(details),
+      fetcher: async (url, options) => {
+        submissions++;
+        assert.equal(url, 'https://api.mollie.com/v2/payments/tr_original/refunds');
+        assert.equal(options.headers['idempotency-key'], requestId);
+        assert.deepEqual(JSON.parse(options.body), {
+          amount: {currency: 'EUR', value: '10.50'}, metadata: {bringnessDeliveryRefund: requestId}
+        });
+        return Response.json({
+          id: 're_original', paymentId: 'tr_original', status: 'pending',
+          amount: {currency: 'EUR', value: '10.50'}, metadata: {bringnessDeliveryRefund: requestId}
+        }, {status: 201});
+      }
+    };
+    assert.deepEqual(await submitDeliveryRefund(pool, request, provider),
+      {state: 'limit_changed', maxRefundCents: 1049});
+    assert.equal(submissions, 0);
+    details.maxRefundCents = 1050;
+    const concurrentSubmissions = await Promise.all([
+      submitDeliveryRefund(pool, request, provider), submitDeliveryRefund(pool, request, provider)
+    ]);
+    assert.ok(concurrentSubmissions.some(result => result.state === 'pending'));
+    assert.equal(submissions, 1);
+    assert.deepEqual(await submitDeliveryRefund(pool, request, provider), {state: 'pending', refundId: 're_original'});
+    assert.equal(submissions, 1);
+
+    // Independent fixture for a timeout after the submission was claimed.
+    await db.query('UPDATE pos_delivery_refund_requests SET submission_started_at=NULL,provider_refund_id=NULL,provider_status=NULL');
+    provider.fetcher = async () => { submissions++; throw Error('timeout'); };
+    assert.deepEqual(await submitDeliveryRefund(pool, request, provider), {state: 'submission_unconfirmed'});
+    assert.deepEqual(await submitDeliveryRefund(pool, request, provider), {state: 'submission_unconfirmed'});
+    assert.equal(submissions, 2);
+
   } finally {
     await db.close();
   }
