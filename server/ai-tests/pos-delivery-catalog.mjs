@@ -10,7 +10,7 @@ const db = new PGlite();
 await db.exec(`
   CREATE TABLE orders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),restaurant_id uuid,source text,status text,
     created_at timestamptz DEFAULT now(),total_cents int,guest_request_id uuid,qr_service_mode text);
-  CREATE TABLE payments(order_id uuid,method text,amount_cents integer);
+  CREATE TABLE payments(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),order_id uuid,method text,amount_cents integer);
   CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text);
   CREATE TABLE categories(id uuid PRIMARY KEY,restaurant_id uuid,name text,active boolean,sort_order int);
   CREATE TABLE products(id uuid PRIMARY KEY,restaurant_id uuid,category_id uuid,name text,description text,
@@ -245,6 +245,14 @@ await db.query("INSERT INTO pos_delivery_merchants VALUES($1,'org_fixture','pfl_
 const {createDeliveryCheckout,migrateDeliveryCheckout} = await import('../delivery-checkout.js');
 await migrateDeliveryCheckout(db);
 const checkoutDb = {query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})};
+const {createCashClosing,migrateCashClosing} = await import('../cash-closing.js');
+await db.exec(`CREATE TABLE pos_trade_sales(order_id uuid PRIMARY KEY);
+  CREATE TABLE pos_deposit_returns(session_id uuid,credited_order_id uuid,amount_cents integer);`);
+await migrateCashClosing({query:sql=>db.exec(sql)});
+const cashSessionId = randomUUID();
+await db.query('INSERT INTO pos_cash_sessions(id,restaurant_id,opening_cents,opened_by) VALUES($1,$2,5000,$3)',
+  [cashSessionId,testId,ownerId]);
+const cashClosing = createCashClosing(checkoutDb,async()=>({id:ownerId,company_id:companyId,role:'owner'}));
 let paymentRequestId = randomUUID();
 let providerStatus = 'open';
 let providerOverrides = {};
@@ -329,6 +337,20 @@ assert.equal((await callCheckout('webhook')).status,200);
 assert.deepEqual((await callCheckout('status')).data,paid);
 assert.equal((await call(profileUrl,undefined,false)).cards.find(card=>card.id===testId).stamps,1);
 assert.equal((await call(profileUrl,undefined,false,'GET',otherCookie)).orders.length,0);
+const {rows:[accounting]} = await db.query(`SELECT
+  (SELECT count(*)::int FROM receipts WHERE order_id=$1) AS receipts,
+  (SELECT count(*)::int FROM payments WHERE order_id=$1 AND method='mollie_delivery') AS payments,
+  (SELECT count(*)::int FROM pos_cash_payments cp JOIN payments p ON p.id=cp.payment_id WHERE p.order_id=$1 AND cp.session_id=$2) AS journal`,
+  [paid.orderId,cashSessionId]);
+assert.deepEqual(accounting,{receipts:1,payments:1,journal:1});
+let cashReport;
+await cashClosing({method:'GET',url:'/api/v1/cash-sessions?restaurantId='+testId},{
+  writeHead(status){assert.equal(status,200);},
+  end(body){cashReport=JSON.parse(body).sessions[0];}
+});
+assert.equal(cashReport.expectedCents,5000);
+assert.deepEqual(cashReport.payments,[{method:'mollie_delivery',mode:'retail',amount_cents:648}]);
+
 await db.query("UPDATE pos_delivery_catalog SET settings=settings-'loyalty' WHERE restaurant_id=$1",[testId]);
 paymentRequestId = randomUUID();
 orderToPay = {...orderInput,requestId:paymentRequestId};
