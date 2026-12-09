@@ -90,3 +90,12 @@
   color: #506357;
 }
 #ticket-provider-login .password-eye:hover { background: #edf3ed; }
+
+.provider-help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 20px;
+}
+.provider-help a { color: #31574b; text-underline-offset: 3px; }
+.provider-help p { flex-basis: 100%; margin: 0; font-size: .85rem; }
