@@ -431,7 +431,7 @@ const kitchen = new JSDOM('<body data-pos-view="kueche"><input id="restaurant"><
 kitchen.document.getElementById('restaurant').value = testId;
 const appSource = readFileSync(new URL('../../apps/web/public/pos/app.js',import.meta.url),'utf8');
 const board = appSource.slice(appSource.indexOf('function isCurrentOrderBoard('),appSource.indexOf('function updateHeaderClock('));
-kitchen.eval("const $=id=>document.getElementById(id),esc=s=>String(s??''),euro=n=>String(n);let kitchenBoardSignature='',kitchenSoundEnabled=false;const trackKitchenOrders=()=>{};"+board);
+kitchen.eval("const $=id=>document.getElementById(id),esc=s=>String(s??''),euro=n=>String(n);let kitchenBoardSignature='',kitchenSoundEnabled=false;const trackKitchenOrders=()=>{},kitchenActionsInFlight=new Set();"+board);
 const {rows:kitchenOrders} = await db.query(`SELECT o.id,o.source,o.status,o.created_at,o.total_cents,
   o.delivery_test_address delivery_address,
   EXISTS (SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.method='mollie_delivery' AND p.amount_cents=o.total_cents) online_paid,
@@ -452,6 +452,54 @@ for (const state of ['open','preparing']) {
   }
   assert.equal(kitchen.document.querySelectorAll('[data-payment-status="paid"]').length,2);
 }
+assert.equal(kitchen.document.querySelectorAll('[data-online-refund]').length,0);
+kitchen.document.body.dataset.posView='bestellungen';
+await kitchen.renderOrderBoard('bestellungen',testId,{orders:kitchenOrders});
+assert.equal(kitchen.document.querySelectorAll('[data-online-refund]').length,2);
+const refundButton=kitchen.document.querySelector(`[data-online-refund="${paid.orderId}"]`);
+const refundCalls=[];
+const refundMessages=[];
+const requestId=randomUUID();
+let refundState='no_request';
+kitchen.alert=message=>refundMessages.push(message);
+kitchen.api=async (path,options)=>{
+  const url=new URL(path,'https://bringness.de');
+  const action=url.pathname.split('/').at(-1);
+  const input=JSON.parse(options.body);
+  refundCalls.push(action);
+  assert.equal(options.method,'POST');
+  assert.equal(url.searchParams.get('restaurantId'),testId);
+  assert.equal(input.orderId,paid.orderId);
+  if(action==='refund-status')return refundState==='refunded'
+    ?{state:refundState,creditReceipt:{receiptNumber:'ST-TEST-1'}}
+    :{state:refundState,requestId};
+  if(action==='refund-request'){
+    assert.equal(input.amountCents,648);
+    assert.match(input.requestId,/^[a-f0-9-]{36}$/i);
+    refundState='reserved';
+    return {state:refundState,requestId};
+  }
+  assert.equal(action,'refund-submit');
+  assert.equal(input.requestId,requestId);
+  refundState='submission_unconfirmed';
+  return {state:refundState};
+};
+kitchen.confirm=message=>{assert.match(message,/648/);return false;};
+await refundButton.onclick();
+assert.deepEqual(refundCalls,['refund-status']);
+assert.equal(refundButton.disabled,false);
+kitchen.confirm=()=>true;
+await refundButton.onclick();
+assert.deepEqual(refundCalls,['refund-status','refund-status','refund-request','refund-submit']);
+assert.match(refundMessages.at(-1),/ungeklärt/);
+await refundButton.onclick();
+assert.equal(refundCalls.filter(action=>action==='refund-submit').length,1);
+refundState='refunded';
+await refundButton.onclick();
+assert.match(refundMessages.at(-1),/ST-TEST-1/);
+assert.equal(refundCalls.filter(action=>action==='refund-request').length,1);
+assert.equal(refundCalls.filter(action=>action==='refund-submit').length,1);
+console.log('POS refund browser DOM: confirmation, single submission, status recovery and counter receipt passed.');
 kitchen.close();
 await db.close();
 
