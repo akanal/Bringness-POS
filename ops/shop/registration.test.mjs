@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import crypto from 'node:crypto';
-import {fixture} from './fixture.mjs';import {migrateShopRegistration,registerShopAccount,normalizedShopRegistration} from '../../server/shop-registration.js';
+import {fixture} from './fixture.mjs';import {migrateShopRegistration,registerShopAccount,normalizedShopRegistration,migrateProviderRegistration,requestProviderRegistration} from '../../server/shop-registration.js';
 import {issueLoginSession} from '../../server/login-session.js';
 import {readShopPreview} from '../../server/shop-account.js';
 import {legacyPasswordHash} from '../../server/secret-derivation.js';
@@ -42,5 +42,45 @@ test('a lost commit acknowledgement recovers the same registration without anoth
   const pool={...f.pool,connect:async()=>{const db=await f.pool.connect();return {...db,query:async(sql,args)=>{const result=await db.query(sql,args);if(sql==='COMMIT')throw Error('commit acknowledgement lost');return result;}};}};
   await assert.rejects(registerShopAccount(pool,f.request),{code:'REGISTRATION_UNAVAILABLE'});assert.equal((await f.db.query('SELECT 1 FROM shop_registration_requests')).rows.length,1);
   assert.equal((await f.run()).replay,true);assert.equal((await f.db.query('SELECT 1 FROM companies')).rows.length,3);assert.equal((await f.db.query('SELECT 1 FROM users WHERE email=$1',[registration.email])).rows.length,1);
+ }finally{await f.db.close();}
+});
+
+test('provider confirmation queues one email and atomically binds account creation to the verified address',async()=>{
+ const f=await setup();
+ try{
+  await migrateProviderRegistration(f.pool);
+  await f.db.exec(`CREATE TABLE transactional_mail(dedupe_key text PRIMARY KEY,recipient text,payload text);
+   CREATE TABLE orders(id uuid PRIMARY KEY,status text,total_cents int,guest_email text);
+   CREATE TABLE receipts(id uuid PRIMARY KEY,order_id uuid,receipt_number text,issued_at timestamptz);
+   CREATE TABLE payments(order_id uuid,amount_cents int);
+   CREATE TABLE center_order_payments(order_id uuid,released_at timestamptz);
+   ALTER TABLE transactional_mail ADD COLUMN id uuid DEFAULT gen_random_uuid(),
+   ADD COLUMN status text DEFAULT 'pending',ADD COLUMN attempts int DEFAULT 0,
+   ADD COLUMN next_attempt_at timestamptz DEFAULT now(),ADD COLUMN created_at timestamptz DEFAULT now(),
+   ADD COLUMN sent_at timestamptz,ADD COLUMN last_error text;`);
+  const request={email:registration.email,origin:'https://bringness.de'};
+  await requestProviderRegistration(f.pool,request);
+  await requestProviderRegistration(f.pool,request);
+  assert.equal((await f.db.query('SELECT 1 FROM transactional_mail')).rows.length,1);
+  assert.equal((await f.db.query('SELECT 1 FROM users WHERE email=$1',[request.email])).rows.length,0);
+
+  const {createMailWorker}=await import('../../server/transactional-mail.js');
+  const sent=[];
+  const deliver=createMailWorker(f.pool,{
+   env:{SMTP_HOST:'fixture',SMTP_USER:'fixture',SMTP_PASSWORD:'fixture',SMTP_FROM:'service@bringness.de'},
+   connect:async()=>({async sendMail(message){sent.push(message);return {rejected:[]};},close(){}}),
+  });
+  await deliver();
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].to,request.email);
+  const activationToken=sent[0].text.match(/https:\/\/bringness\.de\/bestellen\/ticket-registrierung\.html#([a-f0-9]{64})/)?.[1];
+  assert.ok(activationToken);
+  await assert.rejects(f.run({registration:{...registration,email:'other@example.test'},activationToken}),{code:'INVALID_ACTIVATION'});
+  await f.db.query("UPDATE shop_provider_registrations SET expires_at=now()-interval '1 minute'");
+  await assert.rejects(f.run({activationToken}),{code:'INVALID_ACTIVATION'});
+  await f.db.query("UPDATE shop_provider_registrations SET expires_at=now()+interval '1 day'");
+  assert.equal((await f.run({activationToken})).replay,false);
+  assert.equal((await f.run({activationToken})).replay,true);
+  await assert.rejects(f.run({requestId:crypto.randomUUID(),activationToken}),{code:'INVALID_ACTIVATION'});
  }finally{await f.db.close();}
 });
