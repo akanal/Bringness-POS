@@ -10,6 +10,7 @@ const db = new PGlite();
 await db.exec(`
   CREATE TABLE orders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),restaurant_id uuid,source text,status text,
     created_at timestamptz DEFAULT now(),total_cents int,guest_request_id uuid,qr_service_mode text);
+  CREATE TABLE payments(order_id uuid,method text,amount_cents integer);
   CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text);
   CREATE TABLE categories(id uuid PRIMARY KEY,restaurant_id uuid,name text,active boolean,sort_order int);
   CREATE TABLE products(id uuid PRIMARY KEY,restaurant_id uuid,category_id uuid,name text,description text,
@@ -104,7 +105,6 @@ const testId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
 await db.exec(`
   CREATE TABLE order_items(order_id uuid,product_id uuid,product_name_snapshot text,unit_price_cents int,tax_rate_snapshot numeric,quantity int);
   CREATE TABLE pos_deposit_lines(order_id uuid,product_id uuid,label text,unit_cents int,tax_rate numeric,quantity int);
-  ALTER TABLE pos_deposit_rules ADD COLUMN label text DEFAULT 'Flasche', ADD COLUMN tax_rate numeric DEFAULT 19;
 `);
 await migrateOrderNumbers({query:sql=>db.exec(sql)});
 await db.query("INSERT INTO restaurants VALUES ($1,$2,'Bringness Testbetrieb')",[testId,companyId]);
@@ -228,6 +228,85 @@ assert.deepEqual(await call(rewardUrl,{restaurantId:testId,code:issuedReward.cod
   {status:200,reward:'Ein Getränk',alreadyRedeemed:true});
 assert.equal((await call(profileUrl,undefined,false)).cards[0].stamps,0);
 assert.equal((await call(customerUrl+'reward',rewardPayload,false,'POST')).status,409);
+await db.exec(`
+  ALTER TABLE pos_deposit_rules ADD COLUMN label text DEFAULT 'Flasche';
+  ALTER TABLE pos_deposit_rules ADD COLUMN tax_rate numeric DEFAULT 19;
+  CREATE TABLE companies(id uuid PRIMARY KEY,name text);
+  CREATE TABLE company_billing_profiles(company_id uuid,company_name text,street text,postal_code text,city text,vat_id text);
+  CREATE SEQUENCE receipt_number_seq;
+  CREATE TABLE receipts(order_id uuid PRIMARY KEY,receipt_number text,fiscal_status text,merchant_snapshot jsonb);
+  CREATE TABLE center_mollie_credentials(restaurant_id uuid,token_envelope text,organization_id text,profile_id text,verified_at timestamptz);
+  CREATE TABLE pos_delivery_merchants(restaurant_id uuid,organization_id text,profile_id text,verified_at timestamptz);
+`);
+await db.query("INSERT INTO companies VALUES($1,'Testbetrieb')",[companyId]);
+await db.query("UPDATE restaurants SET company_id=$1 WHERE id=$2",[companyId,testId]);
+await db.query("INSERT INTO center_mollie_credentials VALUES($1,'fixture','org_fixture','pfl_fixture',now())",[testId]);
+await db.query("INSERT INTO pos_delivery_merchants VALUES($1,'org_fixture','pfl_fixture',now())",[testId]);
+const {createDeliveryCheckout,migrateDeliveryCheckout} = await import('../delivery-checkout.js');
+await migrateDeliveryCheckout(db);
+const checkoutDb = {query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})};
+let paymentRequestId = randomUUID();
+let providerStatus = 'open';
+const checkout = createDeliveryCheckout(checkoutDb,{
+  idPattern:/^[a-f0-9-]{36}$/i,postcodePattern:/^\d{5}$/,origin:'https://bringness.de',
+  liveRestaurantId:testId,mode:'live',withToken:async (_db,_restaurant,operation)=>operation('fixture','fixture'),
+  fetcher:async () => Response.json({
+    id:'tr_'+paymentRequestId.replaceAll('-',''),mode:'live',profileId:'pfl_fixture',status:providerStatus,paidAt:new Date().toISOString(),
+    amount:{value:'6.48',currency:'EUR'},metadata:{bringnessDeliveryCheckout:paymentRequestId},
+    _links:{checkout:{href:'https://checkout.mollie.com/fixture'}}
+  })
+});
+await db.query("INSERT INTO pos_delivery_catalog(restaurant_id,settings) VALUES($1,$2)",[other,{
+  enabled:true,loyalty:{target:5,reward:'Eigene Prämie'}
+}]);
+assert.equal((await call(customerUrl+'stamp-card',{id:other},false,'POST')).status,200);
+let orderToPay = {...orderInput,requestId:paymentRequestId};
+async function callCheckout(action,cookie=customerCookie) {
+  const start = action==='start';
+  const webhook = action==='webhook';
+  const req = Readable.from(start ? [Buffer.from(JSON.stringify(orderToPay))] :
+    webhook ? [Buffer.from('id=tr_'+paymentRequestId.replaceAll('-',''))] : []);
+  req.method = start || webhook ? 'POST' : 'GET';
+  req.headers = start ? {'content-type':'application/json',cookie} :
+    webhook ? {'content-type':'application/x-www-form-urlencoded'} : {authorization:'Bearer '+paymentRequestId};
+  return checkout(req,(status,data)=>({status,data}),action);
+}
+assert.equal((await callCheckout('start','')).status,401);
+orderToPay.expectedTotalCents--;
+assert.equal((await callCheckout('start')).status,409);
+orderToPay.expectedTotalCents++;
+assert.equal((await callCheckout('start')).status,201);
+assert.equal((await callCheckout('start',otherCookie)).status,409);
+assert.equal((await callCheckout('status')).data.status,'pending');
+assert.equal((await call(profileUrl,undefined,false)).cards.find(card=>card.id===testId).stamps,0);
+providerStatus = 'paid';
+assert.equal((await callCheckout('webhook')).status,200);
+const paid = (await callCheckout('status')).data;
+assert.equal(paid.status,'paid');
+assert.equal(paid.fulfillmentStatus,'open');
+assert.equal((await callCheckout('webhook')).status,200);
+assert.deepEqual((await callCheckout('status')).data,paid);
+assert.equal((await call(profileUrl,undefined,false)).cards.find(card=>card.id===testId).stamps,1);
+assert.equal((await call(profileUrl,undefined,false,'GET',otherCookie)).orders.length,0);
+await db.query("UPDATE pos_delivery_catalog SET settings=settings-'loyalty' WHERE restaurant_id=$1",[testId]);
+paymentRequestId = randomUUID();
+orderToPay = {...orderInput,requestId:paymentRequestId};
+providerStatus = 'open';
+assert.equal((await callCheckout('start')).status,201);
+providerStatus = 'paid';
+assert.equal((await callCheckout('webhook')).status,200);
+const paidWithoutStamp = (await callCheckout('status')).data;
+assert.equal(paidWithoutStamp.status,'paid');
+const profileAfterPause = await call(profileUrl,undefined,false);
+assert.ok(profileAfterPause.orders.some(order => order.id===paidWithoutStamp.orderId));
+assert.equal(profileAfterPause.cards.find(card=>card.id===testId).stamps,1);
+const cardsByShop = new Map((await call(profileUrl,undefined,false)).cards.map(card=>[card.id,card]));
+assert.equal(cardsByShop.get(testId).stamps,1);
+assert.equal(cardsByShop.get(other).stamps,0);
+assert.equal(cardsByShop.get(other).target,5);
+
+
+
 const rememberedCookie = customerCookie;
 assert.equal((await call(customerUrl+'logout',{},false,'POST')).signedIn,false);
 assert.match(customerCookieHeader,/Max-Age=0/);
