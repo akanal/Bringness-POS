@@ -2,6 +2,11 @@ import {requestOrderNumberReset} from './order-number.js';
 import crypto from 'node:crypto';
 import {readJsonObject} from './http-body.js';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+const businessDate=value=>{
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||value.startsWith('0000-'))return false;
+ const date=new Date(value+'T00:00:00Z');
+ return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+};
 const fail=(status,message)=>Object.assign(Error(message),{status});
 export function cashRequest(b){
  if(!uuid(b.restaurantId)||!uuid(b.requestKey)||!['open','deposit','withdraw','close'].includes(b.action))throw fail(400,'Betrieb, Vorgangskennung und Aktion erforderlich');
@@ -39,7 +44,7 @@ export function createCashClosing(pool,authenticate){return async(req,res)=>{
  const send=(status,data)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(data));return true;};
  const user=await authenticate(req);if(!user)return send(401,{error:'Nicht angemeldet'});if(!['owner','admin','manager'].includes(user.role))return send(403,{error:'Kein Verwaltungszugang'});
  if(!['GET','POST'].includes(req.method))return send(405,{error:'Methode nicht erlaubt'});
- let b;try{b=req.method==='GET'?{restaurantId:url.searchParams.get('restaurantId')}:cashRequest(await readJsonObject(req,{maxBytes:8192}));if(!uuid(b.restaurantId))throw fail(400,'Betrieb erforderlich');}catch(e){return send(e.status||400,{error:e.message});}
+ let b;try{b=req.method==='GET'?{restaurantId:url.searchParams.get('restaurantId'),date:url.searchParams.get('date')}:cashRequest(await readJsonObject(req,{maxBytes:8192}));if(!uuid(b.restaurantId))throw fail(400,'Betrieb erforderlich');if(b.date!=null&&!businessDate(b.date))throw fail(400,'Ungültiges Abschlussdatum');}catch(e){return send(e.status||400,{error:e.message});}
  const c=await pool.connect();try{
  await c.query('BEGIN');const actor=await authenticate(req,c,true);if(!actor||actor.id!==user.id||actor.company_id!==user.company_id||!['owner','admin','manager'].includes(actor.role))throw fail(403,'Zugang nicht mehr aktiv');
  if(!(await c.query('SELECT id FROM restaurants WHERE id=$1 AND company_id=$2',[b.restaurantId,actor.company_id])).rows.length)throw fail(404,'Betrieb nicht gefunden');
@@ -47,8 +52,33 @@ export function createCashClosing(pool,authenticate){return async(req,res)=>{
  const details=async session=>{const movements=(await c.query('SELECT * FROM pos_cash_movements WHERE session_id=$1 ORDER BY created_at,id',[session.id])).rows;const payments=(await c.query("SELECT p.method,CASE WHEN t.order_id IS NULL THEN 'retail' ELSE 'trade' END mode,sum(p.amount_cents)::text amount_cents FROM pos_cash_payments cp JOIN payments p ON p.id=cp.payment_id LEFT JOIN pos_trade_sales t ON t.order_id=p.order_id WHERE cp.session_id=$1 GROUP BY p.method,t.order_id IS NULL ORDER BY 1,2",[session.id])).rows;let deposit={chargedCents:0,returnedCents:0};if((await c.query("SELECT to_regclass('pos_deposit_lines') present")).rows[0]?.present){deposit.chargedCents=Number((await c.query((await c.query("SELECT to_regclass('pos_partial_allocations') present")).rows[0]?.present?"SELECT coalesce(sum(d.unit_cents*d.quantity),0) + coalesce((SELECT sum(a.amount_cents) FROM pos_partial_allocations a JOIN order_items oi ON oi.id=a.line_id JOIN pos_cash_payments cp ON cp.payment_id=a.payment_id WHERE cp.session_id=$1 AND oi.product_id IS NULL AND oi.product_name_snapshot LIKE 'Pfand:%'),0) n FROM pos_deposit_lines d WHERE NOT EXISTS(SELECT 1 FROM pos_partial_allocations a WHERE a.order_id=d.order_id) AND EXISTS(SELECT 1 FROM pos_cash_payments cp JOIN payments p ON p.id=cp.payment_id WHERE cp.session_id=$1 AND p.order_id=d.order_id)":'SELECT coalesce(sum(d.unit_cents*d.quantity),0) n FROM pos_deposit_lines d WHERE EXISTS(SELECT 1 FROM pos_cash_payments cp JOIN payments p ON p.id=cp.payment_id WHERE cp.session_id=$1 AND p.order_id=d.order_id)',[session.id])).rows[0].n);deposit.returnedCents=Number((await c.query('SELECT coalesce(sum(amount_cents),0) n FROM pos_deposit_returns d WHERE d.session_id=$1 OR EXISTS(SELECT 1 FROM pos_cash_payments cp JOIN payments p ON p.id=cp.payment_id WHERE cp.session_id=$1 AND p.order_id=d.credited_order_id)',[session.id])).rows[0].n);}const report={...session,movements,deposit,...cashTotals(session.opening_cents,movements,payments)};return {...report,reviewToken:cashReviewToken(report)};};
  let result;
  if(req.method==='GET'){
- const sessions=(await c.query('SELECT * FROM pos_cash_sessions WHERE restaurant_id=$1 ORDER BY opened_at DESC,id DESC LIMIT 100',[b.restaurantId])).rows;
- result={sessions:await Promise.all(sessions.map(s=>s.report?Promise.resolve({...s.report,...s}):details(s)))};
+ if(b.date==null){
+   const sessions=(await c.query('SELECT * FROM pos_cash_sessions WHERE restaurant_id=$1 ORDER BY opened_at DESC,id DESC LIMIT 100',[b.restaurantId])).rows;
+   result={sessions:await Promise.all(sessions.map(s=>s.report?Promise.resolve({...s.report,...s}):details(s)))};
+ }else{
+   const sessions=(await c.query(`
+     SELECT * FROM pos_cash_sessions
+     WHERE restaurant_id=$1 AND closed_at >= ($2::date::timestamp AT TIME ZONE 'Europe/Berlin')
+       AND closed_at < (($2::date+1)::timestamp AT TIME ZONE 'Europe/Berlin')
+     ORDER BY closed_at DESC,id DESC
+   `,[b.restaurantId,b.date])).rows;
+   const reversalsAvailable=(await c.query("SELECT to_regclass('pos_receipt_reversals') present")).rows[0].present;
+   const reversals=reversalsAvailable&&sessions.length?(await c.query(`
+     SELECT m.session_id, m.created_at, m.amount_cents, v.reason,
+       original.receipt_number AS original_receipt_number,
+       credit.receipt_number AS reversal_receipt_number
+     FROM pos_receipt_reversals v
+     JOIN pos_cash_movements m ON m.id=v.cash_movement_id
+     JOIN receipts original ON original.id=v.original_receipt_id
+     JOIN receipts credit ON credit.id=v.reversal_receipt_id
+     WHERE v.company_id=$1 AND m.session_id=ANY($2::uuid[])
+     ORDER BY m.created_at,m.id
+   `,[actor.company_id,sessions.map(s=>s.id)])).rows:null;
+   result={sessions:sessions.map(s=>({
+     ...s.report,...s,
+     cashReversals:reversals?.filter(v=>v.session_id===s.id)??null
+   }))};
+ }
  }else{
  const fingerprint=crypto.createHash('sha256').update(JSON.stringify(b)).digest('hex');
  const old=(await c.query('SELECT * FROM pos_cash_requests WHERE restaurant_id=$1 AND request_key=$2',[b.restaurantId,b.requestKey])).rows[0];
