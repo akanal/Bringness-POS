@@ -870,3 +870,43 @@ body[data-category=save-taste] [hidden] {display:none!important}
   font-size:.875rem;
 }
 #customerLogin .customer-remember input { width:auto; margin:0; }
+
+.restaurant-query {
+  flex: 1 1 14rem;
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.search-with-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.search-with-button input {
+  min-width: 0;
+}
+
+.search-icon-button {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0;
+}
+
+.search-icon-button::before,
+.search-row > button::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: url("/bestellen/icons/search.svg") center / contain no-repeat;
+}
+
+.search-row > button::before {
+  margin-inline-end: 7px;
+  vertical-align: middle;
+}

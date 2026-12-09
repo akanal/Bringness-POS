@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=order-history-20261208">
+  <link rel="stylesheet" href="/bestellen/style.css?v=search-buttons-20261209">
 
 </head>
 <body>
@@ -148,7 +148,14 @@
 
       </aside>
       <div class="restaurant-list">
-      <div id="restaurantToolbar" hidden>        <label>Restaurant suchen <input id="restaurantQuery" type="search" placeholder="Restaurantname"></label>
+      <div id="restaurantToolbar" hidden>
+        <div class="restaurant-query">
+          <label for="restaurantQuery">Restaurant suchen</label>
+          <div class="search-with-button">
+            <input id="restaurantQuery" type="search" placeholder="Restaurantname">
+            <button type="button" class="search-icon-button" aria-label="Suche starten"></button>
+          </div>
+        </div>
         <label>Sortieren <select id="restaurantSort">
           <option value="default">Empfohlen</option>
           <option value="time">Kürzeste Wartezeit</option>
@@ -251,7 +258,7 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=stored-delivery-origin-20261208" defer></script>
+<script src="/bestellen/preview.js?v=search-buttons-20261209" defer></script>
 <script src="/bestellen/address-search.js?v=shop-session-header-20261206" defer></script>
 <script src="/bestellen/language.js?v=save-taste-shop-20261201" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">
