@@ -57,7 +57,7 @@ function readDeliveryAddress(address,postcode) {
   return recipient && street && city ? {recipient,street,city,postcode} : null;
 }
 
-function validatePayment(payment,attempt) {
+export function validateDeliveryPayment(payment,attempt) {
   if (!paymentIdPattern.test(payment.id ?? '') ||
       (attempt.payment_id && attempt.payment_id!==payment.id) ||
       payment.profileId!==attempt.profile_id || payment.mode!==attempt.payment_mode ||
@@ -98,7 +98,7 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
       if (!response.ok) throw Error('DELIVERY_PAYMENT_READ_FAILED');
       return response.json();
     });
-    validatePayment(payment,attempt);
+    validateDeliveryPayment(payment,attempt);
     if (payment.status!=='paid') return {status:['canceled','expired','failed'].includes(payment.status) ? payment.status : 'pending'};
     const paidAt = typeof payment.paidAt==='string' ? Date.parse(payment.paidAt) : NaN;
     if (!Number.isFinite(paidAt) || paidAt>Date.now()+60000 ||
@@ -288,7 +288,7 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
         },fetcher);
         if (!response.ok) throw Error('DELIVERY_PAYMENT_CREATE_FAILED');
         const payment = await response.json();
-        validatePayment(payment,attempt);
+        validateDeliveryPayment(payment,attempt);
         const target = new URL(payment._links?.checkout?.href);
         if (target.protocol!=='https:' || !['www.mollie.com','checkout.mollie.com','payment.mollie.com','mollie.com'].includes(target.hostname) ||
             target.username || target.password || target.port) throw Error('INVALID_CHECKOUT_URL');

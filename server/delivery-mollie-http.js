@@ -1,3 +1,4 @@
+import {readDeliveryRefundLimit} from './delivery-refund-limit.js';
 import {readJsonObject} from './http-body.js';
 import {sessionHash,shopActor} from './shop-account.js';
 
@@ -40,6 +41,16 @@ export async function handleDeliveryMollie(req,res,db,connections,publicOrigin){
   const actor=await shopActor(db,sessionHash(token));
   const owner=await db.query('SELECT 1 FROM restaurants WHERE id=$1 AND company_id=$2',[restaurantId,actor.company_id]);
   if(!owner.rows.length)return send(res,404,{error:'Betrieb nicht gefunden.'});
+  if(req.method==='GET' && url.searchParams.get('action')==='refund-limit'){
+   const orderId=url.searchParams.get('orderId');
+   if(!id.test(orderId??''))return send(res,400,{error:'Ungültige Bestellung.'});
+   try {
+    const maxRefundCents=await readDeliveryRefundLimit(db,{orderId,restaurantId,companyId:actor.company_id});
+    return maxRefundCents===null ? send(res,404,{error:'Zahlung nicht gefunden.'}) : send(res,200,{maxRefundCents});
+   } catch {
+    return send(res,503,{error:'Erstattungsbetrag konnte nicht verifiziert werden.'});
+   }
+  }
   if(!connections?.configured){
    return req.method==='GET'?send(res,200,{configured:false,paymentMode:'test',status:'not_connected'}):
     send(res,503,{error:'Mollie-Testzugang ist serverseitig noch nicht eingerichtet.'});
