@@ -653,7 +653,7 @@ body[data-category]:not([data-category=essen]) #restaurantHighlights .highlight-
 /* The reserved column on the left keeps Save & Taste centred. */
 .search-page:not(.storefront-page) .shop-categories:not([hidden]):has([data-save-taste]) {
   display:grid;
-  grid-template-columns:repeat(7,minmax(0,1fr));
+  grid-template-columns:repeat(8,minmax(0,1fr));
   justify-items:center;
   gap:12px;
 }
