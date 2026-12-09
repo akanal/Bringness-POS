@@ -1,5 +1,5 @@
 import {recordDeliveryRefundReceipt} from './delivery-refund-receipt.js';
-import {reconcileDeliveryRefund} from './delivery-refund-submit.js';
+import {reconcileDeliveryRefund,submitDeliveryRefund} from './delivery-refund-submit.js';
 import {readJsonObject} from './http-body.js';
 import {sessionHash,shopActor} from './shop-account.js';
 import {migrateDeliveryRefundRequests,reserveDeliveryRefund} from './delivery-refund-request.js';
@@ -19,6 +19,7 @@ const routes = new Map([
   ['/api/v1/pos/delivery-portal/merchant','merchant'],
   ['/api/v1/pos/delivery-portal/refund-request','refund-request'],
   ['/api/v1/pos/delivery-portal/refund-status','refund-status'],
+  ['/api/v1/pos/delivery-portal/refund-submit','refund-submit'],
   ['/api/v1/delivery-portal/availability','availability']
 ]);
 const merchantAccess = `SELECT r.id FROM restaurants r JOIN users u ON u.company_id=r.company_id
@@ -74,7 +75,7 @@ export function createDeliveryPaymentRuntime(db,{enabled=false,origin,restaurant
           onlineDelivery:open && deliveryEnabled && settings.delivery===true && (Boolean(settings.deliveryArea) || settings.zones?.includes(postcode)===true)
         });
       }
-      if (action==='refund-request' || action==='refund-status') {
+      if (action==='refund-request' || action==='refund-status' || action==='refund-submit') {
         if (req.method!=='POST') return send(405,{error:'Methode nicht erlaubt.'});
         if (!eligible) return send(404,{error:'Standort nicht verfügbar.'});
         if (req.headers.origin!==new URL(origin).origin) return send(403,{error:'Ungültiger Ursprung.'});
@@ -82,23 +83,33 @@ export function createDeliveryPaymentRuntime(db,{enabled=false,origin,restaurant
         if (!token) return send(401,{error:'Bitte anmelden.'});
         try {
           const body = await readJsonObject(req,{maxBytes:2048});
-          if (![body.orderId,body.requestId].every(value=>typeof value==='string' && idPattern.test(value))) {
+          if (typeof body.orderId!=='string' || !idPattern.test(body.orderId) ||
+              (action!=='refund-status' && (typeof body.requestId!=='string' || !idPattern.test(body.requestId)))) {
             return send(400,{error:'Ungültige Erstattungskennung.'});
           }
           const scope = {
-            orderId:body.orderId.toLowerCase(),requestId:body.requestId.toLowerCase(),
+            orderId:body.orderId.toLowerCase(),requestId:action==='refund-status' ? undefined : body.requestId.toLowerCase(),
             restaurantId,sessionHash:sessionHash(token)
           };
           if (action==='refund-status') {
+            const {company_id:companyId} = await shopActor(db,scope.sessionHash);
+            const {rows:[current]} = await db.query(`SELECT q.id AS request_id,q.amount_cents FROM pos_delivery_refund_requests q
+              JOIN orders o ON o.id=q.order_id JOIN restaurants r ON r.id=o.restaurant_id
+              WHERE o.id=$1 AND r.id=$2 AND r.company_id=$3`,[scope.orderId,restaurantId,companyId]);
+            if (!current) return send(200,{state:'no_request'});
+            scope.requestId = current.request_id;
             const result = await reconcileDeliveryRefund(db,scope);
             if (result.state==='refunded') {
-              const {company_id:companyId} = await shopActor(db,scope.sessionHash);
               const creditReceipt = await recordDeliveryRefundReceipt(db,{...scope,companyId});
-              return send(200,{...result,creditReceipt});
+              return send(200,{...result,requestId:scope.requestId,amountCents:current.amount_cents,creditReceipt});
             }
+            return send(result.state==='not_found' ? 404 : 200,{...result,requestId:scope.requestId,amountCents:current.amount_cents});
+          }
+          if (action==='refund-submit') {
+            const result = await submitDeliveryRefund(db,scope);
             return send(result.state==='not_found' ? 404 : 200,result);
           }
-          const {status,...result} = await reserveDeliveryRefund(db,{...scope,amountCents:body.amountCents});
+          const {status,...result} = await reserveDeliveryRefund(db,{...scope,amountCents:body.amountCents},{fullOnly:true});
           return send(status,result);
         } catch (error) {
           if (error.status) return send(error.status,{error:error.message});

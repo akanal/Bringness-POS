@@ -10,14 +10,16 @@ test('refund reservation enforces tenant, ceiling and immutable request identity
   try {
     await db.exec(`
       CREATE TABLE restaurants(id uuid PRIMARY KEY, company_id uuid);
-      CREATE TABLE orders(id uuid PRIMARY KEY, restaurant_id uuid REFERENCES restaurants(id));
+      CREATE TABLE orders(id uuid PRIMARY KEY, restaurant_id uuid REFERENCES restaurants(id), total_cents int DEFAULT 1050, source text DEFAULT 'web_pickup');
+      CREATE TABLE receipts(order_id uuid, sale_adjustment jsonb);
+      CREATE TABLE order_items(id uuid DEFAULT gen_random_uuid(),order_id uuid,unit_price_cents int,quantity int,tax_rate_snapshot numeric,product_name_snapshot text);
       CREATE TABLE users(id uuid PRIMARY KEY, company_id uuid, role text, status text, must_change_password boolean);
       CREATE TABLE sessions(user_id uuid, token_hash text, expires_at timestamptz);
     `);
     const [orderId, otherOrderId, restaurantId, otherRestaurantId, companyId, otherCompanyId, userId, requestId] =
       Array.from({length: 8}, randomUUID);
     await db.query('INSERT INTO restaurants VALUES ($1,$2), ($3,$4)', [restaurantId, companyId, otherRestaurantId, otherCompanyId]);
-    await db.query('INSERT INTO orders VALUES ($1,$2), ($3,$4)', [orderId, restaurantId, otherOrderId, otherRestaurantId]);
+    await db.query('INSERT INTO orders(id,restaurant_id) VALUES ($1,$2), ($3,$4)', [orderId, restaurantId, otherOrderId, otherRestaurantId]);
     await db.query("INSERT INTO users VALUES ($1,$2,'owner','active',false)", [userId, companyId]);
     await db.query("INSERT INTO sessions VALUES ($1,'session',now()+interval '1 hour')", [userId]);
     await migrateDeliveryRefundRequests(db);
@@ -37,6 +39,8 @@ test('refund reservation enforces tenant, ceiling and immutable request identity
     assert.equal((await reserveDeliveryRefund(pool, {...request, amountCents: 1000}, limit)).status, 409);
     assert.equal((await reserveDeliveryRefund(pool, {...request, requestId: randomUUID()}, limit)).status, 409);
     assert.equal((await db.query('SELECT count(*)::int AS n FROM pos_delivery_refund_requests')).rows[0].n, 1);
+    await db.query('INSERT INTO receipts(order_id) VALUES ($1)', [orderId]);
+    await db.query("INSERT INTO order_items(order_id,unit_price_cents,quantity,tax_rate_snapshot,product_name_snapshot) VALUES ($1,1050,1,7,'Speise')", [orderId]);
     const details = {maxRefundCents: 1049, paymentId: 'tr_original', headers: {}};
     let submissions = 0;
     const provider = {

@@ -1,3 +1,4 @@
+import {receiptLines} from './receipt-lines.js';
 import {mollieFetch} from './mollie-request.js';
 import {providerEuroCents} from './provider-money.js';
 import {shopActor} from './shop-account.js';
@@ -66,6 +67,16 @@ export async function submitDeliveryRefund(db, {requestId, orderId, restaurantId
   const {rows: [request]} = await db.query(`SELECT q.* ${scopedRequest}`, scope);
   if (!request) return {state: 'not_found'};
   if (request.submission_started_at) return submissionState(request);
+  const {rows: [original]} = await db.query(`SELECT o.total_cents, rc.sale_adjustment
+    FROM orders o JOIN receipts rc ON rc.order_id=o.id
+    WHERE o.id=$1 AND o.restaurant_id=$2 AND o.source IN ('web_delivery','web_pickup')`,
+  [orderId, restaurantId]);
+  if (!original || original.total_cents !== request.amount_cents) return {state: 'full_refund_required'};
+  const {rows: items} = await db.query('SELECT * FROM order_items WHERE order_id=$1 ORDER BY id',[orderId]);
+  const lines = receiptLines(items,original.sale_adjustment);
+  if (!lines.length || lines.some(line=>line.mixedTax) ||
+      lines.reduce((sum,line)=>sum+line.grossCents,0)!==request.amount_cents) return {state: 'receipt_review_required'};
+
 
   return await withPayment(db, {orderId, restaurantId, companyId}, async ({maxRefundCents, paymentId, headers}) => {
     if (request.amount_cents > maxRefundCents) return {state: 'limit_changed', maxRefundCents};

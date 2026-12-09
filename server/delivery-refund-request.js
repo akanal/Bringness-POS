@@ -15,7 +15,7 @@ export async function migrateDeliveryRefundRequests(db) {
 }
 
 export async function reserveDeliveryRefund(db, input, {
-  readLimit = readDeliveryRefundLimit
+  readLimit = readDeliveryRefundLimit, fullOnly = false
 } = {}) {
   const {requestId, orderId, restaurantId, sessionHash, amountCents} = input;
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > 2147483647) {
@@ -40,11 +40,14 @@ export async function reserveDeliveryRefund(db, input, {
   let committed = false;
   try {
     await client.query('BEGIN');
-    const {rows: orders} = await client.query(`SELECT o.id FROM orders o
+    const {rows: orders} = await client.query(`SELECT o.id, o.total_cents FROM orders o
       JOIN restaurants r ON r.id=o.restaurant_id
       WHERE o.id=$1 AND r.id=$2 AND r.company_id=$3 FOR UPDATE OF o`,
     [orderId, restaurantId, actor.company_id]);
     if (!orders.length) return {status: 404, error: 'Zahlung nicht gefunden.'};
+    if (fullOnly && orders[0].total_cents !== amountCents) {
+      return {status: 409, error: 'Hier ist nur eine vollständige Erstattung möglich.'};
+    }
 
     const {rows: [concurrent]} = await client.query(`SELECT id, amount_cents FROM pos_delivery_refund_requests
       WHERE order_id=$1`, [orderId]);
