@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=search-buttons-20261209">
+  <link rel="stylesheet" href="/bestellen/style.css?v=cards-and-search-20261209">
 
 </head>
 <body>
@@ -73,8 +73,11 @@
           <label id="postcodeField">Postleitzahl <input id="postcode" name="postcode" autocomplete="off" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="5 Ziffern" required></label>
           <div id="addressField" hidden>
             <label for="addressSearch">Adresse oder Postleitzahl</label>
-            <input id="addressSearch" type="search" maxlength="120" autocomplete="off"
-              placeholder="Straße, Hausnummer, Ort oder PLZ" aria-describedby="addressSource">
+            <div class="search-with-button">
+              <input id="addressSearch" type="search" maxlength="120" autocomplete="off"
+                placeholder="Straße, Hausnummer, Ort oder PLZ" aria-describedby="addressSource">
+              <button type="submit" class="search-icon-button" aria-label="Suche starten"></button>
+            </div>
             <ul id="addressSuggestions" aria-label="Adressvorschläge" hidden></ul>
           </div>
           <button>Restaurants finden</button>
@@ -99,6 +102,7 @@
       <a data-save-taste data-category="save-taste" href="/bestellen/?category=save-taste"><span aria-hidden="true"><img src="/bestellen/categories/save-taste-cutout.webp" alt="" width="64" height="64"></span><strong>Save &amp; Taste</strong></a>
       <a data-category="kiosk" href="/bestellen/?category=kiosk"><span aria-hidden="true"><img src="/bestellen/categories/kiosk.png" alt="" width="64" height="64"></span><strong>Kiosk &amp; Presse</strong></a>
       <a data-category="blumen" href="/bestellen/?category=blumen"><span aria-hidden="true"><img src="/bestellen/categories/blumen.png" alt="" width="64" height="64"></span><strong>Blumen</strong></a>
+      <a href="/bestellen/tickets-und-karten.html"><span aria-hidden="true"><img src="/bestellen/categories/tickets-und-karten.webp" alt="" width="64" height="64"></span><strong>Tickets und Karten</strong></a>
       <a data-category="mode" href="/bestellen/?category=mode"><span aria-hidden="true"><img src="/bestellen/categories/mode.png" alt="" width="64" height="64"></span><strong>Mode</strong></a>
     </nav>
     <section aria-labelledby="results-heading">

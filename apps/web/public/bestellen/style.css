@@ -653,7 +653,7 @@ body[data-category]:not([data-category=essen]) #restaurantHighlights .highlight-
 /* The reserved column on the left keeps Save & Taste centred. */
 .search-page:not(.storefront-page) .shop-categories:not([hidden]):has([data-save-taste]) {
   display:grid;
-  grid-template-columns:repeat(7,minmax(0,1fr));
+  grid-template-columns:repeat(8,minmax(0,1fr));
   justify-items:center;
   gap:12px;
 }
@@ -879,34 +879,41 @@ body[data-category=save-taste] [hidden] {display:none!important}
 }
 
 .search-with-button {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px;
-  align-items: stretch;
-  gap: 6px;
+  position: relative;
 }
 
-.search-with-button input {
+.search-with-button input,
+.search-page .search-row .search-with-button input,
+#restaurantToolbar .search-with-button input {
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
+  padding-right: 48px;
 }
 
-.search-icon-button {
+.search-with-button .search-icon-button {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  bottom: 0;
+  width: 44px;
   display: grid;
   place-items: center;
-  min-height: 44px;
   padding: 0;
+  border: 0;
+  background: transparent;
+  color: #5c6562;
 }
 
-.search-icon-button::before,
-.search-row > button::before {
+.search-icon-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+.search-icon-button::before {
   content: "";
-  display: inline-block;
   width: 18px;
   height: 18px;
   background: currentColor;
   mask: url("/bestellen/icons/search.svg") center / contain no-repeat;
-}
-
-.search-row > button::before {
-  margin-inline-end: 7px;
-  vertical-align: middle;
 }
