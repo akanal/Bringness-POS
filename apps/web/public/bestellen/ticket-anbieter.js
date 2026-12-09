@@ -2,6 +2,7 @@ import { mountShopLogin } from '/shop/account-login-ui.js';
 import { createMarketClient } from '/shop/market-client.js';
 
 const login = document.getElementById('ticket-provider-login');
+const actions = document.getElementById('ticket-provider-actions');
 const status = document.getElementById('ticket-provider-status');
 const tokenKey = 'bringness-shop-token';
 let loginForm;
@@ -23,6 +24,10 @@ function showLogin() {
     authenticatedMessage: 'Angemeldet. Die Händlerfreigabe wird geprüft.',
     onAuthenticated: checkAccess,
   });
+  const submit = login.querySelector('button[type="submit"]');
+  const controls = actions.content.cloneNode(true);
+  controls.querySelector('.provider-actions').prepend(submit);
+  login.querySelector('form').append(controls);
 }
 
 async function checkAccess() {
