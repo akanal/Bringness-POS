@@ -74,9 +74,20 @@ export function createCashClosing(pool,authenticate){return async(req,res)=>{
      WHERE v.company_id=$1 AND m.session_id=ANY($2::uuid[])
      ORDER BY m.created_at,m.id
    `,[actor.company_id,sessions.map(s=>s.id)])).rows:null;
+   const rewardsAvailable=(await c.query("SELECT to_regclass('storefront_rewards') present")).rows[0].present;
+   const rewards=rewardsAvailable&&sessions.length?(await c.query(`
+     SELECT s.id AS session_id, reward.redeemed_at,
+       to_jsonb(reward)->>'redeemed_reward' AS reward
+     FROM pos_cash_sessions s
+     JOIN storefront_rewards reward ON reward.restaurant_id=s.restaurant_id
+       AND reward.redeemed_at >= s.opened_at AND reward.redeemed_at < s.closed_at
+     WHERE s.restaurant_id=$1 AND s.id=ANY($2::uuid[])
+     ORDER BY reward.redeemed_at, reward.code
+   `,[b.restaurantId,sessions.map(s=>s.id)])).rows:null;
    result={sessions:sessions.map(s=>({
      ...s.report,...s,
-     cashReversals:reversals?.filter(v=>v.session_id===s.id)??null
+     cashReversals:reversals?.filter(v=>v.session_id===s.id)??null,
+     rewards:rewards?.filter(v=>v.session_id===s.id)??null
    }))};
  }
  }else{
