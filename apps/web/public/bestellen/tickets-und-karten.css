@@ -11,38 +11,114 @@
   margin: 24px auto 48px;
 }
 
+.tickets-page main > a {
+  color: #205943;
+  text-underline-offset: 3px;
+}
+
 .tickets-intro {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 280px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
   align-items: center;
-  gap: 24px;
-  padding: clamp(20px, 5vw, 48px);
+  gap: 18px;
+  min-height: 236px;
+  padding: clamp(18px, 4vw, 36px);
   margin: 20px 0;
-  background: #eaf3ed;
+  background: #213e33;
+  color: #fffdf7;
   border-radius: 20px;
+}
+
+.tickets-intro::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 58%;
+  background: url("/bestellen/pizza.webp") left center / max(280%, 520px) auto no-repeat, #211913;
+  mask-image: linear-gradient(to right, transparent, #000 22%);
 }
 
 .tickets-intro h1 {
   margin: 0 0 12px;
-  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-size: clamp(1.65rem, 4.2vw, 3.2rem);
+  line-height: 1.12;
+}
+
+.tickets-intro p {
+  margin: 0;
+  color: #e8eee5;
 }
 
 .tickets-intro img {
+  justify-self: center;
   width: 100%;
+  max-width: 290px;
   height: auto;
-  border-radius: 16px;
+  filter: drop-shadow(0 8px 14px #140d0866);
 }
 
 .tickets-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  padding-block: 12px 24px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding-block: 4px 24px;
 }
 
-.tickets-page main a {
-  color: #205943;
-  text-underline-offset: 3px;
+.tickets-tile {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+  border: 1px solid #d5e0d9;
+  border-radius: 16px;
+  background: #fff;
+  color: #153e30;
+  text-decoration: none;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.tickets-tile:hover,
+.tickets-tile:focus-visible {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px #213e3324;
+}
+
+.tickets-tile:focus-visible {
+  outline: 2px solid #205943;
+  outline-offset: 3px;
+}
+
+.tickets-tile-image {
+  display: block;
+  aspect-ratio: 1;
+  background: #ebe8fa url("/bestellen/categories/ticket-bereiche.webp") var(--tile-position) / 200% 200% no-repeat;
+}
+
+.tickets-tile--veranstaltungen { --tile-position: left top; }
+.tickets-tile--geschenkkarten { --tile-position: right top; }
+.tickets-tile--gaming { --tile-position: left bottom; }
+.tickets-tile--mobilfunk { --tile-position: right bottom; }
+
+.tickets-tile-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  font-weight: 700;
+}
+
+.tickets-tile-label::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
 }
 
 .tickets-list {
@@ -59,17 +135,33 @@
   scroll-margin-top: 20px;
 }
 
+.tickets-list section:target {
+  border-color: #205943;
+  background: #f3f8f5;
+}
+
 .tickets-list h2 {
   margin: 0;
   font-size: 1.25rem;
 }
 
-@media (max-width: 600px) {
-  .tickets-intro {
-    grid-template-columns: 1fr;
+@media (max-width: 700px) {
+  .tickets-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .tickets-intro img {
-    max-width: 280px;
+  .tickets-intro {
+    min-height: 188px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tickets-tile {
+    transition: none;
+  }
+
+  .tickets-tile:hover,
+  .tickets-tile:focus-visible {
+    transform: none;
   }
 }

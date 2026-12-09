@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tickets und Karten · Bringness</title>
   <link rel="stylesheet" href="/bestellen/style.css">
-  <link rel="stylesheet" href="/bestellen/tickets-und-karten.css">
+  <link rel="stylesheet" href="/bestellen/tickets-und-karten.css?v=bildkacheln-20261209">
 </head>
 <body class="tickets-page">
   <header>
@@ -19,13 +19,25 @@
         <h1 id="tickets-heading">Tickets und Karten</h1>
         <p>Veranstaltungen entdecken, Gutscheine verschenken und digitales Guthaben finden.</p>
       </div>
-      <img src="/bestellen/categories/tickets-und-karten.webp" alt="" width="280" height="220">
+      <img src="/bestellen/categories/tickets-und-karten.webp" alt="" width="600" height="600">
     </section>
     <nav class="tickets-links" aria-label="Angebotsbereiche">
-      <a href="#veranstaltungen">Veranstaltungstickets</a>
-      <a href="#geschenkkarten">Geschenkkarten und Gutscheine</a>
-      <a href="#gaming">Gaming-Guthaben</a>
-      <a href="#mobilfunk">Mobilfunk-Aufladungen</a>
+      <a class="tickets-tile tickets-tile--veranstaltungen" href="#veranstaltungen">
+        <span class="tickets-tile-image" aria-hidden="true"></span>
+        <span class="tickets-tile-label">Veranstaltungen</span>
+      </a>
+      <a class="tickets-tile tickets-tile--geschenkkarten" href="#geschenkkarten">
+        <span class="tickets-tile-image" aria-hidden="true"></span>
+        <span class="tickets-tile-label">Geschenkkarten und Gutscheine</span>
+      </a>
+      <a class="tickets-tile tickets-tile--gaming" href="#gaming">
+        <span class="tickets-tile-image" aria-hidden="true"></span>
+        <span class="tickets-tile-label">Gaming-Karten</span>
+      </a>
+      <a class="tickets-tile tickets-tile--mobilfunk" href="#mobilfunk">
+        <span class="tickets-tile-image" aria-hidden="true"></span>
+        <span class="tickets-tile-label">Mobilfunk-Aufladungen</span>
+      </a>
     </nav>
     <div class="tickets-list">
       <section id="veranstaltungen" aria-labelledby="veranstaltungen-heading">
