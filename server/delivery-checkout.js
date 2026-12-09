@@ -67,7 +67,7 @@ function validatePayment(payment,attempt) {
   }
 }
 
-export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,liveRestaurantId,deliveryFeeTaxRate,sandboxRestaurantId,mode='test',withToken=withMerchantToken,fetcher=fetch}) {
+export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,liveRestaurantId,deliveryFeeTaxRate,sandboxRestaurantId,mode='test',withToken=withMerchantToken,fetcher=fetch,locateAddress=locateDeliveryPoint}) {
   if (mode!=='test' && (mode!=='live' || !idPattern.test(liveRestaurantId ?? ''))) throw Error('INVALID_DELIVERY_CHECKOUT_MODE');
   const live = mode==='live';
   const liveDeliveryEnabled = Number.isFinite(deliveryFeeTaxRate) && deliveryFeeTaxRate>=0 && deliveryFeeTaxRate<=100;
@@ -229,7 +229,7 @@ export function createDeliveryCheckout(db,{idPattern,postcodePattern,origin,live
       }
       if (address && price.deliveryRadius) {
         try {
-          const point = await locateDeliveryPoint(address);
+          const point = await locateAddress(address);
           if (!point) return {error:'Bitte prüfe Straße, Hausnummer, PLZ und Ort der Lieferadresse.'};
           if (distanceKm(price.deliveryRadius.point,point)>price.deliveryRadius.km) {
             return {error:'Die Lieferadresse liegt außerhalb des Lieferumkreises.'};

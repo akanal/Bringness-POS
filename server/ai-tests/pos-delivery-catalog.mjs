@@ -253,7 +253,9 @@ let providerCredential = 'fixture';
 const createKeys = [];
 const checkout = createDeliveryCheckout(checkoutDb,{
   idPattern:/^[a-f0-9-]{36}$/i,postcodePattern:/^\d{5}$/,origin:'https://bringness.de',
-  liveRestaurantId:testId,deliveryFeeTaxRate:19,mode:'live',withToken:async (_db,_restaurant,operation)=>operation(providerCredential,'fixture'),
+  liveRestaurantId:testId,deliveryFeeTaxRate:19,mode:'live',
+  locateAddress:async ({street})=>[13.34,52.53+(street.endsWith('57') ? 3.01 : 2.99)/111.1949266],
+  withToken:async (_db,_restaurant,operation)=>operation(providerCredential,'fixture'),
   fetcher:async (_url,options) => {
     if (options.method==='POST') {
       createKeys.push(options.headers['idempotency-key']);
@@ -359,23 +361,30 @@ for (const status of ['canceled','expired','failed']) {
   assert.equal(attempt.order_id,null);
 }
 
-const {rows:[deliveryCatalog]} = await db.query(
-  'SELECT settings FROM pos_delivery_catalog WHERE restaurant_id=$1',[testId]);
-await db.query("UPDATE pos_delivery_catalog SET settings=(settings-'deliveryArea') || $2::jsonb WHERE restaurant_id=$1",
-  [testId,{zones:['10551']}]);
 paymentRequestId = randomUUID();
 orderToPay = {...deliveryOrder,requestId:paymentRequestId,address:{
   recipient:'Testkunde',street:'Stromstraße 56',city:'Berlin'
 }};
 providerOverrides = {amount:{value:'7.48',currency:'EUR'}};
 providerStatus = 'open';
+const insideAddress = orderToPay.address;
+orderToPay.address = {...insideAddress,street:'Stromstraße 57'};
+assert.equal((await callCheckout('start')).status,409);
+orderToPay.address = insideAddress;
+await db.query("UPDATE pos_delivery_catalog SET settings=jsonb_set(settings,'{minimumCents}','599') WHERE restaurant_id=$1",[testId]);
+assert.equal((await callCheckout('start')).status,409);
+await db.query("UPDATE pos_delivery_catalog SET settings=jsonb_set(settings,'{minimumCents}','500') WHERE restaurant_id=$1",[testId]);
+await db.query("UPDATE pos_delivery_catalog SET settings=jsonb_set(settings,'{feeCents}','120') WHERE restaurant_id=$1",[testId]);
+assert.equal((await callCheckout('start')).status,409);
+orderToPay.expectedTotalCents = 768;
+providerOverrides = {amount:{value:'7.68',currency:'EUR'}};
 assert.equal((await callCheckout('start')).status,201);
 providerStatus = 'paid';
 assert.equal((await callCheckout('webhook')).status,200);
 assert.equal((await callCheckout('webhook')).status,200);
 const paidDelivery = (await callCheckout('status')).data;
 assert.equal(paidDelivery.status,'paid');
-await db.query('UPDATE pos_delivery_catalog SET settings=$2 WHERE restaurant_id=$1',[testId,deliveryCatalog.settings]);
+await db.query("UPDATE pos_delivery_catalog SET settings=jsonb_set(settings,'{feeCents}','100') WHERE restaurant_id=$1",[testId]);
 
 const rememberedCookie = customerCookie;
 assert.equal((await call(customerUrl+'logout',{},false,'POST')).signedIn,false);
@@ -411,7 +420,7 @@ const {rows:kitchenOrders} = await db.query(`SELECT o.id,o.source,o.status,o.cre
 assert.equal(kitchenOrders.length,3);
 for (const state of ['open','preparing']) {
   await kitchen.renderOrderBoard('kueche',testId,{orders:kitchenOrders.map(order=>({...order,status:state}))});
-  for (const [id,label,total] of [[paid.orderId,'Abholung',648],[paidDelivery.orderId,'Lieferung',748]]) {
+  for (const [id,label,total] of [[paid.orderId,'Abholung',648],[paidDelivery.orderId,'Lieferung',768]]) {
     const ticket = kitchen.document.querySelector(`[data-team-order="${id}"]`);
     assert.equal(ticket.querySelector('[data-payment-status]').textContent,'Bezahlt');
     assert.match(ticket.textContent,new RegExp(label));

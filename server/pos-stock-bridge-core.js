@@ -62,6 +62,9 @@ export async function requestPosStockAction(pool,actor,orderId,b){
  const c=await pool.connect();try{await c.query('BEGIN');
  const o=(await c.query('SELECT o.* FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 AND r.company_id=$2 FOR UPDATE OF o',[orderId,actor.company_id])).rows[0];if(!o)fail('Bestellung nicht gefunden',404);
  if(actor.role==='waiter'&&!(await c.query("SELECT 1 FROM dining_tables t JOIN employees e ON (e.id=t.waiter_employee_id OR e.id=ANY(t.waiter_employee_ids)) WHERE t.id=$1 AND e.user_id=$2 AND e.active AND e.restaurant_id=$3",[o.table_id,actor.id,o.restaurant_id])).rowCount)fail('Tisch nicht zugeordnet',403);
+ if(action==='cancel'&&['web_pickup','web_delivery'].includes(o.source)){
+  fail('Bezahlte Onlinebestellungen benötigen einen Storno mit bestätigter Rückerstattung.',409);
+ }
  const pending=(await c.query("SELECT * FROM pos_stock_commands WHERE order_id=$1 AND state='pending'",[o.id])).rows[0];if(pending){if(pending.action!==action||pending.reason!==reason)fail('Eine andere Lagerbuchung läuft bereits');await c.query('COMMIT');return {pending:true,commandId:pending.id}}
  if(action==='finish'||action==='serve'){
   if(!o.table_id||o.source==='center'||o.qr_service_mode==='pickup')fail('Keine Tischbestellung');
