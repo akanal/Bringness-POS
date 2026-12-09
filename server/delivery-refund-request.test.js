@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
-import {submitDeliveryRefund} from './delivery-refund-submit.js';
+import {reconcileDeliveryRefund, submitDeliveryRefund} from './delivery-refund-submit.js';
 import {PGlite} from '@electric-sql/pglite';
 import {migrateDeliveryRefundRequests, reserveDeliveryRefund} from './delivery-refund-request.js';
 
@@ -71,6 +71,28 @@ test('refund reservation enforces tenant, ceiling and immutable request identity
     provider.fetcher = async () => { submissions++; throw Error('timeout'); };
     assert.deepEqual(await submitDeliveryRefund(pool, request, provider), {state: 'submission_unconfirmed'});
     assert.deepEqual(await submitDeliveryRefund(pool, request, provider), {state: 'submission_unconfirmed'});
+    assert.equal(submissions, 2);
+
+    const refund = {
+      id: 're_recovered', paymentId: 'tr_original', status: 'processing',
+      amount: {currency: 'EUR', value: '10.50'}, metadata: {bringnessDeliveryRefund: requestId}
+    };
+    provider.fetcher = async (url, options) => {
+      assert.equal(options.method, undefined);
+      assert.match(url, /refunds\?limit=50$/);
+      return Response.json({_embedded: {refunds: [{...refund, paymentId: 'tr_wrong'}]}});
+    };
+    assert.deepEqual(await reconcileDeliveryRefund(pool, request, provider), {state: 'submission_unconfirmed'});
+    provider.fetcher = async () => Response.json({_embedded: {refunds: [refund]}});
+    assert.deepEqual(await reconcileDeliveryRefund(pool, request, provider),
+      {state: 'processing', refundId: 're_recovered'});
+    provider.fetcher = async (url, options) => {
+      assert.equal(options.method, undefined);
+      assert.match(url, /refunds\/re_recovered$/);
+      return Response.json({...refund, status: 'refunded'});
+    };
+    assert.deepEqual(await reconcileDeliveryRefund(pool, request, provider),
+      {state: 'refunded', refundId: 're_recovered'});
     assert.equal(submissions, 2);
 
   } finally {

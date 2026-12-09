@@ -1,3 +1,4 @@
+import {reconcileDeliveryRefund} from './delivery-refund-submit.js';
 import {readJsonObject} from './http-body.js';
 import {sessionHash} from './shop-account.js';
 import {migrateDeliveryRefundRequests,reserveDeliveryRefund} from './delivery-refund-request.js';
@@ -16,6 +17,7 @@ const routes = new Map([
   ['/api/v1/pos/delivery-portal/pickup-status','pickup'],
   ['/api/v1/pos/delivery-portal/merchant','merchant'],
   ['/api/v1/pos/delivery-portal/refund-request','refund-request'],
+  ['/api/v1/pos/delivery-portal/refund-status','refund-status'],
   ['/api/v1/delivery-portal/availability','availability']
 ]);
 const merchantAccess = `SELECT r.id FROM restaurants r JOIN users u ON u.company_id=r.company_id
@@ -70,7 +72,7 @@ export function createDeliveryPaymentRuntime(db,{enabled=false,origin,restaurant
           onlineDelivery:open && deliveryEnabled && settings.delivery===true && (Boolean(settings.deliveryArea) || settings.zones?.includes(postcode)===true)
         });
       }
-      if (action==='refund-request') {
+      if (action==='refund-request' || action==='refund-status') {
         if (req.method!=='POST') return send(405,{error:'Methode nicht erlaubt.'});
         if (!eligible) return send(404,{error:'Standort nicht verfügbar.'});
         if (req.headers.origin!==new URL(origin).origin) return send(403,{error:'Ungültiger Ursprung.'});
@@ -81,10 +83,15 @@ export function createDeliveryPaymentRuntime(db,{enabled=false,origin,restaurant
           if (![body.orderId,body.requestId].every(value=>typeof value==='string' && idPattern.test(value))) {
             return send(400,{error:'Ungültige Erstattungskennung.'});
           }
-          const {status,...result} = await reserveDeliveryRefund(db,{
+          const scope = {
             orderId:body.orderId.toLowerCase(),requestId:body.requestId.toLowerCase(),
-            restaurantId,sessionHash:sessionHash(token),amountCents:body.amountCents
-          });
+            restaurantId,sessionHash:sessionHash(token)
+          };
+          if (action==='refund-status') {
+            const result = await reconcileDeliveryRefund(db,scope);
+            return send(result.state==='not_found' ? 404 : 200,result);
+          }
+          const {status,...result} = await reserveDeliveryRefund(db,{...scope,amountCents:body.amountCents});
           return send(status,result);
         } catch (error) {
           if (error.status) return send(error.status,{error:error.message});
