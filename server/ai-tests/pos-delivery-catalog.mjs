@@ -247,6 +247,7 @@ await migrateDeliveryCheckout(db);
 const checkoutDb = {query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})};
 let paymentRequestId = randomUUID();
 let providerStatus = 'open';
+let providerOverrides = {};
 let loseCheckoutResponse = true;
 let providerCredential = 'fixture';
 const createKeys = [];
@@ -264,7 +265,8 @@ const checkout = createDeliveryCheckout(checkoutDb,{
     return Response.json({
     id:'tr_'+paymentRequestId.replaceAll('-',''),mode:'live',profileId:'pfl_fixture',status:providerStatus,paidAt:new Date().toISOString(),
     amount:{value:'6.48',currency:'EUR'},metadata:{bringnessDeliveryCheckout:paymentRequestId},
-    _links:{checkout:{href:'https://checkout.mollie.com/fixture'}}
+    _links:{checkout:{href:'https://checkout.mollie.com/fixture'}},
+    ...providerOverrides
     });
   }
 });
@@ -302,6 +304,21 @@ assert.equal((await callCheckout('start',otherCookie)).status,409);
 assert.equal((await callCheckout('status')).data.status,'pending');
 assert.equal((await call(profileUrl,undefined,false)).cards.find(card=>card.id===testId).stamps,0);
 providerStatus = 'paid';
+for (const overrides of [
+  {profileId:'pfl_other'},
+  {amount:{value:'6.49',currency:'EUR'}},
+  {amount:{value:'6.48',currency:'USD'}},
+  {metadata:{bringnessDeliveryCheckout:randomUUID()}},
+  {mode:'test'}
+]) {
+  providerOverrides = overrides;
+  assert.equal((await callCheckout('webhook')).status,503);
+  assert.equal((await callCheckout('status')).status,503);
+  const {rows:[attempt]} = await db.query(
+    'SELECT order_id FROM pos_delivery_checkout_tests WHERE id=$1',[paymentRequestId]);
+  assert.equal(attempt.order_id,null);
+}
+providerOverrides = {};
 assert.equal((await callCheckout('webhook')).status,200);
 const paid = (await callCheckout('status')).data;
 assert.equal(paid.status,'paid');
@@ -328,6 +345,19 @@ assert.equal(cardsByShop.get(other).stamps,0);
 assert.equal(cardsByShop.get(other).target,5);
 
 
+
+for (const status of ['canceled','expired','failed']) {
+  paymentRequestId = randomUUID();
+  orderToPay = {...orderInput,requestId:paymentRequestId};
+  providerStatus = 'open';
+  assert.equal((await callCheckout('start')).status,201);
+  providerStatus = status;
+  assert.equal((await callCheckout('webhook')).status,200);
+  assert.deepEqual((await callCheckout('status')).data,{status});
+  const {rows:[attempt]} = await db.query(
+    'SELECT order_id FROM pos_delivery_checkout_tests WHERE id=$1',[paymentRequestId]);
+  assert.equal(attempt.order_id,null);
+}
 
 const rememberedCookie = customerCookie;
 assert.equal((await call(customerUrl+'logout',{},false,'POST')).signedIn,false);
