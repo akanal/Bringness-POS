@@ -1,3 +1,6 @@
+import {readJsonObject} from './http-body.js';
+import {sessionHash} from './shop-account.js';
+import {migrateDeliveryRefundRequests,reserveDeliveryRefund} from './delivery-refund-request.js';
 import {deliveryOpeningStatus} from './pos-delivery-catalog.js';
 import {createDeliveryCheckout,migrateDeliveryCheckout} from './delivery-checkout.js';
 import {createDeliveryMerchant,migrateDeliveryMerchant} from './delivery-merchant.js';
@@ -12,6 +15,7 @@ const routes = new Map([
   ['/api/v1/delivery-portal/payment-webhook','webhook'],
   ['/api/v1/pos/delivery-portal/pickup-status','pickup'],
   ['/api/v1/pos/delivery-portal/merchant','merchant'],
+  ['/api/v1/pos/delivery-portal/refund-request','refund-request'],
   ['/api/v1/delivery-portal/availability','availability']
 ]);
 const merchantAccess = `SELECT r.id FROM restaurants r JOIN users u ON u.company_id=r.company_id
@@ -31,6 +35,7 @@ export function createDeliveryPaymentRuntime(db,{enabled=false,origin,restaurant
       if (!checkout) return;
       await migrateDeliveryMerchant(db);
       await migrateDeliveryCheckout(db);
+      await migrateDeliveryRefundRequests(db);
       ready = true;
     },
     async handle(req,res) {
@@ -64,6 +69,29 @@ export function createDeliveryPaymentRuntime(db,{enabled=false,origin,restaurant
           onlinePickup:open && settings.pickup===true && settings.postcode===postcode,
           onlineDelivery:open && deliveryEnabled && settings.delivery===true && (Boolean(settings.deliveryArea) || settings.zones?.includes(postcode)===true)
         });
+      }
+      if (action==='refund-request') {
+        if (req.method!=='POST') return send(405,{error:'Methode nicht erlaubt.'});
+        if (!eligible) return send(404,{error:'Standort nicht verfügbar.'});
+        if (req.headers.origin!==new URL(origin).origin) return send(403,{error:'Ungültiger Ursprung.'});
+        const token = /^Bearer ([^\s]{1,512})$/i.exec(req.headers.authorization ?? '')?.[1];
+        if (!token) return send(401,{error:'Bitte anmelden.'});
+        try {
+          const body = await readJsonObject(req,{maxBytes:2048});
+          if (![body.orderId,body.requestId].every(value=>typeof value==='string' && idPattern.test(value))) {
+            return send(400,{error:'Ungültige Erstattungskennung.'});
+          }
+          const {status,...result} = await reserveDeliveryRefund(db,{
+            orderId:body.orderId.toLowerCase(),requestId:body.requestId.toLowerCase(),
+            restaurantId,sessionHash:sessionHash(token),amountCents:body.amountCents
+          });
+          return send(status,result);
+        } catch (error) {
+          if (error.status) return send(error.status,{error:error.message});
+          if (error.message==='UNAUTHORIZED') return send(401,{error:'Bitte anmelden.'});
+          if (error.message==='FORBIDDEN') return send(403,{error:'Nur Inhaber und Administratoren.'});
+          return send(503,{error:'Erstattungsauftrag konnte noch nicht bestätigt werden.'});
+        }
       }
       if (action==='merchant') {
         if (!eligible) return send(404,{error:'Standort nicht verfügbar.'});
