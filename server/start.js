@@ -41,7 +41,7 @@ import {createSandboxWorker,migrateFiskalySandbox,sandboxStatus,requestFiskalySe
 import {createFiskalyTest,migrateFiskalyTest} from './fiskaly-test.js';
 import {createPackageAccess} from './package-access.js';
 import {createWaiterWorkflow,migrateWaiterWorkflow} from './waiter-workflow.js';
-import {migrateTransactionalMail,createMailWorker,createMailStatus} from './transactional-mail.js';
+import {migrateTransactionalMail,createMailWorker,createMailStatus,enqueueMail} from './transactional-mail.js';
 import {createMailComposer} from './mail-composer.js';
 import {renderMailReceipt} from './payment-receipt.js';
 import {createSystemDirectory} from './system-access.js';
@@ -100,7 +100,7 @@ const handleOwnerMfa=createOwnerMfa(platformGatewayPool);
 const shopLegalRuntime=createShopLegalRuntime(platformGatewayPool,{enabled:appMode!=='ai'});
 let shopRegistrationRuntime={migrate:async()=>{},handle:async()=>false};
 if(appMode!=='ai'&&process.env.SHOP_REGISTRATION_ENABLED!=='false'){
-  try{shopRegistrationRuntime=createShopRegistrationRuntime(platformGatewayPool,{enabled:true,publicOrigin:"https://bringness.de"});}
+  try{shopRegistrationRuntime=createShopRegistrationRuntime(platformGatewayPool,{enabled:true,publicOrigin:"https://bringness.de",enqueueMail,providerEnabled:!isolatedPreview()&&['SMTP_HOST','SMTP_USER','SMTP_PASSWORD','SMTP_FROM'].every(key=>process.env[key])});}
   catch{console.error('Shop registration configuration unavailable; registration remains closed.');}
 }
 const shopRuntime=createShopRuntime(platformGatewayPool,{enabled:appMode!=='ai'&&process.env.SHOP_DRAFTS_ENABLED!=='false'});
