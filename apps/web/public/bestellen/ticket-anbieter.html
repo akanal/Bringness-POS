@@ -9,8 +9,8 @@
   <link rel="stylesheet" href="/bestellen/style.css?v=cards-and-search-20261209">
   <link rel="stylesheet" href="/bestellen/tickets-und-karten.css?v=lieferdienst-kopfzeile-20261209">
   <link rel="stylesheet" href="/shop/account-refresh.css">
-  <link rel="stylesheet" href="/bestellen/ticket-anbieter.css">
-  <script type="module" src="/bestellen/ticket-anbieter.js"></script>
+  <link rel="stylesheet" href="/bestellen/ticket-anbieter.css?v=login-controls-20261209">
+  <script type="module" src="/bestellen/ticket-anbieter.js?v=login-controls-20261209"></script>
 </head>
 <body class="ticket-provider-page">
   <header class="provider-header">
@@ -23,11 +23,13 @@
         <p>Für Betriebe mit Bringness-Händlerfreigabe.</p>
         <p id="ticket-provider-status" role="status"></p>
         <div id="ticket-provider-login"></div>
-        <div class="provider-help">
-          <a href="mailto:info@bringness.de?subject=Tickets%20und%20Karten%20%E2%80%93%20Passworthilfe">Passwort vergessen?</a>
-          <a href="mailto:info@bringness.de?subject=Tickets%20und%20Karten%20%E2%80%93%20Anbieterregistrierung">Registrierung anfragen</a>
-          <p>Die Links öffnen dein E-Mail-Programm.</p>
-        </div>
+        <template id="ticket-provider-actions">
+          <div class="provider-actions">
+            <a href="mailto:info@bringness.de?subject=Tickets%20und%20Karten%20%E2%80%93%20Passworthilfe" class="provider-password-request">Passwort anfordern</a>
+            <a href="mailto:info@bringness.de?subject=Tickets%20und%20Karten%20%E2%80%93%20Anbieterregistrierung" class="provider-registration">Registrierung anfordern</a>
+          </div>
+          <p class="provider-help">Die beiden Anfragen öffnen dein E-Mail-Programm.</p>
+        </template>
         <noscript>Für die Anmeldung ist JavaScript erforderlich.</noscript>
       </div>
       <div class="provider-art" aria-hidden="true"></div>
