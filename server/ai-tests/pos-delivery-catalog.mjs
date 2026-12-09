@@ -10,6 +10,7 @@ const db = new PGlite();
 await db.exec(`
   CREATE TABLE orders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),restaurant_id uuid,source text,status text,
     created_at timestamptz DEFAULT now(),total_cents int,guest_request_id uuid,qr_service_mode text);
+  CREATE TABLE payments(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),order_id uuid,method text,amount_cents integer);
   CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text);
   CREATE TABLE categories(id uuid PRIMARY KEY,restaurant_id uuid,name text,active boolean,sort_order int);
   CREATE TABLE products(id uuid PRIMARY KEY,restaurant_id uuid,category_id uuid,name text,description text,
@@ -104,7 +105,6 @@ const testId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
 await db.exec(`
   CREATE TABLE order_items(order_id uuid,product_id uuid,product_name_snapshot text,unit_price_cents int,tax_rate_snapshot numeric,quantity int);
   CREATE TABLE pos_deposit_lines(order_id uuid,product_id uuid,label text,unit_cents int,tax_rate numeric,quantity int);
-  ALTER TABLE pos_deposit_rules ADD COLUMN label text DEFAULT 'Flasche', ADD COLUMN tax_rate numeric DEFAULT 19;
 `);
 await migrateOrderNumbers({query:sql=>db.exec(sql)});
 await db.query("INSERT INTO restaurants VALUES ($1,$2,'Bringness Testbetrieb')",[testId,companyId]);
@@ -228,6 +228,186 @@ assert.deepEqual(await call(rewardUrl,{restaurantId:testId,code:issuedReward.cod
   {status:200,reward:'Ein Getränk',alreadyRedeemed:true});
 assert.equal((await call(profileUrl,undefined,false)).cards[0].stamps,0);
 assert.equal((await call(customerUrl+'reward',rewardPayload,false,'POST')).status,409);
+await db.exec(`
+  ALTER TABLE pos_deposit_rules ADD COLUMN label text DEFAULT 'Flasche';
+  ALTER TABLE pos_deposit_rules ADD COLUMN tax_rate numeric DEFAULT 19;
+  CREATE TABLE companies(id uuid PRIMARY KEY,name text);
+  CREATE TABLE company_billing_profiles(company_id uuid,company_name text,street text,postal_code text,city text,vat_id text);
+  CREATE SEQUENCE receipt_number_seq;
+  CREATE TABLE receipts(order_id uuid PRIMARY KEY,receipt_number text,fiscal_status text,merchant_snapshot jsonb);
+  CREATE TABLE center_mollie_credentials(restaurant_id uuid,token_envelope text,organization_id text,profile_id text,verified_at timestamptz);
+  CREATE TABLE pos_delivery_merchants(restaurant_id uuid,organization_id text,profile_id text,verified_at timestamptz);
+`);
+await db.query("INSERT INTO companies VALUES($1,'Testbetrieb')",[companyId]);
+await db.query("UPDATE restaurants SET company_id=$1 WHERE id=$2",[companyId,testId]);
+await db.query("INSERT INTO center_mollie_credentials VALUES($1,'fixture','org_fixture','pfl_fixture',now())",[testId]);
+await db.query("INSERT INTO pos_delivery_merchants VALUES($1,'org_fixture','pfl_fixture',now())",[testId]);
+const {createDeliveryCheckout,migrateDeliveryCheckout} = await import('../delivery-checkout.js');
+await migrateDeliveryCheckout(db);
+const checkoutDb = {query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})};
+const {createCashClosing,migrateCashClosing} = await import('../cash-closing.js');
+await db.exec(`CREATE TABLE pos_trade_sales(order_id uuid PRIMARY KEY);
+  CREATE TABLE pos_deposit_returns(session_id uuid,credited_order_id uuid,amount_cents integer);`);
+await migrateCashClosing({query:sql=>db.exec(sql)});
+const cashSessionId = randomUUID();
+await db.query('INSERT INTO pos_cash_sessions(id,restaurant_id,opening_cents,opened_by) VALUES($1,$2,5000,$3)',
+  [cashSessionId,testId,ownerId]);
+const cashClosing = createCashClosing(checkoutDb,async()=>({id:ownerId,company_id:companyId,role:'owner'}));
+let paymentRequestId = randomUUID();
+let providerStatus = 'open';
+let providerOverrides = {};
+let loseCheckoutResponse = true;
+let providerCredential = 'fixture';
+const createKeys = [];
+const checkout = createDeliveryCheckout(checkoutDb,{
+  idPattern:/^[a-f0-9-]{36}$/i,postcodePattern:/^\d{5}$/,origin:'https://bringness.de',
+  liveRestaurantId:testId,deliveryFeeTaxRate:19,mode:'live',
+  locateAddress:async ({street})=>[13.34,52.53+(street.endsWith('57') ? 3.01 : 2.99)/111.1949266],
+  withToken:async (_db,_restaurant,operation)=>operation(providerCredential,'fixture'),
+  fetcher:async (_url,options) => {
+    if (options.method==='POST') {
+      createKeys.push(options.headers['idempotency-key']);
+      if (loseCheckoutResponse) {
+        loseCheckoutResponse = false;
+        throw Error('simulated lost checkout response');
+      }
+    }
+    return Response.json({
+    id:'tr_'+paymentRequestId.replaceAll('-',''),mode:'live',profileId:'pfl_fixture',status:providerStatus,paidAt:new Date().toISOString(),
+    amount:{value:'6.48',currency:'EUR'},metadata:{bringnessDeliveryCheckout:paymentRequestId},
+    _links:{checkout:{href:'https://checkout.mollie.com/fixture'}},
+    ...providerOverrides
+    });
+  }
+});
+await db.query("INSERT INTO pos_delivery_catalog(restaurant_id,settings) VALUES($1,$2)",[other,{
+  enabled:true,loyalty:{target:5,reward:'Eigene Prämie'}
+}]);
+assert.equal((await call(customerUrl+'stamp-card',{id:other},false,'POST')).status,200);
+let orderToPay = {...orderInput,requestId:paymentRequestId};
+async function callCheckout(action,cookie=customerCookie) {
+  const start = action==='start';
+  const webhook = action==='webhook';
+  const req = Readable.from(start ? [Buffer.from(JSON.stringify(orderToPay))] :
+    webhook ? [Buffer.from('id=tr_'+paymentRequestId.replaceAll('-',''))] : []);
+  req.method = start || webhook ? 'POST' : 'GET';
+  req.headers = start ? {'content-type':'application/json',cookie} :
+    webhook ? {'content-type':'application/x-www-form-urlencoded'} : {authorization:'Bearer '+paymentRequestId};
+  return checkout(req,(status,data)=>({status,data}),action);
+}
+assert.equal((await callCheckout('start','')).status,401);
+orderToPay.expectedTotalCents--;
+assert.equal((await callCheckout('start')).status,409);
+orderToPay.expectedTotalCents++;
+assert.equal((await callCheckout('start')).status,202);
+providerCredential = 'rotated';
+assert.equal((await callCheckout('start')).status,202);
+assert.deepEqual(createKeys,[paymentRequestId]);
+providerCredential = 'fixture';
+await db.query("UPDATE pos_delivery_checkout_tests SET create_started_at=now()-interval '11 minutes' WHERE id=$1",[paymentRequestId]);
+assert.equal((await callCheckout('start')).status,202);
+assert.deepEqual(createKeys,[paymentRequestId]);
+await db.query("UPDATE pos_delivery_checkout_tests SET create_started_at=now() WHERE id=$1",[paymentRequestId]);
+assert.equal((await callCheckout('start')).status,201);
+assert.deepEqual(createKeys,[paymentRequestId,paymentRequestId]);
+assert.equal((await callCheckout('start',otherCookie)).status,409);
+assert.equal((await callCheckout('status')).data.status,'pending');
+assert.equal((await call(profileUrl,undefined,false)).cards.find(card=>card.id===testId).stamps,0);
+providerStatus = 'paid';
+for (const overrides of [
+  {profileId:'pfl_other'},
+  {amount:{value:'6.49',currency:'EUR'}},
+  {amount:{value:'6.48',currency:'USD'}},
+  {metadata:{bringnessDeliveryCheckout:randomUUID()}},
+  {mode:'test'}
+]) {
+  providerOverrides = overrides;
+  assert.equal((await callCheckout('webhook')).status,503);
+  assert.equal((await callCheckout('status')).status,503);
+  const {rows:[attempt]} = await db.query(
+    'SELECT order_id FROM pos_delivery_checkout_tests WHERE id=$1',[paymentRequestId]);
+  assert.equal(attempt.order_id,null);
+}
+providerOverrides = {};
+assert.equal((await callCheckout('webhook')).status,200);
+const paid = (await callCheckout('status')).data;
+assert.equal(paid.status,'paid');
+assert.equal(paid.fulfillmentStatus,'open');
+assert.equal((await callCheckout('webhook')).status,200);
+assert.deepEqual((await callCheckout('status')).data,paid);
+assert.equal((await call(profileUrl,undefined,false)).cards.find(card=>card.id===testId).stamps,1);
+assert.equal((await call(profileUrl,undefined,false,'GET',otherCookie)).orders.length,0);
+const {rows:[accounting]} = await db.query(`SELECT
+  (SELECT count(*)::int FROM receipts WHERE order_id=$1) AS receipts,
+  (SELECT count(*)::int FROM payments WHERE order_id=$1 AND method='mollie_delivery') AS payments,
+  (SELECT count(*)::int FROM pos_cash_payments cp JOIN payments p ON p.id=cp.payment_id WHERE p.order_id=$1 AND cp.session_id=$2) AS journal`,
+  [paid.orderId,cashSessionId]);
+assert.deepEqual(accounting,{receipts:1,payments:1,journal:1});
+let cashReport;
+await cashClosing({method:'GET',url:'/api/v1/cash-sessions?restaurantId='+testId},{
+  writeHead(status){assert.equal(status,200);},
+  end(body){cashReport=JSON.parse(body).sessions[0];}
+});
+assert.equal(cashReport.expectedCents,5000);
+assert.deepEqual(cashReport.payments,[{method:'mollie_delivery',mode:'retail',amount_cents:648}]);
+
+await db.query("UPDATE pos_delivery_catalog SET settings=settings-'loyalty' WHERE restaurant_id=$1",[testId]);
+paymentRequestId = randomUUID();
+orderToPay = {...orderInput,requestId:paymentRequestId};
+providerStatus = 'open';
+assert.equal((await callCheckout('start')).status,201);
+providerStatus = 'paid';
+assert.equal((await callCheckout('webhook')).status,200);
+const paidWithoutStamp = (await callCheckout('status')).data;
+assert.equal(paidWithoutStamp.status,'paid');
+const profileAfterPause = await call(profileUrl,undefined,false);
+assert.ok(profileAfterPause.orders.some(order => order.id===paidWithoutStamp.orderId));
+assert.equal(profileAfterPause.cards.find(card=>card.id===testId).stamps,1);
+const cardsByShop = new Map((await call(profileUrl,undefined,false)).cards.map(card=>[card.id,card]));
+assert.equal(cardsByShop.get(testId).stamps,1);
+assert.equal(cardsByShop.get(other).stamps,0);
+assert.equal(cardsByShop.get(other).target,5);
+
+
+
+for (const status of ['canceled','expired','failed']) {
+  paymentRequestId = randomUUID();
+  orderToPay = {...orderInput,requestId:paymentRequestId};
+  providerStatus = 'open';
+  assert.equal((await callCheckout('start')).status,201);
+  providerStatus = status;
+  assert.equal((await callCheckout('webhook')).status,200);
+  assert.deepEqual((await callCheckout('status')).data,{status});
+  const {rows:[attempt]} = await db.query(
+    'SELECT order_id FROM pos_delivery_checkout_tests WHERE id=$1',[paymentRequestId]);
+  assert.equal(attempt.order_id,null);
+}
+
+paymentRequestId = randomUUID();
+orderToPay = {...deliveryOrder,requestId:paymentRequestId,address:{
+  recipient:'Testkunde',street:'Stromstraße 56',city:'Berlin'
+}};
+providerOverrides = {amount:{value:'7.48',currency:'EUR'}};
+providerStatus = 'open';
+const insideAddress = orderToPay.address;
+orderToPay.address = {...insideAddress,street:'Stromstraße 57'};
+assert.equal((await callCheckout('start')).status,409);
+orderToPay.address = insideAddress;
+await db.query("UPDATE pos_delivery_catalog SET settings=jsonb_set(settings,'{minimumCents}','599') WHERE restaurant_id=$1",[testId]);
+assert.equal((await callCheckout('start')).status,409);
+await db.query("UPDATE pos_delivery_catalog SET settings=jsonb_set(settings,'{minimumCents}','500') WHERE restaurant_id=$1",[testId]);
+await db.query("UPDATE pos_delivery_catalog SET settings=jsonb_set(settings,'{feeCents}','120') WHERE restaurant_id=$1",[testId]);
+assert.equal((await callCheckout('start')).status,409);
+orderToPay.expectedTotalCents = 768;
+providerOverrides = {amount:{value:'7.68',currency:'EUR'}};
+assert.equal((await callCheckout('start')).status,201);
+providerStatus = 'paid';
+assert.equal((await callCheckout('webhook')).status,200);
+assert.equal((await callCheckout('webhook')).status,200);
+const paidDelivery = (await callCheckout('status')).data;
+assert.equal(paidDelivery.status,'paid');
+await db.query("UPDATE pos_delivery_catalog SET settings=jsonb_set(settings,'{feeCents}','100') WHERE restaurant_id=$1",[testId]);
+
 const rememberedCookie = customerCookie;
 assert.equal((await call(customerUrl+'logout',{},false,'POST')).signedIn,false);
 assert.match(customerCookieHeader,/Max-Age=0/);
@@ -242,11 +422,87 @@ const guestOrder = await call(testOrderUrl,guestInput,false,'POST',null,guestHea
 assert.equal(guestOrder.status,201);
 assert.deepEqual(await call(testOrderUrl,guestInput,false,'POST',null,guestHeaders),{...guestOrder,status:200});
 assert.equal((await db.query('SELECT count(*)::int AS count FROM storefront_customer_orders WHERE order_id=$1',[guestOrder.orderId])).rows[0].count,0);
-await db.close();
 console.log('POS delivery catalogue: defaults, tenant, revision, mode rules, live prices and stock passed.');
 
 const {readFileSync} = await import('node:fs');
 const {JSDOM} = await import('jsdom');
+const kitchen = new JSDOM('<body data-pos-view="kueche"><input id="restaurant"><div id="moduleBody"></div></body>',
+  {runScripts:'outside-only'}).window;
+kitchen.document.getElementById('restaurant').value = testId;
+const appSource = readFileSync(new URL('../../apps/web/public/pos/app.js',import.meta.url),'utf8');
+const board = appSource.slice(appSource.indexOf('function isCurrentOrderBoard('),appSource.indexOf('function updateHeaderClock('));
+kitchen.eval("const $=id=>document.getElementById(id),esc=s=>String(s??''),euro=n=>String(n);let kitchenBoardSignature='',kitchenSoundEnabled=false;const trackKitchenOrders=()=>{},kitchenActionsInFlight=new Set();"+board);
+const {rows:kitchenOrders} = await db.query(`SELECT o.id,o.source,o.status,o.created_at,o.total_cents,
+  o.delivery_test_address delivery_address,
+  EXISTS (SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.method='mollie_delivery' AND p.amount_cents=o.total_cents) online_paid,
+  (SELECT json_agg(json_build_object('name',i.product_name_snapshot,'quantity',i.quantity))
+     FROM order_items i WHERE i.order_id=o.id) items
+  FROM orders o WHERE o.restaurant_id=$1 AND o.id=ANY($2::uuid[])`,
+  [testId,[paid.orderId,paidDelivery.orderId,order.orderId]]);
+assert.equal(kitchenOrders.length,3);
+for (const state of ['open','preparing']) {
+  await kitchen.renderOrderBoard('kueche',testId,{orders:kitchenOrders.map(order=>({...order,status:state}))});
+  for (const [id,label,total] of [[paid.orderId,'Abholung',648],[paidDelivery.orderId,'Lieferung',768]]) {
+    const ticket = kitchen.document.querySelector(`[data-team-order="${id}"]`);
+    assert.equal(ticket.querySelector('[data-payment-status]').textContent,'Bezahlt');
+    assert.match(ticket.textContent,new RegExp(label));
+    assert.match(ticket.textContent,/2 × Getränk/);
+    assert.match(ticket.textContent,/2 × Pfand/);
+    assert.equal(ticket.querySelector('.kitchenfoot strong').textContent,String(total));
+  }
+  assert.equal(kitchen.document.querySelectorAll('[data-payment-status="paid"]').length,2);
+}
+assert.equal(kitchen.document.querySelectorAll('[data-online-refund]').length,0);
+kitchen.document.body.dataset.posView='bestellungen';
+await kitchen.renderOrderBoard('bestellungen',testId,{orders:kitchenOrders});
+assert.equal(kitchen.document.querySelectorAll('[data-online-refund]').length,2);
+const refundButton=kitchen.document.querySelector(`[data-online-refund="${paid.orderId}"]`);
+const refundCalls=[];
+const refundMessages=[];
+const requestId=randomUUID();
+let refundState='no_request';
+kitchen.alert=message=>refundMessages.push(message);
+kitchen.api=async (path,options)=>{
+  const url=new URL(path,'https://bringness.de');
+  const action=url.pathname.split('/').at(-1);
+  const input=JSON.parse(options.body);
+  refundCalls.push(action);
+  assert.equal(options.method,'POST');
+  assert.equal(url.searchParams.get('restaurantId'),testId);
+  assert.equal(input.orderId,paid.orderId);
+  if(action==='refund-status')return refundState==='refunded'
+    ?{state:refundState,creditReceipt:{receiptNumber:'ST-TEST-1'}}
+    :{state:refundState,requestId};
+  if(action==='refund-request'){
+    assert.equal(input.amountCents,648);
+    assert.match(input.requestId,/^[a-f0-9-]{36}$/i);
+    refundState='reserved';
+    return {state:refundState,requestId};
+  }
+  assert.equal(action,'refund-submit');
+  assert.equal(input.requestId,requestId);
+  refundState='submission_unconfirmed';
+  return {state:refundState};
+};
+kitchen.confirm=message=>{assert.match(message,/648/);return false;};
+await refundButton.onclick();
+assert.deepEqual(refundCalls,['refund-status']);
+assert.equal(refundButton.disabled,false);
+kitchen.confirm=()=>true;
+await refundButton.onclick();
+assert.deepEqual(refundCalls,['refund-status','refund-status','refund-request','refund-submit']);
+assert.match(refundMessages.at(-1),/ungeklärt/);
+await refundButton.onclick();
+assert.equal(refundCalls.filter(action=>action==='refund-submit').length,1);
+refundState='refunded';
+await refundButton.onclick();
+assert.match(refundMessages.at(-1),/ST-TEST-1/);
+assert.equal(refundCalls.filter(action=>action==='refund-request').length,1);
+assert.equal(refundCalls.filter(action=>action==='refund-submit').length,1);
+console.log('POS refund browser DOM: confirmation, single submission, status recovery and counter receipt passed.');
+kitchen.close();
+await db.close();
+
 const storefront = path => readFileSync(new URL('../../apps/web/public/bestellen/'+path,import.meta.url),'utf8');
 const {window} = new JSDOM(storefront('index.html'),{
   url:'https://bringness.de/bestellen/?mode=delivery&postcode=10551&restaurant='+restaurantId,

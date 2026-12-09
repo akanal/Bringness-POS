@@ -148,7 +148,7 @@ function showAddTableForm(restaurantId){
  $("saveNewTable").onclick=async()=>{const name=$("newTableName").value.trim(),area=$("newTableArea").value.trim()||"Innen";if(!name)return alert((window.placeCopy||String)("Bitte Tischname eingeben."));try{await api("/tables",{method:"POST",body:JSON.stringify({restaurantId,name,area})});await renderTableDashboard(restaurantId)}catch(e){alert(e.message)}};
 }
 async function openTableDetails(t,restaurantId){
- const host=$("tableFeedback"),j=await api("/tables/"+encodeURIComponent(t.id)+"/details"),orders=(j.orders||[]).filter(o=>o.status!=="cancelled"&&(o.status!=="paid"||(o.qr_service_mode==="pickup"&&!o.pickup_collected_at))),open=orders.filter(o=>!["paid","cancelled"].includes(o.status)),amount=open.reduce((sum,o)=>sum+Number(o.total_cents||0),0);
+ const host=$("tableFeedback"),j=await api("/tables/"+encodeURIComponent(t.id)+"/details"),orders=(j.orders||[]).filter(o=>o.status!=="cancelled"&&(o.status!=="paid"||(o.qr_service_mode==="pickup"&&!o.pickup_collected_at))),open=orders.filter(o=>!["paid","cancelled","collected","delivered"].includes(o.status)),amount=open.reduce((sum,o)=>sum+Number(o.total_cents||0),0);
  host.innerHTML='<div class="tabledetail"><h3>'+esc((window.placeLabel||String)(t.name))+' · '+esc(t.area||"Innen")+'</h3><p>'+open.length+' offene Bestellungen · <b>'+euro(amount)+(window.placeCopy||String)('</b> offen</p><div class="tabledetailactions"><button class="primary" data-table-action="order">＋ Bestellung aufnehmen</button><button data-table-action="settle" >Tisch abrechnen</button><button data-table-action="addtable">＋ Tisch hinzufügen</button><button data-table-action="qr">▦ Tisch-QR</button><button data-table-action="delete" >🗑 Tisch löschen</button><button data-table-action="open">Besetzt</button><button data-table-action="reserved">Reserviert</button><button data-table-action="free" ')+(open.length?'disabled title="Offene Bestellungen zuerst abschließen"':'')+'>Freigeben</button><button data-table-action="close">Schließen</button></div><div id="tableOrderDetails">'+(orders.length?orders.map(o=>'<div class="tableorder"><b>Bestellung #'+esc((o.pickup_number?String(o.pickup_number).padStart(3,'0'):o.id.slice(0,8)))+' · '+euro(o.total_cents)+'</b><br><small>'+esc(o.status)+' · '+new Date(o.created_at).toLocaleString("de-DE",{hourCycle:'h23'})+'</small><p>'+(o.source==='qr'&&o.qr_service_mode==='pickup'&&!o.qr_ready_at&&!o.pickup_collected_at?'<button class="primary" data-table-collection-ready="'+esc(o.id)+'" data-collected="false">Abholbereit – Gast benachrichtigen</button>':o.source==='qr'&&o.qr_service_mode==='pickup'&&o.qr_ready_at&&!o.pickup_collected_at?'<span>Abholbereit · Gast benachrichtigt</span>':'')+o.items.map(i=>esc(i.quantity)+' × '+esc(i.name)).join("<br>")+'</p></div>').join(""):(window.placeCopy||String)('<p class="muted">Keine offenen Bestellungen für diesen Tisch.</p>'))+(window.placeCopy||String)('</div><p class="muted">Gastbestellungen über den Tisch-QR erscheinen automatisch in der Bestellübersicht und können am Tisch abgerechnet werden.</p></div>');
  host.querySelectorAll('[data-table-collection-ready]').forEach(button=>button.onclick=async()=>{button.disabled=true;try{await api('/orders/'+encodeURIComponent(button.dataset.tableCollectionReady)+'/collection-ready',{method:'POST'});await openTableDetails(t,restaurantId)}catch(error){host.querySelector('.tabledetail>p').textContent=error.message;button.disabled=false}});
  host.scrollIntoView({behavior:"smooth",block:"nearest"});
@@ -230,7 +230,7 @@ function visibleBoardOrders(orders = [], view) {
  return orders.filter(order => {
   if(view==="bestellungen")return true;
   if(isTableServiceOrder(order)&&["ready","served"].includes(order.status))return false;
-  return !order.qr_ready_at&&(!["paid","cancelled"].includes(order.status)||
+  return !order.qr_ready_at&&(!["paid","cancelled","collected","delivered"].includes(order.status)||
    order.source==="qr"&&order.qr_service_mode==="pickup"&&order.status==="paid");
  }).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)||a.id.localeCompare(b.id));
 }
@@ -239,12 +239,21 @@ async function renderOrderBoard(view,restaurantId,prefetched){
  if(!isCurrentOrderBoard(view,restaurantId,body))return;
  const orders=visibleBoardOrders(j.orders,view);
  kitchenBoardSignature=JSON.stringify({view,restaurantId,orders});if(view==="kueche")trackKitchenOrders(restaurantId,orders,false);
- const statusNames={open:"Neu",kitchen:"Bestätigt",preparing:"In Zubereitung",ready:"Abholbereit",served:"Serviert",paid:"Bezahlt",cancelled:"Storniert"};
+ const statusNames={open:"Neu",kitchen:"Bestätigt",preparing:"In Zubereitung",ready:"Abholbereit",collected:"Abgeholt",dispatched:"Unterwegs",delivered:"Zugestellt",served:"Serviert",paid:"Bezahlt",cancelled:"Storniert"};
  const collectionButton=o=>o.source==="qr"&&o.qr_service_mode==="pickup"&&!o.qr_ready_at&&!o.pickup_collected_at&&o.status!=="cancelled"?'<button class="primary" data-collection-ready="'+esc(o.id)+'" data-collected="false">Abholbereit</button>':"";
  const isKitchen=view==="kueche";
  const isPickup=o=>o.source==="qr"&&o.qr_service_mode==="pickup";
  const acceptButton=o=>'<button type="button" data-kitchen-accept="'+esc(o.id)+'">Annehmen</button>';
+ const onlineOrder=o=>o.source==="web_delivery"||o.source==="web_pickup";
+ const deliveryStatusButton=(o,status,label)=>'<button type="button" class="primary" data-online-order="'+esc(o.id)+'" data-online-status="'+status+'">'+label+'</button>';
  const buttons=o=>{
+  if(onlineOrder(o)){
+   if(o.status==="open"||o.status==="kitchen")return acceptButton(o);
+   if(o.status==="preparing")return deliveryStatusButton(o,"ready",o.source==="web_delivery"?"Bereit zur Auslieferung":"Abholbereit");
+   if(o.status==="ready")return o.source==="web_delivery"?deliveryStatusButton(o,"dispatched","Unterwegs"):deliveryStatusButton(o,"collected","Abgeholt");
+   if(o.status==="dispatched")return deliveryStatusButton(o,"delivered","Zugestellt");
+   return "";
+  }
   if(o.source==="shop_pickup_test"){
    if(o.pickup_collected_at||o.status==="cancelled")return "";
    if(!o.qr_ready_at)return '<button type="button" class="primary" data-collection-ready="'+esc(o.id)+'">'+(o.qr_service_mode==="pickup"?"Abholbereit":"Lieferbereit")+'</button>';
@@ -260,7 +269,7 @@ async function renderOrderBoard(view,restaurantId,prefetched){
   return (o.status==='open'?'<button data-stock-status="kitchen" data-order="'+esc(o.id)+'">Annehmen</button>':o.status==='kitchen'?'<button data-stock-status="preparing" data-order="'+esc(o.id)+'">Zubereitung starten</button>':'')+(!['paid','cancelled'].includes(o.status)?'<button data-stock-status="cancelled" data-order="'+esc(o.id)+'">Stornieren</button>':'')+collectionButton(o);
  };
  if(view==='kueche')window.bnTeamPos?.preserveKitchenFocus(restaurantId);
- body.innerHTML='<div class="kitchenbar"><b>'+orders.length+' '+(view==="kueche"?"aktive Küchenbestellungen":"Bestellungen")+'</b><span class="kitchenautorefresh">● Live · automatisch alle 12 Sek.</span>'+(view==="kueche"?'<button id="kitchenSound" type="button" aria-pressed="'+kitchenSoundEnabled+'">'+(kitchenSoundEnabled?"🔔 Signal an":"🔕 Signal aus")+'</button>':"")+'</div><div class="kitchengrid">'+(orders.map((o,position)=>'<article data-team-order="'+esc(o.id)+'" class="kitchenticket '+esc(o.status)+(o.source==="shop_pickup_test"?" kitchen-online-order":"")+'"><div class="kitchentickethead"><span class="kitchenstatus">'+(o.pickup_collected_at?"Abgeholt":o.qr_ready_at?"Abholbereit":view==="kueche"?String(position+1)+". Bestellung":esc(statusNames[o.status]||o.status))+'</span><strong>#'+esc((o.pickup_number?String(o.pickup_number).padStart(3,'0'):o.id.slice(0,8)))+'</strong></div><h3>'+esc(o.source==="shop_pickup_test"?"Liefershop":o.table_name?(window.placeLabel||String)(o.table_name):"Theke")+'</h3><p class="muted">'+esc(o.table_area||"")+' · '+(o.source==="shop_pickup_test"?(o.qr_service_mode==="pickup"?"Online-Bestellung · Testabholung · unbezahlt":"Online-Bestellung · Testlieferung · unbezahlt"):o.source==="qr"?"QR-Bestellung":"Mitarbeiter / Kasse")+'</p><p class="kitchentime">'+new Date(o.created_at).toLocaleString("de-DE",{hourCycle:'h23'})+'</p><div class="kitchenitems">'+(o.items||[]).map(i=>'<div><b>'+esc(i.quantity)+' ×</b> '+esc(i.name)+(i.note?'<small> · '+esc(i.note)+'</small>':"")+(i.extras?.length?'<small> · '+i.extras.map(x=>esc(x.name)).join(", ")+'</small>':"")+'</div>').join("")+'</div><div class="kitchenfoot"><strong>'+euro(o.total_cents)+'</strong>'+buttons(o)+'</div></article>').join("")||'<p class="muted">Zurzeit keine Bestellungen.</p>')+'</div><p id="kitchenMessage" role="status"></p>';
+ body.innerHTML='<div class="kitchenbar"><b>'+orders.length+' '+(view==="kueche"?"aktive Küchenbestellungen":"Bestellungen")+'</b><span class="kitchenautorefresh">● Live · automatisch alle 12 Sek.</span>'+(view==="kueche"?'<button id="kitchenSound" type="button" aria-pressed="'+kitchenSoundEnabled+'">'+(kitchenSoundEnabled?"🔔 Signal an":"🔕 Signal aus")+'</button>':"")+'</div><div class="kitchengrid">'+(orders.map((o,position)=>'<article data-team-order="'+esc(o.id)+'" class="kitchenticket '+esc(o.status)+(o.source==="shop_pickup_test"||onlineOrder(o)?" kitchen-online-order":"")+'"><div class="kitchentickethead"><span class="kitchenstatus">'+(o.pickup_collected_at?"Abgeholt":o.qr_ready_at?"Abholbereit":view==="kueche"?String(position+1)+". Bestellung":esc(statusNames[o.status]||o.status))+'</span>'+(onlineOrder(o)&&o.online_paid===true?'<span class="kitchenstatus" data-payment-status="paid">Bezahlt</span>':"")+'<strong>#'+esc((o.pickup_number?String(o.pickup_number).padStart(3,'0'):o.id.slice(0,8)))+'</strong></div><h3>'+esc(o.source==="shop_pickup_test"||onlineOrder(o)?"Liefershop":o.table_name?(window.placeLabel||String)(o.table_name):"Theke")+'</h3><p class="muted">'+esc(o.table_area||"")+' · '+(onlineOrder(o)?(o.source==="web_delivery"?"Online-Bestellung · Lieferung":"Online-Bestellung · Abholung"):o.source==="shop_pickup_test"?(o.qr_service_mode==="pickup"?"Online-Bestellung · Testabholung · unbezahlt":"Online-Bestellung · Testlieferung · unbezahlt"):o.source==="qr"?"QR-Bestellung":"Mitarbeiter / Kasse")+'</p>'+(o.delivery_address?'<p>'+esc([o.delivery_address.recipient,o.delivery_address.street,o.delivery_address.postcode+" "+o.delivery_address.city].join(" · "))+'</p>':"")+'<p class="kitchentime">'+new Date(o.created_at).toLocaleString("de-DE",{hourCycle:'h23'})+'</p><div class="kitchenitems">'+(o.items||[]).map(i=>'<div><b>'+esc(i.quantity)+' ×</b> '+esc(i.name)+(i.note?'<small> · '+esc(i.note)+'</small>':"")+(i.extras?.length?'<small> · '+i.extras.map(x=>esc(x.name)).join(", ")+'</small>':"")+'</div>').join("")+'</div><div class="kitchenfoot"><strong>'+euro(o.total_cents)+'</strong>'+buttons(o)+(view==="bestellungen"&&onlineOrder(o)&&o.online_paid===true?'<button type="button" data-online-refund="'+esc(o.id)+'">Online-Erstattung</button>':"")+'</div></article>').join("")||'<p class="muted">Zurzeit keine Bestellungen.</p>')+'</div><p id="kitchenMessage" role="status"></p>';
  if(view==='kueche')window.bnTeamPos?.mountKitchen(body,restaurantId,orders);
  if(view==="kueche")body.querySelector("#kitchenSound").onclick=()=>{kitchenSoundEnabled=!kitchenSoundEnabled;localStorage.setItem("bringness-kitchen-sound",kitchenSoundEnabled?"yes":"no");const btn=body.querySelector("#kitchenSound");btn.textContent=kitchenSoundEnabled?"🔔 Signal an":"🔕 Signal aus";btn.setAttribute("aria-pressed",String(kitchenSoundEnabled));if(kitchenSoundEnabled)kitchenChime()};
  const changeStatus=(id,status,reason)=>api("/orders/"+encodeURIComponent(id)+"/status",{
@@ -283,6 +292,53 @@ async function renderOrderBoard(view,restaurantId,prefetched){
    button.disabled=false;
   }
  }
+ body.querySelectorAll("[data-online-refund]").forEach(button=>button.onclick=async()=>{
+  const order=orders.find(o=>o.id===button.dataset.onlineRefund);
+  if(!order||kitchenActionsInFlight.has(order.id))return;
+  kitchenActionsInFlight.add(order.id);
+  button.disabled=true;
+  const callRefund=(action,body)=>api("/pos/delivery-portal/refund-"+action+"?restaurantId="+encodeURIComponent(restaurantId),{
+   method:"POST",body:JSON.stringify({orderId:order.id,...body})
+  });
+  const labels={
+   queued:"Mollie hat die Rückzahlung vorgemerkt.",pending:"Die Rückzahlung ist bei Mollie offen.",
+   processing:"Mollie bearbeitet die Rückzahlung.",failed:"Mollie meldet die Rückzahlung als fehlgeschlagen.",
+   canceled:"Die Rückzahlung wurde abgebrochen.",submission_unconfirmed:"Die Rückzahlung ist noch ungeklärt. Öffne Online-Erstattung erneut, um ihren Status zu prüfen.",
+   limit_changed:"Der erstattbare Betrag hat sich geändert. Die vollständige Rückzahlung wurde nicht ausgelöst.",
+   full_refund_required:"Hier ist nur eine vollständige Rückzahlung möglich.",
+   receipt_review_required:"Die Belegpositionen müssen geprüft werden. Es wurde keine Rückzahlung ausgelöst."
+  };
+  try{
+   let result=await callRefund("status");
+   if(!isCurrentOrderBoard(view,restaurantId,body))return;
+   if(result.state==="no_request"||result.state==="reserved"){
+    if(!confirm(euro(order.total_cents)+" über Mollie an den Kunden zurückzahlen?"))return;
+    if(result.state==="no_request"){
+     result=await callRefund("request",{requestId:crypto.randomUUID(),amountCents:order.total_cents});
+    }
+    if(!isCurrentOrderBoard(view,restaurantId,body))return;
+    result=await callRefund("submit",{requestId:result.requestId});
+    if(result.state==="refunded")result=await callRefund("status");
+   }
+   if(!isCurrentOrderBoard(view,restaurantId,body))return;
+   if(result.state==="refunded"){
+    alert(result.creditReceipt?"Rückzahlung bestätigt. Gegenbeleg "+result.creditReceipt.receiptNumber+".":"Rückzahlung bestätigt. Gegenbeleg noch offen.");
+   }else{
+    alert(labels[result.state]||"Der Rückzahlungsstatus ist noch offen.");
+   }
+  }catch(error){
+   if(isCurrentOrderBoard(view,restaurantId,body))alert(error.message);
+  }finally{
+   kitchenActionsInFlight.delete(order.id);
+   button.disabled=false;
+  }
+ });
+ body.querySelectorAll("[data-online-status]").forEach(button=>button.onclick=()=>{
+  const {onlineOrder:orderId,onlineStatus:status}=button.dataset;
+  return runOrderAction(button,orderId,()=>api("/pos/delivery-portal/pickup-status",{
+   method:"POST",body:JSON.stringify({orderId,status})
+  }));
+ });
  body.querySelectorAll("[data-stock-status]").forEach(button=>button.onclick=()=>{
   const {order,stockStatus:status}=button.dataset;
   const reason=status==="cancelled"?prompt("Grund für das Storno:"):"";

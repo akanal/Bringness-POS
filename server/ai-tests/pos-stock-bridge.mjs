@@ -29,6 +29,17 @@ await run();assert.equal(await status(a),'kitchen');assert.equal(Number((await g
 await run();assert.equal(Number((await getStock()).reserved_quantity),0.3);assert.equal((await requestPosStockAction(pos,user,a,{status:'kitchen'})).pending,undefined);checks++;
 await assert.rejects(pos.query("UPDATE orders SET status='paid' WHERE id=$1",[a]),/Zubereitungsstart/);await assert.rejects(pos.query('UPDATE order_items SET quantity=3 WHERE order_id=$1',[a]),/nicht ändern/);checks++;
 await requestPosStockAction(pos,user,a,{status:'cancelled',reason:'Gast storniert'});await run();assert.equal(await status(a),'cancelled');assert.equal(Number((await getStock()).quantity),1);assert.equal(Number((await getStock()).reserved_quantity),0);checks++;
+for (const source of ['web_pickup','web_delivery']) {
+ const onlineOrder=await order(1);
+ await pos.query('UPDATE orders SET source=$2 WHERE id=$1',[onlineOrder,source]);
+ for (let attempt=0;attempt<2;attempt++) {
+  await assert.rejects(requestPosStockAction(pos,user,onlineOrder,{status:'cancelled',reason:'Gast storniert'}),/bestätigter Rückerstattung/);
+ }
+ assert.equal(await status(onlineOrder),'open');
+ await assert.rejects(requestPosStockAction(pos,{...user,company_id:crypto.randomUUID()},onlineOrder,
+  {status:'cancelled',reason:'Fremder Betrieb'}),/nicht gefunden/);
+ checks++;
+}
 const b=await order(2);await requestPosStockAction(pos,user,b,{status:'kitchen'});await run();const start=await requestPosStockAction(pos,user,b,{status:'preparing'});assert.equal(await status(b),'kitchen');await run();assert.equal(await status(b),'preparing');assert.equal(Number((await getStock()).quantity),0.7);assert.equal(Number((await getStock()).reserved_quantity),0);checks++;
 await requestPosStockAction(pos,user,b,{status:'cancelled',reason:'Nach Start storniert'});await run();assert.equal(Number((await getStock()).quantity),0.7);checks++;
 await kitchenRoutes(ai,'/api/ai/kitchen-orders','POST',{connectorId:connector,action:'return',requestKey:crypto.randomUUID(),orderId:'pos:'+b,confirmed:true,reason:'Nicht verwendet',lines:[{stockId:stock,quantity:0.1}]},{id:account,role:'restaurant'});assert.equal(Number((await getStock()).quantity),0.8);checks++;

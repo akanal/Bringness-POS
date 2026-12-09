@@ -29,3 +29,18 @@ test('declined consent consumes state without storing credentials',async()=>{
  const r=await completeRestaurantMollieConnect({query:async()=>({rows:[{center_id:'center',restaurant_id:'restaurant'}]})},{state:'a'.repeat(64),error:'access_denied'},'b'.repeat(64),config,()=>{throw Error('no exchange')});assert.equal(r.status,400);
 });
 
+
+test('refund consent is requested only for the enabled delivery restaurant',async()=>{
+ const restaurant='6b8edf3c-b29f-4309-a4fb-bdc6b4fe13b5';
+ const env={...config,BRINGNESS_DELIVERY_LIVE_CHECKOUT:'true',
+  BRINGNESS_DELIVERY_REFUNDS:'true',BRINGNESS_DELIVERY_LIVE_RESTAURANT_ID:restaurant};
+ const db={query:async()=>({rows:[{}]})};
+ const user={id:'user',company_id:'company'};
+ async function scopes(id,settings){
+  const result=await beginRestaurantMollieConnect(db,user,'center',id,settings);
+  return new URL(result.authorizationUrl).searchParams.get('scope').split(' ');
+ }
+ assert.deepEqual((await scopes(restaurant,env)).filter(scope=>scope.startsWith('refunds.')),['refunds.read','refunds.write']);
+ assert.equal((await scopes(restaurant,{...env,BRINGNESS_DELIVERY_REFUNDS:'false'})).includes('refunds.write'),false);
+ assert.equal((await scopes('c857af9b-99e1-4efb-8733-68a04b994727',env)).includes('refunds.write'),false);
+});
