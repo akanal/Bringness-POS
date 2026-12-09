@@ -9,6 +9,11 @@
    rows.push([],['Eingelöste Treueprämien',s.rewards.length],['Eingelöst am','Prämie'],
      ...s.rewards.map(v=>[localTime(v.redeemed_at),v.reward??'Prämie historisch nicht gespeichert']));
  }
+ if(Array.isArray(s.onlineRefunds)){
+   rows.push([],['Online-Erstattungen mit Gegenbeleg'],
+     ['Gegenbeleg erstellt am','Betrag Cent','Originalbeleg','Gegenbeleg'],
+     ...s.onlineRefunds.map(v=>[localTime(v.booked_at),Number(v.amount_cents),v.original_receipt_number,v.reversal_receipt_number]));
+ }
  return '\ufeff'+rows.map(row=>row.map(csvCell).join(';')).join('\r\n')+'\r\n';};
  const reversalRows=s=>Array.isArray(s.cashReversals)?s.cashReversals:[];
  const localTime=value=>new Date(value).toLocaleString('de-DE',{timeZone:'Europe/Berlin',hourCycle:'h23'});
@@ -72,6 +77,17 @@
    for(const v of s.rewards){
      const line=document.createElement('p');
      line.textContent=localTime(v.redeemed_at)+' · '+(v.reward??'Prämie historisch nicht gespeichert');
+     section.append(line);
+   }
+   card.append(section);
+ }
+ if(Array.isArray(s.onlineRefunds)){
+   const section=document.createElement('section');
+   section.innerHTML='<h4>Online-Erstattungen mit Gegenbeleg</h4>';
+   if(!s.onlineRefunds.length)section.append('Keine bestätigten Online-Erstattungen mit Gegenbeleg in dieser Schicht.');
+   for(const v of s.onlineRefunds){
+     const line=document.createElement('p');
+     line.textContent='Gegenbeleg erstellt: '+localTime(v.booked_at)+' · '+money(v.amount_cents)+' · Originalbeleg '+v.original_receipt_number+' · Gegenbeleg '+v.reversal_receipt_number;
      section.append(line);
    }
    card.append(section);
