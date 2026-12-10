@@ -1,3 +1,4 @@
+import {readPosBaseAccess} from './pos-base-access.js';
 import {selectedExtras,pricedExtras} from './checkout-extras.js';
 import {migrateDeposit,createDepositHandler,depositQuote,reserveDepositCredit} from './pos-deposit.js';
 import {migrateCashClosing,createCashClosing} from './cash-closing.js';
@@ -146,6 +147,7 @@ return async function handlePaymentCheckout(req, res) {
       if(previous.fingerprint!==fingerprint)reject(409,'Zahlungskennung bereits für andere Daten verwendet. Ursprüngliche Zahlung abgleichen.');
       await client.query('COMMIT');send(res,200,{...previous.response,replayed:true});return true;
     }
+    if(!await readPosBaseAccess(client,actor.company_id))reject(402,'Bitte zuerst eine gültige Grundkassenlizenz aktivieren.');
     let tradeMode='quantity';if(trade){const setting=(await client.query('SELECT pos_trade_enabled,pos_trade_discount_mode FROM restaurants WHERE id=$1 AND company_id=$2',[restaurantId,actor.company_id])).rows[0];if(!setting?.pos_trade_enabled)reject(409,'Händleroption ausgeschaltet. In den Einstellungen aktivieren; bei unklarem Zahlungsergebnis dieselbe Kennung abgleichen.');tradeMode=setting.pos_trade_discount_mode;if((body.tradeDiscountMode??'quantity')!==tradeMode)reject(400,'Rabattart wurde vom R.O. geändert. Händlerbetrag neu prüfen und erneut bestätigen.');if(discount&&(tradeMode!=='percent'||discount.kind!=='percent'))reject(400,'Die aktuelle Händlereinstellung erlaubt diesen zusätzlichen Rabatt nicht. Mengenrabatt und Prozentrabatt werden nicht kombiniert.');}
     if(trade&&recipient.merchantId){
       const merchant=(await client.query('SELECT merchant_number FROM pos_customers WHERE id=$1 AND restaurant_id=$2 AND merchant_number IS NOT NULL FOR SHARE',[recipient.merchantId,restaurantId])).rows[0];
