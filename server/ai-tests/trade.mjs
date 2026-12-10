@@ -1,3 +1,4 @@
+import {grantPosBaseFixture} from './pos-base-fixture.mjs';
 import {saveSellerDocumentDetails} from '../seller-document-details.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -26,7 +27,7 @@ await db.exec(`ALTER TABLE users ADD COLUMN role text DEFAULT 'owner';ALTER TABL
  CREATE TABLE company_billing_profiles(company_id uuid,company_name text,street text,postal_code text,city text,vat_id text,document_details jsonb NOT NULL DEFAULT '{}',updated_at timestamptz);`);
 await migratePaymentCheckout(pool);await migratePaymentCheckout(pool);
 const company=uuid(),restaurant=uuid(),owner=uuid(),product=uuid(),token='synthetic-checkout-session';
-await query("INSERT INTO companies(id,name) VALUES($1,'Fixture')",[company]);
+await query("INSERT INTO companies(id,name) VALUES($1,'Fixture')",[company]);await grantPosBaseFixture(query,company);
 await query("INSERT INTO restaurants(id,company_id,name) VALUES($1,$2,'Register')",[restaurant,company]);
 await query("INSERT INTO users(id,company_id,email,password_hash,display_name) VALUES($1,$2,'owner@example.test','fixture','Owner')",[owner,company]);
 await query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 day')",[crypto.createHash('sha256').update(token).digest('hex'),owner]);
