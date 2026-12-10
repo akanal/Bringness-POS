@@ -37,11 +37,11 @@ async function checkAccess() {
     const seller = await market.call('/seller-profile', { auth: true });
     status.textContent = seller.status === 'approved'
       ? 'Dein Betrieb ist freigegeben. Die Erfassung von Ticket- und Kartenangeboten ist hier noch nicht verfügbar.'
-      : 'Für dieses Konto liegt keine aktive Händlerfreigabe vor. Beantrage die Händlerfreigabe über den Marktplatz.';
+      : 'Für dieses Konto liegt keine aktive Händlerfreigabe vor. Wende dich für den Zugang zu Tickets und Karten an das Bringness-Team.';
     if (seller.status !== 'approved') {
       const link = document.createElement('a');
-      link.href = '/shop/marketplace-seller.html';
-      link.textContent = 'Zur Händlerfreigabe';
+      link.href = 'mailto:info@bringness.de?subject=Tickets%20und%20Karten%20%E2%80%93%20H%C3%A4ndlerfreigabe';
+      link.textContent = 'Händlerfreigabe per E-Mail anfragen';
       status.append(' ', link);
     }
   } catch (error) {
