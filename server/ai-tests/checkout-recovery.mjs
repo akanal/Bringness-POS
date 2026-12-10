@@ -1,3 +1,4 @@
+import {grantPosBaseFixture} from './pos-base-fixture.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -30,6 +31,7 @@ await query("INSERT INTO restaurants(id,company_id,name) VALUES($1,$2,'Register'
 await query("INSERT INTO users(id,company_id,email,password_hash,display_name) VALUES($1,$2,'owner@example.test','fixture','Owner')",[owner,company]);
 await query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 day')",[crypto.createHash('sha256').update(token).digest('hex'),owner]);
 await query("INSERT INTO products(id,restaurant_id,name,price_cents,tax_rate) VALUES($1,$2,'Coffee',895,19)",[product,restaurant]);
+await grantPosBaseFixture(query,company);
 const handler=createPaymentCheckout(pool);let loseReply=false;
 const server=http.createServer(async(req,res)=>{try{if(loseReply){loseReply=false;await handler(req,{writeHead(){},end(){} });res.destroy();}else await handler(req,res);}catch{res.writeHead(503,{'content-type':'application/json'});res.end(JSON.stringify({error:'temporary fixture failure'}));}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -39,6 +41,7 @@ const request={requestKey:uuid(),restaurantId:restaurant,items:[{productId:produ
 const count=async table=>Number((await query('SELECT count(*) n FROM '+table)).rows[0].n);
 try{
  const missing={...request};delete missing.requestKey;assert.equal((await pay(missing)).status,400);assert.equal(await count('orders'),0);
+ await query("UPDATE company_features SET status='inactive' WHERE company_id=$1",[company]);assert.equal((await pay(request)).status,402);assert.equal(await count('orders'),0);await query("UPDATE company_features SET status='active' WHERE company_id=$1",[company]);
  loseReply=true;await assert.rejects(pay(request));assert.equal(await count('orders'),1);assert.equal(await count('payments'),1);assert.equal(await count('receipts'),1);
  // Retrying a historical successful sale must not depend on a changed price/catalog.
  await query('UPDATE products SET price_cents=1200,active=false WHERE id=$1',[product]);
