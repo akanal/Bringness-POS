@@ -56,9 +56,8 @@ export async function handleBillingStatus(req,res){
   };
 
   const download=entitlements.rows.some(row=>row.code==='download_license'&&row.status==='active');
-  const baseEntitlement=entitlements.rows.some(row=>row.code==='pos_base_monthly'&&row.status==='active'&&(!row.current_period_end||new Date(row.current_period_end)>new Date()));
   const baseAccess=hasPosBaseAccess(features.rows,entitlements.rows);
-  const policy=billingPolicy({baseAccess,base:baseAccess&&(baseEntitlement||(['trial','manual'].includes(featureMap.get('pos_base')?.payment_status)&&activeFeature('pos_base'))),restaurant:activeFeature('restaurant'),tableQr:activeFeature('table_qr'),tableManagement:activeFeature('table_management'),counterQr:activeFeature('counter_qr'),center:activeFeature('center'),personnel:activeFeature('personnel'),kitchen:activeFeature('kitchen'),eanScanner:activeFeature('ean_scanner'),displayControl:activeFeature('display_control'),legacyTableQr:activeFeature('table_qr')&&entitlements.rows.some(r=>r.code==='table_qr_monthly'&&r.purchased_at&&new Date(r.purchased_at)<new Date('2026-10-17T08:19:00Z')),download});
+  const policy=billingPolicy({baseAccess,base:baseAccess&&!download&&!activeFeature('restaurant'),restaurant:activeFeature('restaurant'),tableQr:activeFeature('table_qr'),tableManagement:activeFeature('table_management'),counterQr:activeFeature('counter_qr'),center:activeFeature('center'),personnel:activeFeature('personnel'),kitchen:activeFeature('kitchen'),eanScanner:activeFeature('ean_scanner'),displayControl:activeFeature('display_control'),legacyTableQr:activeFeature('table_qr')&&entitlements.rows.some(r=>r.code==='table_qr_monthly'&&r.purchased_at&&new Date(r.purchased_at)<new Date('2026-10-17T08:19:00Z')),download});
   const state={...policy.features,pos_base:baseAccess},dependencyState=policy.plans;
 
   const latestEntitlement=new Map();
