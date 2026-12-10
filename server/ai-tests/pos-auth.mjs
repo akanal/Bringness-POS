@@ -34,7 +34,7 @@ for(const suffix of ['?view=lizenz','?view=einstellungen','?payment=return']){
  v.eval(read('apps/web/public/pos/app.js'));v.eval(read('apps/web/public/pos/personnel.js'));
  const wait=async condition=>{for(let i=0;i<100;i++){if(condition())return;await new Promise(r=>setTimeout(r,10))}throw Error('Navigation fixture timeout')};
  try{
-  await wait(()=>v.document.getElementById('who').textContent==='Owner');await new Promise(r=>setTimeout(r,0));assert.equal(v.document.body.dataset.posView,'kasse');assert.equal(v.document.querySelector('.personnel-overlay'),null);
+  await wait(()=>v.document.getElementById('who').textContent==='Owner');await new Promise(r=>setTimeout(r,0));assert.equal(v.document.body.dataset.posView,'kasse');assert.equal(v.document.getElementById('userAvatar').textContent,'OW');assert.equal(v.posInitials('Yusuf Yilmaz'),'YY');assert.equal(v.posInitials('Yusuf'),'YU');assert.equal(v.posInitials('Ahmet Kanal'),'AK');assert.equal(v.document.querySelector('.personnel-overlay'),null);
   v.document.querySelector('[data-view=artikel]').click();assert.equal(v.document.body.dataset.posView,'artikel');assert.equal(v.document.querySelector('.artikelmanage').style.display,'block');assert.equal(v.document.querySelector('.artikelmanage').dataset.scrolled,'yes');assert(!v.document.getElementById('moduleView').classList.contains('show'));
   await v.showModule('personalmanagement');assert.equal(v.document.querySelector('.personnel-overlay'),null);
   const settings=v.showModule('einstellungen');await wait(()=>v.document.querySelector('.personnel-overlay'));v.document.querySelector('.personnel-overlay [data-close]').click();await settings;assert.equal(v.document.body.dataset.posView,'personalmanagement');
