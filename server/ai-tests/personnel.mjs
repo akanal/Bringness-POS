@@ -41,6 +41,9 @@ assert.equal(ownReport.status,200);assert.deepEqual(ownReport.totals.map(p=>p.em
 assert.equal((await call('/personnel/people?restaurantId='+rid,null,'waiter')).status,403);
 assert.equal((await call('/personnel/report?restaurantId='+rid,null,'waiter')).status,403);
 assert.equal((await call('/personnel/my-report',null,'owner')).status,403);
+const driverUnlock=await call('/personnel/unlock',{pin:'123456'});assert.equal(driverUnlock.status,200);
+const driver=await call('/personnel/employees',{restaurantId:rid,name:'Fiktiver Fahrer',role:'driver',pin:'444444'},'owner',driverUnlock.unlockToken);assert.equal(driver.status,201);assert.equal((await query('SELECT role FROM employees WHERE id=$1',[driver.id])).rows[0].role,'driver');
+for(const action of ['start','pause','resume','end'])assert.equal((await call('/personnel/clock',{restaurantId:rid,employeeId:driver.id,pin:'444444',action,requestId:id()})).status,200);
 await query('DELETE FROM personnel_unlocks');
 
 // Exercise the real UI with names containing markup and separate cashier identity.

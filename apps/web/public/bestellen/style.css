@@ -2,7 +2,7 @@
 body { margin: 0; }
 header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 18px max(6vw, 16px); background: #0a192a; color: white; }
 header a { color: inherit; }
-.brand { color: #ff7628; font-size: 1.5rem; font-weight: 800; text-decoration: none; }
+.brand { color: #31574b; font-size: 1.5rem; font-weight: 800; text-decoration: none; }
 nav { display: flex; gap: 20px; flex-wrap: wrap; }
 main { max-width: 72rem; margin: auto; padding: 24px 16px 48px; }
 .intro { padding: clamp(20px, 5vw, 56px); background: #fff1e1; border-radius: 24px; }
@@ -15,7 +15,7 @@ fieldset label { display: inline-block; margin-right: 16px; }
 .search-row label { display: grid; gap: 4px; }
 .search-row input, button { font: inherit; padding: 12px; border-radius: 10px; }
 .search-row input { border: 1px solid #748395; width: 10rem; }
-button { background: #ff7628; color: #121212; font-weight: 750; border: 1px solid transparent; cursor: pointer; }
+button { background: #183d35; color: #fff; font-weight: 750; border: 1px solid transparent; cursor: pointer; }
 :focus-visible { outline: 3px solid #1769aa; outline-offset: 3px; }
 .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 16px; }
 article { background: white; border: 1px solid #d9e2ea; border-radius: 16px; padding: 20px; }
@@ -32,14 +32,14 @@ main {max-width:none;padding:0}
 .scenes::after {content:"";background:linear-gradient(90deg,rgba(10,12,15,.9),rgba(10,12,15,.58) 48%,rgba(10,12,15,.08) 85%),linear-gradient(0deg,rgba(10,12,15,.82),transparent 36%)}
 .intro-content {max-width:38rem}
 h1 {font-size:clamp(3rem,8vw,7rem);letter-spacing:-.055em;max-width:10ch}
-h1 em {color:#ff9c61;font-style:normal}
+h1 em {color:#a9c8b6;font-style:normal}
 .intro-content>p {font-size:clamp(1rem,2vw,1.25rem)}
 #search {padding:16px 20px 20px;margin-top:24px;background:#fff9f2;color:#13283e;border-radius:18px;width:fit-content;max-width:100%;box-sizing:border-box}
 #search fieldset {margin-top:0}
 #search input[type=radio] {accent-color:#a74414}
 .slide-controls {position:absolute;left:clamp(16px,6vw,96px);bottom:18px;display:flex;gap:8px;flex-wrap:wrap}
 .slide-controls button {padding:6px 12px;color:white;background:#101623cc;border:1px solid #ffffff80}
-.slide-controls button[aria-pressed=true] {background:#ff7628;color:#121212;border-color:#ff7628}
+.slide-controls button[aria-pressed=true] {background:#183d35;color:#fff;border-color:#183d35}
 .campaign {position:absolute;right:clamp(16px,6vw,96px);bottom:20px;padding:10px 16px;background:#101623e8;border:1px solid #ffffff55;border-radius:12px}
 .campaign span,.campaign strong {display:block}
 .campaign span {font-size:.875rem;color:#ffc197}
@@ -398,7 +398,7 @@ main > section[aria-labelledby="results-heading"] {
 .search-page .ordering-modes a[aria-current="page"] { background: #fff; color: #693118; }
 
 /* Reference palette and restrained discovery layout, 29 November 2026. */
-:root { --cream:#fff7eb; --paper:#fffdf8; --orange:#ed7825; --ink:#30271f; --line:#eadbc7; }
+:root { --cream:#fff7eb; --paper:#fffdf8; --orange:#31574b; --ink:#30271f; --line:#eadbc7; }
 body,.search-page { background:var(--cream); color:var(--ink); }
 header,.search-page header { background:var(--paper); color:var(--ink); border-bottom:1px solid var(--line); padding:14px clamp(20px,4vw,64px); }
 .brand {color:var(--orange);font-size:1.9rem;letter-spacing:-.055em}
@@ -439,7 +439,7 @@ main>section[aria-labelledby="results-heading"],.search-page main>section[aria-l
 .search-page .restaurant-card:not(:has(.restaurant-photo)) h3 {padding:52px 15px 0}
 .restaurant-terms {padding:0 15px 16px;margin:8px 0 0;font-size:.8rem;line-height:1.6;color:#806955}
 .search-page .restaurant-favorite {inset:12px auto auto 12px;width:36px;height:36px;display:grid;place-items:center;background:#fffef9f5;border:1px solid #fff8;color:#594234;box-shadow:0 2px 8px #0001}
-.restaurant-favorite[aria-pressed=true] {color:#c55a37}
+.restaurant-favorite[aria-pressed=true] {color:#31574b}
 .rail-arrows {display:flex;gap:6px}
 .rail-arrows button {width:36px;height:36px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:var(--paper);font-size:24px;padding:0}
 #locationSummary {font-size:.875rem;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -454,10 +454,10 @@ main>section[aria-labelledby="results-heading"],.search-page main>section[aria-l
 .rail-arrows[hidden] { display:none; }
 
 /* Refined neutral palette, photographic categories and category-aware discovery. */
-:root {--cream:#f8f8f5;--paper:#fff;--ink:#26352f;--line:#e5e8e2;--orange:#d8692d;--sage:#31574b;--muted:#738077}
+:root {--cream:#f8f8f5;--paper:#fff;--ink:#26352f;--line:#e5e8e2;--orange:#31574b;--sage:#31574b;--muted:#738077}
 body,.search-page {background:var(--cream);color:var(--ink)}
 header,.search-page header {padding-block:16px;background:#fff;box-shadow:0 1px 0 #1b332909;border-bottom:1px solid var(--line)}
-.brand {color:#dc762e}
+.brand {color:#31574b}
 .language-control {border-radius:12px;border-color:var(--line);padding:9px 12px;box-shadow:0 2px 4px #26352f03}
 .language-flag,.language-flag:not(.flag-de),.language-flag.flag-de {width:24px;height:18px;display:block;object-fit:cover;background:transparent;box-shadow:0 0 0 1px #0000000d;border-radius:3px}
 .language-control select {font-weight:550;font-size:.84rem;max-width:125px}
@@ -842,7 +842,7 @@ body[data-category=save-taste] [hidden] {display:none!important}
   display:flex; flex-wrap:wrap; align-items:center; gap:.6rem;
   padding:.75rem; border:1px solid var(--line); border-radius:12px; margin-bottom:.5rem;
 }
-.customer-favorite-heart { color:#b44812; background:#fff0e2; padding:.3em .55em; border-radius:50%; }
+.customer-favorite-heart { color:#31574b; background:#eaf3ed; padding:.3em .55em; border-radius:50%; }
 #customerProfile[data-section="favorites"] li a { color:inherit; font-weight:650; }
 #customerProfile[data-section="favorites"] li button {
   margin:0 0 0 auto; background:white; color:#34443d; border:1px solid var(--line);
