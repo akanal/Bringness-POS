@@ -324,8 +324,44 @@ async function fetchCustomerProfile(generation) {
   if (!Array.isArray(profile.favorites)) throw Error('Kundenkonto derzeit nicht verfügbar.');
   setCustomerSignedIn(true);
   customerMainAddress = formatMainAddress(profile.details);
+  renderSavedLocations(profile);
   applyCustomerFavorites(profile.favorites);
   return profile;
+}
+function renderSavedLocations(profile) {
+  const panel = document.getElementById('savedLocationChoices');
+  panel.replaceChildren();
+  if (!customerSignedIn || !hasSearch || saveTaste || restaurantKey) { panel.hidden = true; return; }
+  const title = document.createElement('strong');
+  title.textContent = 'Gespeicherte Adressen';
+  panel.append(title);
+  const add = (label, action) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.onclick = action;
+    panel.append(button);
+  };
+  if (customerMainAddress) add('⌂ Hauptadresse · ' + customerMainAddress, () => {
+    form.elements.mode.value = 'delivery';
+    document.getElementById('saveCustomerAddress').checked = false;
+    openDeliveryAddress(customerMainAddress);
+  });
+  for (const address of profile.addresses ?? []) add('⌖ ' + address.label, () => {
+    form.elements.mode.value = 'delivery';
+    document.getElementById('saveCustomerAddress').checked = false;
+    form.dispatchEvent(new CustomEvent('bringness:use-address',{detail:address}));
+  });
+  add('＋ Neue Adresse hinzufügen', () => {
+    form.elements.mode.value = 'delivery';
+    document.getElementById('saveCustomerAddress').checked = true;
+    openDeliveryAddress('');
+  });
+  add('Adressen verwalten', () => {
+    document.getElementById('locationEditor').open = false;
+    void openCustomerSection('addresses');
+  });
+  panel.hidden = false;
 }
 async function toggleCustomerFavorite(id,button) {
   if (!customerShopId.test(id)) return;
@@ -360,6 +396,8 @@ function setCustomerSignedIn(signedIn) {
   document.getElementById('saveCustomerAddressLabel').hidden = !signedIn;
   if (!signedIn) {
     customerMainAddress = undefined;
+    document.getElementById("savedLocationChoices").replaceChildren();
+    document.getElementById("savedLocationChoices").hidden = true;
     try {
       const point = JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
       if (point?.fromMainAddress) sessionStorage.removeItem('bringness-delivery-point');
@@ -471,6 +509,24 @@ const tracking = document.getElementById('testTracking');
 const trackingText = document.getElementById('testTrackingStatus');
 const trackingHeading = document.getElementById('orderTrackingHeading');
 const trackingNumber = document.getElementById('orderTrackingNumber');
+const progress = document.getElementById('orderProgress');
+function renderOrderProgress(status, mode) {
+  progress.replaceChildren();
+  const pickup = mode === 'pickup';
+  const delivery = mode === 'delivery';
+  const stage = {open:0,kitchen:1,preparing:1,ready:pickup?2:1,dispatched:2,collected:3,delivered:3}[status];
+  progress.hidden = !(pickup || delivery) || stage === undefined || (pickup && ['delivered','dispatched'].includes(status)) || (delivery && status === 'collected');
+  if (progress.hidden) return;
+  const labels = ['Bestätigt',category === 'mode' ? 'Wird verpackt' : category === 'essen' ? 'In Zubereitung' : 'In Vorbereitung',pickup ? 'Abholbereit' : 'Unterwegs',pickup ? 'Abgeholt' : 'Zugestellt'];
+  for (const [index,label] of labels.entries()) {
+    const item = document.createElement('li');
+    item.textContent = label;
+    if (index < stage) item.className = 'completed';
+    if (index === stage) item.setAttribute('aria-current','step');
+    progress.append(item);
+  }
+}
+
 function closePickupConfirmation() {
   if (!document.body.classList.contains('pickup-order-confirmed')) return;
   document.body.classList.remove('pickup-order-confirmed');
@@ -485,6 +541,7 @@ tracking.addEventListener('keydown', event => {
 });
 function showOrderConfirmation(orderId,orderNumber) {
   trackingHeading.textContent = 'Danke für deine Bestellung!';
+  progress.hidden = true;
   trackingNumber.textContent = 'Bestellnummer: ' + (orderNumber || orderId);
   trackingNumber.hidden = false;
 }
@@ -492,6 +549,7 @@ const orderHistory = document.getElementById('orderHistory');
 function showTestConfirmation(order) {
   const delivery = order.mode === 'delivery';
   trackingHeading.textContent = 'Danke für Ihre Bestellung!';
+  progress.hidden = true;
   trackingNumber.textContent = 'Ihre Bestellnummer: ' + order.number;
   trackingNumber.hidden = false;
   trackingText.textContent = delivery
@@ -738,6 +796,7 @@ function followTestOrder(order) {
       const label = status === 'ready' && mode === 'delivery' ? 'Fertig zur Übergabe' : statusLabels[status];
       if (!label) throw Error();
       trackingText.textContent = 'Testbestellung · ' + label;
+      renderOrderProgress(status,mode);
       terminal = ['collected','delivered','cancelled'].includes(status);
     } catch {
       if (tracked !== order) return;
@@ -783,6 +842,7 @@ if (paymentReturn) {
         showOrderConfirmation(payment.orderId,payment.orderNumber);
         const status = statusLabels[payment.fulfillmentStatus];
         trackingText.textContent = status ? 'Online bezahlt · ' + status : 'Online bezahlt';
+        renderOrderProgress(payment.fulfillmentStatus,payment.mode ?? initialMode);
         if (['collected','delivered','cancelled'].includes(payment.fulfillmentStatus)) return;
         trackingTimer = setTimeout(refreshPayment,5000);
         return;
@@ -1532,6 +1592,9 @@ if (hasSearch) {
   document.getElementById('orderingLocation').hidden = false;
   document.getElementById('locationSummary').textContent = initialPostcode;
   document.getElementById('locationEditor').append(form);
+  document.getElementById('locationEditor').addEventListener('toggle', event => {
+    if (event.currentTarget.open && customerSignedIn) void loadCustomerProfile().catch(() => {});
+  });
   for (const [mode, id] of [['delivery','headerDelivery'], ['pickup','headerPickup']]) {
     const link = document.getElementById(id);
     const params = new URLSearchParams({category, mode, postcode:initialPostcode});

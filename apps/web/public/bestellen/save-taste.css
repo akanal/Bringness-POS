@@ -96,3 +96,10 @@
 .pickup-qr {display:block;max-width:100%;height:auto;margin:.75rem 0 0}
 
 .save-taste-page .order-completion {max-width:42rem;margin-inline:auto}
+
+.save-taste-page #confirmation .pickup-qr {width:min(224px,100%);margin:1rem auto}
+.save-taste-page #confirmation {overflow-wrap:anywhere}
+@media(max-width:600px) {
+  .save-taste-page #confirmation {padding:18px}
+  .save-taste-page #confirmation button {min-height:44px;width:100%}
+}

@@ -917,3 +917,20 @@ body[data-category=save-taste] [hidden] {display:none!important}
   background: currentColor;
   mask: url("/bestellen/icons/search.svg") center / contain no-repeat;
 }
+
+/* Bestellbestätigung und gespeicherte Adressen: nur diese Komponenten. */
+#savedLocationChoices:not([hidden]) {display:grid;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#savedLocationChoices button {min-height:44px;text-align:start;white-space:normal;overflow-wrap:anywhere;background:#f1f4ef;color:var(--sage);border:1px solid var(--line)}
+#locationSummary::after {content:' ⌄'}
+#locationEditor[open] #locationSummary::after {content:' ⌃'}
+.order-progress:not([hidden]) {list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:24px 0}
+.order-progress li {position:relative;text-align:center;overflow-wrap:anywhere;color:var(--ink);padding:12px 4px;border-top:4px solid #dbe1db;font-weight:600;font-size:.9rem}
+.order-progress li.completed,.order-progress li[aria-current="step"] {border-color:#26753c;color:#174b28}
+.order-progress li[aria-current="step"] {background:#edf5ed;border-radius:8px}
+@media(max-width:600px) {
+  #locationSummary {min-height:44px;box-sizing:border-box;display:flex;align-items:center;gap:4px}
+  .search-page #locationEditor #search {position:fixed;inset: auto 12px 12px;width:auto;max-width:none;max-height:70dvh;overflow-y:auto;z-index:20;box-sizing:border-box}
+  .order-progress:not([hidden]) {grid-template-columns:1fr;gap:6px}
+  .order-progress li {text-align:start;border-top:0;border-inline-start:4px solid #dbe1db;padding:12px}
+  .order-completion-back {min-height:44px;box-sizing:border-box;align-items:center}
+}
