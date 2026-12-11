@@ -1,0 +1,48 @@
+import {readJsonObject} from './http-body.js';
+import {BoundedLoginAttempts} from './auth-attempts.js';
+import {activateDriver,authenticateDriver,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
+import {dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from './driver-dispatch.js';
+import {createHash} from 'node:crypto';
+const prefix='/api/v1/driver/',cookie='__Host-bringness-driver';
+const digest=x=>createHash('sha256').update(x).digest('hex');
+function readToken(req){return (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1);}
+export function createDriverHttp(pool,{enabled=false,origin='https://bringness.de'}={}){
+ const attempts=new BoundedLoginAttempts({maxEntries:5000});
+ const send=(res,status,body)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(body));return true;};
+ function limit(key){const now=Date.now(),entry=attempts.get(key),count=entry?.until>now?entry.count:0;if(count>=10)throw Object.assign(Error('Bitte später erneut versuchen.'),{status:429});attempts.set(key,{count:count+1,until:entry?.until>now?entry.until:now+15*60000});}
+ async function transaction(run){const c=await pool.connect();try{await c.query('BEGIN');const result=await run(c);await c.query('COMMIT');return result;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}
+ return async(req,res)=>{
+  const path=new URL(req.url,'http://local').pathname;if(!path.startsWith(prefix))return false;
+  if(!enabled)return send(res,503,{error:'Fahrerzugang noch nicht freigegeben.'});
+  const action=path.slice(prefix.length),token=readToken(req);
+  try{
+   if(req.method==='GET'&&action==='availability')return send(res,200,{enabled:true});
+   if(req.method==='GET'&&action==='session'){const driver=await driverSession(pool,token);return driver?send(res,200,driver):send(res,401,{error:'Bitte anmelden.'});}
+   if(req.method==='GET'&&action==='orders')return send(res,200,await transaction(db=>myDriverOrders(db,token)));
+   if(req.method!=='POST')return send(res,405,{error:'Methode nicht erlaubt.'});
+   if(req.headers.origin!==origin||!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))return send(res,403,{error:'Anfrage nicht erlaubt.'});
+   const body=await readJsonObject(req,{maxBytes:8192});
+   if(action==='assign'||action==='overview'){const ownerToken=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1];return send(res,200,await transaction(db=>action==='assign'?assignDriver(db,{...body,ownerToken}):dispatchOverview(db,{...body,ownerToken})));}
+   if(action==='advance')return send(res,200,await transaction(db=>advanceDriverOrder(db,{...body,sessionToken:token})));
+   if(action==='invite'||action==='revoke'){
+    const ownerToken=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1];
+    const data=action==='invite'?await transaction(db=>inviteDriver(db,{...body,origin,ownerToken})):await transaction(db=>revokeDriver(db,{...body,ownerToken}));
+    return send(res,action==='invite'?201:200,data);
+   }
+   if(action==='activate'||action==='login'){
+    limit('source:'+String(req.socket?.remoteAddress||'unknown'));
+    limit('account:'+digest(action==='activate'?String(body.token||''):String(body.restaurantId||'')+':'+String(body.email||'').toLowerCase()));
+    if(action==='activate')return send(res,200,await activateDriver(pool,body));
+    const login=await authenticateDriver(pool,body);
+    res.setHeader('Set-Cookie',cookie+'='+login.token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800');
+    return send(res,200,{signedIn:true});
+   }
+   if(action==='logout'){
+    if(/^[a-f0-9]{64}$/.test(token||''))await pool.query('DELETE FROM driver_sessions WHERE token_hash=$1',[digest(token)]);
+    res.setHeader('Set-Cookie',cookie+'=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
+    return send(res,200,{signedIn:false});
+   }
+   return send(res,404,{error:'Funktion nicht gefunden.'});
+  }catch(e){if(e.status)return send(res,e.status,{error:e.message});return send(res,503,{error:'Fahrerzugang derzeit nicht verfügbar.'});}
+ };
+}
