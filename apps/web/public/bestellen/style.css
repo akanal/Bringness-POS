@@ -934,3 +934,13 @@ body[data-category=save-taste] [hidden] {display:none!important}
   .order-progress li {text-align:start;border-top:0;border-inline-start:4px solid #dbe1db;padding:12px}
   .order-completion-back {min-height:44px;box-sizing:border-box;align-items:center}
 }
+
+.order-review {width:min(560px,calc(100% - 32px));max-height:85dvh;overflow:auto;margin:auto}
+.order-review ul {padding-inline-start:20px;display:grid;gap:10px}
+.order-review dl>div {display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}
+.order-review dl>div:last-child {font-weight:750;font-size:1.15rem}
+.order-review dd {margin:0;white-space:nowrap}
+.order-review-actions {display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.order-review-actions button {min-height:44px}
+.shop-product-tax {font-size:.72rem;font-weight:400;white-space:nowrap}
+@media(max-width:600px){.order-review {padding:18px}.order-review-actions {display:grid}.order-review-actions button {width:100%}}
