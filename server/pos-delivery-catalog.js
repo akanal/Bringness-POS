@@ -79,6 +79,18 @@ export function validateDeliveryCatalog(input) {
     if (Object.entries(rules).some(([key,value]) => !id.test(key) || !['off','both',...modes].includes(value))) return null;
     settings[key] = rules;
   }
+  if (input.modeVariants !== undefined) {
+    const entries = input.modeVariants;
+    if (!entries || typeof entries !== 'object' || Array.isArray(entries) || Object.keys(entries).length > 3000) return null;
+    const clean = {};
+    for (const [key,value] of Object.entries(entries)) {
+      if (!id.test(key) || !value || typeof value.family !== 'string' || typeof value.label !== 'string') return null;
+      const family = value.family.trim(), label = value.label.trim();
+      if (!family || family.length > 80 || !label || label.length > 80 || /[\p{Cc}\p{Cf}]/u.test(family+label)) return null;
+      clean[key.toLowerCase()] = {family,label};
+    }
+    settings.modeVariants = clean;
+  }
   if (settings.enabled && ((!settings.delivery && !settings.pickup) ||
       (settings.pickup && !input.postcode) || (settings.delivery && !input.zones.length && !settings.deliveryArea))) return null;
   if (input.hours !== undefined) {
@@ -314,7 +326,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,
         'cents',p.price_cents,'taxRate',p.tax_rate,'category',c.name,'image',p.image_url,
-        'depositCents',coalesce(d.amount_cents * d.units,0))
+        'depositCents',coalesce(d.amount_cents * d.units,0), 'modeVariant',CASE WHEN $3='mode' THEN s.settings->'modeVariants'->p.id::text END)
         ORDER BY c.sort_order,c.name,p.name,p.id)
         FILTER (WHERE $4::uuid IS NOT NULL AND rule.mode IN ($2,'both')) AS items,
         bool_or(rule.mode IN ('delivery','both')) AS delivery,

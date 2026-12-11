@@ -207,6 +207,30 @@
         const group = groupNames.get(item.categoryId);
         addRule(containers.items,{...item,name:group ? item.name+' · '+group : item.name},settings.items[item.id],true);
       }
+      const variantInputs = new Map();
+      const variantSection = document.createElement('details');
+      const variantSummary = document.createElement('summary');
+      variantSummary.textContent = 'Mode: Produktvarianten';
+      variantSection.append(variantSummary);
+      const hint = document.createElement('p');
+      hint.textContent = 'Jede Variante muss als eigener Kassenartikel existieren. Gleiche Produktfamilie fasst Artikel zusammen; Variante z. B. Blau / M.';
+      variantSection.append(hint);
+      for (const item of items) {
+        const row = document.createElement('div');
+        const title = document.createElement('strong'); title.textContent = item.name; row.append(title);
+        const inputs = {};
+        for (const [key,labelText] of [['family','Produktfamilie'],['label','Farbe / Größe']]) {
+          const label = document.createElement('label'), input = document.createElement('input');
+          input.type = 'text'; input.maxLength = 80;
+          input.value = settings.modeVariants?.[item.id]?.[key] ?? '';
+          label.append(labelText,input); row.append(label); inputs[key] = input;
+        }
+        variantInputs.set(item.id,inputs); variantSection.append(row);
+      }
+      containers.items.closest('details')?.after(variantSection);
+      if (!variantSection.isConnected) containers.items.after(variantSection);
+      const showVariants = () => { variantSection.hidden = fields.category.value !== 'mode'; };
+      fields.category.addEventListener('change',showVariants); showVariants();
       const offerLabel = document.createElement('label');
       const offer = document.createElement('input');
       offer.type = 'text';
@@ -405,6 +429,19 @@
         for (const key of ['items','groups']) draft[key] = Object.fromEntries(
           [...containers[key].querySelectorAll('select')].filter(select => select.value).map(select => [select.dataset.id,select.value])
         );
+        if (fields.category.value === 'mode') {
+          draft.modeVariants = {};
+          for (const [id,inputs] of variantInputs) {
+            const family = inputs.family.value.trim(), label = inputs.label.value.trim();
+            if (!family && !label) continue;
+            if (!family || !label) {
+              variantSection.open = true;
+              status.textContent = 'Bitte Produktfamilie und Variante gemeinsam ausfüllen.';
+              (family ? inputs.label : inputs.family).focus(); return;
+            }
+            draft.modeVariants[id] = {family,label};
+          }
+        }
         saving = true;
         fieldset.disabled = save.disabled = true;
         try {

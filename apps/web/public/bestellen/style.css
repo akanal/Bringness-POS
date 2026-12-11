@@ -944,3 +944,6 @@ body[data-category=save-taste] [hidden] {display:none!important}
 .order-review-actions button {min-height:44px}
 .shop-product-tax {font-size:.72rem;font-weight:400;white-space:nowrap}
 @media(max-width:600px){.order-review {padding:18px}.order-review-actions {display:grid}.order-review-actions button {width:100%}}
+
+.mode-variant-dialog .mode-variant-option {display:block;width:100%;min-height:44px;margin:8px 0;text-align:start;white-space:normal}
+#deliveryLocationNotice {padding:12px;border-radius:10px;background:#f1f4ef;color:var(--sage)}
