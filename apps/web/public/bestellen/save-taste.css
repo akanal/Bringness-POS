@@ -103,3 +103,14 @@
   .save-taste-page #confirmation {padding:18px}
   .save-taste-page #confirmation button {min-height:44px;width:100%}
 }
+
+/* Match the shared shop palette without changing pickup and reservation semantics. */
+.save-taste-page .rescue-heading{border-radius:12px;background:#173e27;min-height:clamp(150px,25vw,260px)}
+.save-taste-page .pickup-shop-layout{grid-template-columns:minmax(0,1fr) 300px;gap:16px}
+.save-taste-page #offers{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.save-taste-page article,.save-taste-page .pickup-shop-summary{border-radius:12px;border-color:#e1e8e1;background:#fff}
+.save-taste-page article button{background:#173e27;border-radius:8px;min-height:44px}
+.save-taste-page #confirmation{max-width:52rem;text-align:start;color:#193c27}
+.save-taste-page #confirmation .pickup-qr{max-width:100%;object-fit:contain}
+@media(max-width:1000px){.save-taste-page #offers{grid-template-columns:repeat(2,minmax(0,1fr))}.save-taste-page .pickup-shop-layout{grid-template-columns:minmax(0,1fr) 260px}}
+@media(max-width:700px){.save-taste-page .pickup-shop-layout{grid-template-columns:minmax(0,1fr)}.save-taste-page #offers{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}}
