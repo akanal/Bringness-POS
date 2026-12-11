@@ -1,6 +1,7 @@
 import {readJsonObject} from './http-body.js';
 import {BoundedLoginAttempts} from './auth-attempts.js';
 import {activateDriver,authenticateDriver,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
+import {dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from './driver-dispatch.js';
 import {createHash} from 'node:crypto';
 const prefix='/api/v1/driver/',cookie='__Host-bringness-driver';
 const digest=x=>createHash('sha256').update(x).digest('hex');
@@ -15,10 +16,14 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
   if(!enabled)return send(res,503,{error:'Fahrerzugang noch nicht freigegeben.'});
   const action=path.slice(prefix.length),token=readToken(req);
   try{
+   if(req.method==='GET'&&action==='availability')return send(res,200,{enabled:true});
    if(req.method==='GET'&&action==='session'){const driver=await driverSession(pool,token);return driver?send(res,200,driver):send(res,401,{error:'Bitte anmelden.'});}
+   if(req.method==='GET'&&action==='orders')return send(res,200,await transaction(db=>myDriverOrders(db,token)));
    if(req.method!=='POST')return send(res,405,{error:'Methode nicht erlaubt.'});
    if(req.headers.origin!==origin||!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))return send(res,403,{error:'Anfrage nicht erlaubt.'});
    const body=await readJsonObject(req,{maxBytes:8192});
+   if(action==='assign'||action==='overview'){const ownerToken=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1];return send(res,200,await transaction(db=>action==='assign'?assignDriver(db,{...body,ownerToken}):dispatchOverview(db,{...body,ownerToken})));}
+   if(action==='advance')return send(res,200,await transaction(db=>advanceDriverOrder(db,{...body,sessionToken:token})));
    if(action==='invite'||action==='revoke'){
     const ownerToken=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1];
     const data=action==='invite'?await transaction(db=>inviteDriver(db,{...body,origin,ownerToken})):await transaction(db=>revokeDriver(db,{...body,ownerToken}));
