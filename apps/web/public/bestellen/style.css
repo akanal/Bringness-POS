@@ -947,3 +947,19 @@ body[data-category=save-taste] [hidden] {display:none!important}
 
 .mode-variant-dialog .mode-variant-option {display:block;width:100%;min-height:44px;margin:8px 0;text-align:start;white-space:normal}
 #deliveryLocationNotice {padding:12px;border-radius:10px;background:#f1f4ef;color:var(--sage)}
+
+/* Order review and confirmation: shared Bringness green visual system, real status only. */
+body:not([data-category=mode]) #orderReview {border:1px solid #dce6dd;border-radius:14px;box-shadow:0 16px 48px #163e2722;color:#193c27}
+body:not([data-category=mode]) #orderReview ul{list-style:none;padding:0}
+body:not([data-category=mode]) #orderReview li{padding:10px 0;border-bottom:1px solid #e5ebe5}
+body:not([data-category=mode]) #orderReviewConfirm{background:#173e27;color:#fff}
+body:not([data-category=mode]) #orderReview .order-review-actions form button{background:#fff;border:1px solid #c9d8cc;color:#173e27}
+body:not([data-category=mode]) #testTracking:not([hidden]){max-width:52rem;margin:20px auto;background:#fff;border:1px solid #dfe8df;box-shadow:0 8px 30px #173e2710;text-align:start}
+body:not([data-category=mode]) #testTracking #orderTrackingHeading{color:#173e27}
+body:not([data-category=mode]) #testTracking #orderTrackingNumber{font-size:.95rem;font-weight:600;background:none;padding:0;margin:0 0 14px;color:#53695a}
+body:not([data-category=mode]) #testTracking #testTrackingStatus{background:#edf5eb;padding:12px 14px;border-radius:8px;color:#173e27;font-weight:600}
+body:not([data-category=mode]) .order-progress li{border:0;padding:8px 4px;position:relative;background:none;text-align:center}
+body:not([data-category=mode]) .order-progress li::before{content:"";display:block;width:22px;height:22px;margin:0 auto 8px;border:2px solid #b7c2b9;border-radius:50%;background:white;box-sizing:border-box}
+body:not([data-category=mode]) .order-progress li.completed::before{content:"✓";background:#236b34;border-color:#236b34;color:white;font-size:14px;line-height:18px}
+body:not([data-category=mode]) .order-progress li[aria-current=step]::before{border:5px solid #236b34}
+@media(max-width:600px){body:not([data-category=mode]) .order-progress li{display:flex;align-items:center;text-align:start;gap:10px}body:not([data-category=mode]) .order-progress li::before{margin:0;flex:none}}
