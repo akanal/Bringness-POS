@@ -210,7 +210,30 @@ async function renderStorefront(restaurant, mode, postcode) {
       add.title = 'Zum Warenkorb hinzufügen';
       add.setAttribute('aria-label', dish.name + ' · Zum Warenkorb hinzufügen');
       add.disabled = shopClosed;
-      add.onclick = () => addDish(restaurant, delivery, dish, postcode,
+      const alternatives = !foodShop && document.body.dataset.category === 'mode' && dish.modeVariant?.family
+        ? menu.filter(other => other.modeVariant?.family === dish.modeVariant.family) : [];
+      if (alternatives.length > 1) {
+        const choose = document.createElement('dialog');
+        choose.className = 'shop-product-dialog mode-variant-dialog';
+        choose.setAttribute('aria-label',dish.modeVariant.family);
+        const heading = document.createElement('h2'); heading.textContent = dish.modeVariant.family; choose.append(heading);
+        for (const variant of alternatives) {
+          const button = document.createElement('button');
+          button.type = 'button'; button.className = 'mode-variant-option';
+          button.textContent = variant.modeVariant.label + ' · ' + money.format(variant.cents/100);
+          button.onclick = () => {
+            if (shopClosed || sending || pendingOrder) return;
+            choose.close();
+            addDish(restaurant,delivery,variant,postcode,checkout.mollieTestCheckout,checkout.onlinePickup,Boolean(checkout.basketPreview));
+          };
+          choose.append(button);
+        }
+        const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Schließen'; close.onclick = () => choose.close(); choose.append(close);
+        choose.addEventListener('close',() => {choose.remove();add.focus();});
+        add.title = 'Variante auswählen';
+        add.setAttribute('aria-label',dish.modeVariant.family+' · Variante auswählen');
+        add.onclick = () => {document.body.append(choose);choose.showModal();};
+      } else add.onclick = () => addDish(restaurant, delivery, dish, postcode,
         checkout.mollieTestCheckout, checkout.onlinePickup, Boolean(checkout.basketPreview));
       item.append(add);
       list.append(item);
@@ -515,6 +538,8 @@ const trackingNumber = document.getElementById('orderTrackingNumber');
 const progress = document.getElementById('orderProgress');
 function renderOrderProgress(status, mode) {
   progress.replaceChildren();
+  const locationNotice = document.getElementById('deliveryLocationNotice');
+  locationNotice.hidden = !(mode === 'delivery' && status === 'dispatched');
   const pickup = mode === 'pickup';
   const delivery = mode === 'delivery';
   const stage = {open:0,kitchen:1,preparing:1,ready:pickup?2:1,dispatched:2,collected:3,delivered:3}[status];
@@ -545,6 +570,7 @@ tracking.addEventListener('keydown', event => {
 function showOrderConfirmation(orderId,orderNumber) {
   trackingHeading.textContent = 'Danke für deine Bestellung!';
   progress.hidden = true;
+  document.getElementById('deliveryLocationNotice').hidden = true;
   trackingNumber.textContent = 'Bestellnummer: ' + (orderNumber || orderId);
   trackingNumber.hidden = false;
 }
@@ -553,6 +579,7 @@ function showTestConfirmation(order) {
   const delivery = order.mode === 'delivery';
   trackingHeading.textContent = 'Danke für Ihre Bestellung!';
   progress.hidden = true;
+  document.getElementById('deliveryLocationNotice').hidden = true;
   trackingNumber.textContent = 'Ihre Bestellnummer: ' + order.number;
   trackingNumber.hidden = false;
   trackingText.textContent = delivery
