@@ -172,6 +172,9 @@ async function renderStorefront(restaurant, mode, postcode) {
       titleRow.append(info,title);
       const price = document.createElement('span');
       price.textContent = money.format(dish.cents / 100);
+      if (dish.taxRate != null && Number.isFinite(Number(dish.taxRate))) {
+        const tax = document.createElement('small'); tax.className = 'shop-product-tax'; tax.textContent = ' inkl. MwSt.'; price.append(tax);
+      }
       item.className = 'shop-product';
       item.shopDish = dish;
       item.dataset.search = (dish.name + ' ' + (dish.description || '')).toLocaleLowerCase('de');
@@ -324,8 +327,44 @@ async function fetchCustomerProfile(generation) {
   if (!Array.isArray(profile.favorites)) throw Error('Kundenkonto derzeit nicht verfügbar.');
   setCustomerSignedIn(true);
   customerMainAddress = formatMainAddress(profile.details);
+  renderSavedLocations(profile);
   applyCustomerFavorites(profile.favorites);
   return profile;
+}
+function renderSavedLocations(profile) {
+  const panel = document.getElementById('savedLocationChoices');
+  panel.replaceChildren();
+  if (!customerSignedIn || !hasSearch || saveTaste || restaurantKey) { panel.hidden = true; return; }
+  const title = document.createElement('strong');
+  title.textContent = 'Gespeicherte Adressen';
+  panel.append(title);
+  const add = (label, action) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.onclick = action;
+    panel.append(button);
+  };
+  if (customerMainAddress) add('⌂ Hauptadresse · ' + customerMainAddress, () => {
+    form.elements.mode.value = 'delivery';
+    document.getElementById('saveCustomerAddress').checked = false;
+    openDeliveryAddress(customerMainAddress);
+  });
+  for (const address of profile.addresses ?? []) add('⌖ ' + address.label, () => {
+    form.elements.mode.value = 'delivery';
+    document.getElementById('saveCustomerAddress').checked = false;
+    form.dispatchEvent(new CustomEvent('bringness:use-address',{detail:address}));
+  });
+  add('＋ Neue Adresse hinzufügen', () => {
+    form.elements.mode.value = 'delivery';
+    document.getElementById('saveCustomerAddress').checked = true;
+    openDeliveryAddress('');
+  });
+  add('Adressen verwalten', () => {
+    document.getElementById('locationEditor').open = false;
+    void openCustomerSection('addresses');
+  });
+  panel.hidden = false;
 }
 async function toggleCustomerFavorite(id,button) {
   if (!customerShopId.test(id)) return;
@@ -360,6 +399,8 @@ function setCustomerSignedIn(signedIn) {
   document.getElementById('saveCustomerAddressLabel').hidden = !signedIn;
   if (!signedIn) {
     customerMainAddress = undefined;
+    document.getElementById("savedLocationChoices").replaceChildren();
+    document.getElementById("savedLocationChoices").hidden = true;
     try {
       const point = JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
       if (point?.fromMainAddress) sessionStorage.removeItem('bringness-delivery-point');
@@ -471,6 +512,24 @@ const tracking = document.getElementById('testTracking');
 const trackingText = document.getElementById('testTrackingStatus');
 const trackingHeading = document.getElementById('orderTrackingHeading');
 const trackingNumber = document.getElementById('orderTrackingNumber');
+const progress = document.getElementById('orderProgress');
+function renderOrderProgress(status, mode) {
+  progress.replaceChildren();
+  const pickup = mode === 'pickup';
+  const delivery = mode === 'delivery';
+  const stage = {open:0,kitchen:1,preparing:1,ready:pickup?2:1,dispatched:2,collected:3,delivered:3}[status];
+  progress.hidden = !(pickup || delivery) || stage === undefined || (pickup && ['delivered','dispatched'].includes(status)) || (delivery && status === 'collected');
+  if (progress.hidden) return;
+  const labels = ['Bestätigt',category === 'mode' ? 'Wird verpackt' : category === 'essen' ? 'In Zubereitung' : 'In Vorbereitung',pickup ? 'Abholbereit' : 'Unterwegs',pickup ? 'Abgeholt' : 'Zugestellt'];
+  for (const [index,label] of labels.entries()) {
+    const item = document.createElement('li');
+    item.textContent = label;
+    if (index < stage) item.className = 'completed';
+    if (index === stage) item.setAttribute('aria-current','step');
+    progress.append(item);
+  }
+}
+
 function closePickupConfirmation() {
   if (!document.body.classList.contains('pickup-order-confirmed')) return;
   document.body.classList.remove('pickup-order-confirmed');
@@ -485,6 +544,7 @@ tracking.addEventListener('keydown', event => {
 });
 function showOrderConfirmation(orderId,orderNumber) {
   trackingHeading.textContent = 'Danke für deine Bestellung!';
+  progress.hidden = true;
   trackingNumber.textContent = 'Bestellnummer: ' + (orderNumber || orderId);
   trackingNumber.hidden = false;
 }
@@ -492,6 +552,7 @@ const orderHistory = document.getElementById('orderHistory');
 function showTestConfirmation(order) {
   const delivery = order.mode === 'delivery';
   trackingHeading.textContent = 'Danke für Ihre Bestellung!';
+  progress.hidden = true;
   trackingNumber.textContent = 'Ihre Bestellnummer: ' + order.number;
   trackingNumber.hidden = false;
   trackingText.textContent = delivery
@@ -738,6 +799,7 @@ function followTestOrder(order) {
       const label = status === 'ready' && mode === 'delivery' ? 'Fertig zur Übergabe' : statusLabels[status];
       if (!label) throw Error();
       trackingText.textContent = 'Testbestellung · ' + label;
+      renderOrderProgress(status,mode);
       terminal = ['collected','delivered','cancelled'].includes(status);
     } catch {
       if (tracked !== order) return;
@@ -783,6 +845,7 @@ if (paymentReturn) {
         showOrderConfirmation(payment.orderId,payment.orderNumber);
         const status = statusLabels[payment.fulfillmentStatus];
         trackingText.textContent = status ? 'Online bezahlt · ' + status : 'Online bezahlt';
+        renderOrderProgress(payment.fulfillmentStatus,payment.mode ?? initialMode);
         if (['collected','delivered','cancelled'].includes(payment.fulfillmentStatus)) return;
         trackingTimer = setTimeout(refreshPayment,5000);
         return;
@@ -905,7 +968,57 @@ function renderBasket() {
   document.getElementById('basketPreviewNotice').hidden = !selection.basketPreview || needsAddress;
 }
 
-finish.addEventListener('click', async event => {
+const reviewDialog = document.getElementById('orderReview');
+let reviewedSelection;
+function reviewFingerprint() {
+  if (!selection) return '';
+  return JSON.stringify([selection.restaurant.id,selection.delivery,selection.postcode,selection.restaurant.feeCents,
+    ...[...quantities].map(([dish,quantity])=>[dish.id,dish.cents,dish.depositCents,dish.taxRate,quantity])]);
+}
+function openOrderReview() {
+  reviewedSelection = reviewFingerprint();
+  document.getElementById('orderReviewShop').textContent = selection.restaurant.name + ' · ' + (selection.delivery ? 'Lieferung' : 'Abholung');
+  const list = document.getElementById('orderReviewItems');
+  const totals = document.getElementById('orderReviewTotals');
+  list.replaceChildren(); totals.replaceChildren();
+  let subtotal = 0, deposit = 0, unknownTax = false;
+  const taxes = new Map();
+  const line = (label,cents) => {
+    const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = label; dd.textContent = money.format(cents/100);
+    row.append(dt,dd); totals.append(row);
+  };
+  for (const [dish,quantity] of quantities) {
+    const gross = dish.cents*quantity;
+    const row = document.createElement('li');
+    row.textContent = quantity+' × '+dish.name+' · '+money.format(gross/100);
+    list.append(row);
+    subtotal += gross;
+    deposit += (dish.depositCents ?? 0)*quantity;
+    const rate = Number(dish.taxRate);
+    if (dish.taxRate == null || !Number.isFinite(rate) || rate < 0 || rate > 100) unknownTax = true;
+    else taxes.set(rate,(taxes.get(rate) ?? 0)+gross-Math.round(gross/(1+rate/100)));
+  }
+  const fee = selection.delivery ? selection.restaurant.feeCents : 0;
+  line('Artikel',subtotal);
+  if (selection.delivery) line('Liefergebühr',fee);
+  if (deposit) line('Pfand',deposit);
+  for (const [rate,tax] of [...taxes].sort(([a],[b])=>a-b)) line('Davon MwSt. auf Artikel ('+rate.toLocaleString('de-DE')+' %)',tax);
+  line('Gesamtbetrag',subtotal+fee+deposit);
+  const notes = [];
+  if (unknownTax || fee || deposit) notes.push('Steueraufschlüsselung auf Artikel mit bekannten Steuersätzen; Gebühren und Pfand sind im Gesamtbetrag enthalten.');
+  if (!selection.onlinePickup) notes.push('Testbestellung – keine echte Abbuchung.');
+  document.getElementById('orderReviewNote').textContent = notes.join(' ');
+  document.getElementById('orderReviewConfirm').textContent = selection.onlinePickup ? 'Zahlungspflichtig bestellen' : 'Testbestellung bestätigen';
+  if (!reviewDialog.open) reviewDialog.showModal();
+}
+document.getElementById('orderReviewConfirm').addEventListener('click', event => {
+  reviewDialog.close();
+  if (reviewedSelection !== reviewFingerprint()) { if (selection && quantities.size) openOrderReview(); return; }
+  void finishOrder(event,true);
+});
+finish.addEventListener('click', event => void finishOrder(event));
+async function finishOrder(event, reviewed = false) {
   if (basket.hidden || finish.hidden || finish.disabled || sending || (restaurantKey && shopClosed)) return;
   if (selection.delivery && selection.restaurant.requiresDeliveryAddress) {
     event.stopPropagation();
@@ -949,6 +1062,7 @@ finish.addEventListener('click', async event => {
     }
   }
   if (selection.basketPreview) return;
+  if (!pendingOrder && (!reviewed || reviewedSelection !== reviewFingerprint())) { openOrderReview(); return; }
   if (demo) {
     basketMessage.textContent = 'Testbestellung abgeschlossen. Es wird nichts bezahlt oder an das Restaurant gesendet.';
     finish.disabled = true;
@@ -1030,7 +1144,7 @@ finish.addEventListener('click', async event => {
     sending = false;
     renderBasket();
   }
-});
+}
 
 function addDish(restaurant, delivery, dish, postcode = '', mollieTestCheckout = false, onlinePickup = false, basketPreview = false) {
   if (pendingOrder || sending || (restaurantKey && shopClosed)) return;
@@ -1532,6 +1646,9 @@ if (hasSearch) {
   document.getElementById('orderingLocation').hidden = false;
   document.getElementById('locationSummary').textContent = initialPostcode;
   document.getElementById('locationEditor').append(form);
+  document.getElementById('locationEditor').addEventListener('toggle', event => {
+    if (event.currentTarget.open && customerSignedIn) void loadCustomerProfile().catch(() => {});
+  });
   for (const [mode, id] of [['delivery','headerDelivery'], ['pickup','headerPickup']]) {
     const link = document.getElementById(id);
     const params = new URLSearchParams({category, mode, postcode:initialPostcode});

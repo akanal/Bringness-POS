@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=cards-and-search-20261209">
+  <link rel="stylesheet" href="/bestellen/style.css?v=order-review-responsive-20261211">
 
 </head>
 <body>
@@ -69,6 +69,7 @@
           <label><input type="radio" name="mode" value="delivery" checked> Lieferung</label>
           <label><input type="radio" name="mode" value="pickup"> Abholung</label>
         </fieldset>
+        <section id="savedLocationChoices" aria-label="Gespeicherte Adressen" hidden></section>
         <div class="search-row">
           <label id="postcodeField">Postleitzahl <input id="postcode" name="postcode" autocomplete="off" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="5 Ziffern" required></label>
           <div id="addressField" hidden>
@@ -191,6 +192,7 @@
         <h2 id="orderTrackingHeading" tabindex="-1">Status der letzten Testbestellung</h2>
         <p id="orderTrackingNumber" hidden></p>
         <p id="testTrackingStatus" role="status"></p>
+        <ol id="orderProgress" class="order-progress" aria-label="Bestellfortschritt" hidden></ol>
         <div id="pickupConfirmationDetails" hidden>
           <dl><div><dt id="orderConfirmationShopLabel">Abholung bei</dt><dd id="pickupConfirmationShop"></dd></div><div><dt id="orderConfirmationTotalLabel">Bei Abholung zu zahlen</dt><dd id="pickupConfirmationTotal"></dd></div></dl>
           <button type="button" id="confirmationHistory" class="order-completion-back">Bestellhistorie</button>
@@ -238,6 +240,17 @@
         <ul id="orderHistoryList"></ul>
         <form method="dialog"><button class="order-completion-back">Schließen</button></form>
       </dialog>
+      <dialog id="orderReview" class="order-completion order-review" aria-labelledby="orderReviewHeading">
+        <h2 id="orderReviewHeading">Bestellung überprüfen</h2>
+        <p id="orderReviewShop"></p>
+        <ul id="orderReviewItems"></ul>
+        <dl id="orderReviewTotals"></dl>
+        <p id="orderReviewNote"></p>
+        <div class="order-review-actions">
+          <form method="dialog"><button type="submit" class="order-completion-back">Zurück zum Warenkorb</button></form>
+          <button type="button" id="orderReviewConfirm" class="order-completion-back">Bestätigen</button>
+        </div>
+      </dialog>
       <aside id="demoBasket" hidden aria-labelledby="basketHeading">
         <h2 id="basketHeading">Testwarenkorb</h2>
         <p id="basketRestaurant"></p>
@@ -262,7 +275,7 @@
       </footer>
     </section>
   </main>
-<script src="/bestellen/preview.js?v=search-buttons-20261209" defer></script>
+<script src="/bestellen/preview.js?v=order-review-responsive-20261211" defer></script>
 <script src="/bestellen/address-search.js?v=shop-session-header-20261206" defer></script>
 <script src="/bestellen/language.js?v=save-taste-shop-20261201" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">
