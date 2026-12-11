@@ -16,6 +16,7 @@ const restaurantKey = saveTaste ? null : initialSearch.get('restaurant');
 document.body.dataset.category = category;
 const storefront = document.getElementById('storefront');
 const foodShop = category === 'essen';
+const unifiedStorefront = ['essen','lebensmittel','kiosk','blumen'].includes(category);
 const orderingTestShopId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
 const demo = initialSearch.get('demo') === '1' && !(foodShop && restaurantKey === orderingTestShopId);
 
@@ -240,7 +241,10 @@ async function renderStorefront(restaurant, mode, postcode) {
     }
     categories.hidden = !groups.size;
     const searchInput = document.getElementById('shopProductQuery');
-    let activeSection = menuContent.firstElementChild?.id;
+    let activeSection = unifiedStorefront ? '' : menuContent.firstElementChild?.id;
+    if (unifiedStorefront && groups.size) {
+      const all = document.createElement('a'); all.href = '#'; all.textContent = 'Alle'; categories.prepend(all);
+    }
     const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('de');
     function filterMenu() {
       const query = normalize(searchInput.value.trim());
@@ -249,7 +253,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       for (const section of menuContent.children) {
         let count = 0;
         for (const item of section.querySelectorAll('.shop-product')) { item.hidden = !terms.every(term=>item.dataset.search.includes(term)); if (!item.hidden) count++; }
-        section.hidden = count === 0 || (!query && section.id !== activeSection);
+        section.hidden = count === 0 || (!query && activeSection && section.id !== activeSection);
         if (!section.hidden) visible += count;
         const link=categories.querySelector('a[href="#'+section.id+'"]');
         if(link) link.querySelector('.shop-category-count').textContent=String(count);
@@ -259,7 +263,7 @@ async function renderStorefront(restaurant, mode, postcode) {
         section.querySelector('ul').append(...sorted);
       }
       for (const link of categories.querySelectorAll('a')) {
-        const active = !query && link.hash === '#' + activeSection;
+        const active = !query && (link.hash || '#') === '#' + activeSection;
         link.classList.toggle('active', active); link.setAttribute('aria-current', active ? 'true' : 'false');
       }
       document.getElementById('shopSearchEmpty').hidden = visible > 0 || !query;
@@ -1835,7 +1839,8 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=delivery-address-in-cart-20261208'; document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=approved-shop-20261211';
+  if (unifiedStorefront) document.body.classList.add('unified-storefront'); document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
@@ -1847,6 +1852,11 @@ function setupStorefrontUI() {
     if (!event.currentTarget.open) document.body.classList.remove('shop-location-open');
   });
   document.getElementById('storefrontTerms').after(notice);
+  if (unifiedStorefront) {
+    const branding = document.querySelector('.shop-branding');
+    const caption = document.createElement('div'); caption.className='unified-shop-caption';
+    branding.after(caption); caption.append(header, document.getElementById('storefrontTerms'), notice);
+  }
   const shopSearch = document.createElement('div');
   shopSearch.className = 'shop-search';
   const searchLabel = document.createElement('label');
@@ -1877,11 +1887,13 @@ function setupStorefrontUI() {
   views.className = 'shop-view-switch';
   views.setAttribute('role','group');
   views.setAttribute('aria-label','Ansicht');
+  const initialView = unifiedStorefront ? 'grid' : 'list';
+  document.getElementById('storefrontMenu').dataset.layout = initialView;
   for (const [view,label] of [['list','Liste'],['grid','Kacheln']]) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
-    button.setAttribute('aria-pressed',String(view === 'list'));
+    button.setAttribute('aria-pressed',String(view === initialView));
     button.onclick = () => {
       document.getElementById('storefrontMenu').dataset.layout = view;
       for (const control of views.children) control.setAttribute('aria-pressed',String(control === button));
