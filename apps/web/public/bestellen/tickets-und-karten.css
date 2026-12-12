@@ -146,3 +146,51 @@
     transform: none;
   }
 }
+
+/* Shared ticket-area header; no changes to the ordering or POS headers. */
+.tickets-page { background: #f8faf9; color: #172d29; min-height: 100vh; }
+.tickets-page .tickets-header {
+  background: #fff; color: #172d29; padding: 14px clamp(16px, 5vw, 72px);
+  border-bottom: 1px solid #e3e9e5;
+}
+.tickets-header .brand img { display: block; height: 42px; width: auto; max-width: 180px; object-fit: contain; }
+.tickets-header nav { align-items: center; gap: clamp(10px, 2vw, 28px); }
+.tickets-header nav a { text-decoration: none; font-weight: 650; }
+.tickets-header nav a[aria-current] { color: #21634d; }
+.tickets-header .tickets-account { border: 1px solid #dce6e0; padding: 8px 14px; border-radius: 10px; }
+.tickets-page .tickets-intro { background: linear-gradient(115deg, #e8f5ef, #cde7de); color: #153e30; }
+.tickets-page .tickets-intro::before { content: none; }
+.tickets-page .tickets-intro p { color: #375e50; }
+.tickets-offers-page {
+  --theme: #245b49; --theme-bg: #eef5f1; --theme-hero: #dceee5; --theme-ink: #173b30;
+  background: var(--theme-bg);
+}
+.tickets-offers-page:has(#veranstaltungen:target) { --theme:#7435ac; --theme-bg:#f4edff; --theme-hero:#ead7fc; --theme-ink:#46216d; }
+.tickets-offers-page:has(#geschenkkarten:target) { --theme:#087a64; --theme-bg:#e9f8f1; --theme-hero:#bfeee0; --theme-ink:#154b3f; }
+.tickets-offers-page:has(#gaming:target) { --theme:#5142bc; --theme-bg:#efedff; --theme-hero:#ded8ff; --theme-ink:#302173; }
+.tickets-offers-page:has(#mobilfunk:target) { --theme:#a94d17; --theme-bg:#fff1e7; --theme-hero:#ffdbc2; --theme-ink:#74340d; }
+.tickets-offers-page main > a { color:var(--theme); }
+.ticket-theme-nav { margin: 20px 0; gap: 8px; }
+.ticket-theme-nav a { padding: 8px 14px; background:#fff; color:var(--theme-ink); border:1px solid var(--theme); border-radius: 999px; text-decoration:none; font-weight:650; }
+.tickets-offers-page:has(#veranstaltungen:target) .ticket-theme-nav a[href="#veranstaltungen"],
+.tickets-offers-page:has(#geschenkkarten:target) .ticket-theme-nav a[href="#geschenkkarten"],
+.tickets-offers-page:has(#gaming:target) .ticket-theme-nav a[href="#gaming"],
+.tickets-offers-page:has(#mobilfunk:target) .ticket-theme-nav a[href="#mobilfunk"] { color:#fff; background:var(--theme); }
+.ticket-theme-hero { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,40%); align-items:center; overflow:hidden; border-radius:24px; background:var(--theme-hero); color:var(--theme-ink); }
+.ticket-theme-copy { padding:clamp(22px,5vw,64px); }
+.ticket-theme-kicker { font-weight:700; color:var(--theme); }
+.ticket-theme-copy h1 { font-size:clamp(2rem,4.3vw,3.6rem); max-width:none; margin:12px 0; overflow-wrap:anywhere; }
+.ticket-theme-copy p { font-size:clamp(1rem,1.8vw,1.2rem); }
+.ticket-theme-art { aspect-ratio:1; background:url("/bestellen/categories/ticket-bereiche.webp") var(--theme-position) / 200% 200% no-repeat; }
+#veranstaltungen { --theme-position:left top; }
+#geschenkkarten { --theme-position:right top; }
+#gaming { --theme-position:left bottom; }
+#mobilfunk { --theme-position:right bottom; }
+.ticket-theme-offers { background:#fff; border:1px solid var(--theme-hero); color:var(--theme-ink); border-radius:18px; margin-top:24px; padding:24px; }
+.ticket-theme-offers h2 { margin-top:0; }
+@media(max-width:600px) {
+  .tickets-header nav { width:100%; gap:12px; font-size:.85rem; }
+  .tickets-header .tickets-account { padding:6px 10px; }
+  .ticket-theme-hero { grid-template-columns:1fr; }
+  .ticket-theme-art { width:100%; max-width:420px; justify-self:center; }
+}

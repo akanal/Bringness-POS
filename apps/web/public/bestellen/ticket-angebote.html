@@ -5,33 +5,84 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Angebote für Tickets und Karten · Bringness</title>
   <link rel="stylesheet" href="/bestellen/style.css?v=cards-and-search-20261209">
-  <link rel="stylesheet" href="/bestellen/tickets-und-karten.css?v=lieferdienst-kopfzeile-20261209">
+  <link rel="stylesheet" href="/bestellen/tickets-und-karten.css?v=ticket-themen-20261212">
 </head>
-<body class="tickets-page">
-  <header>
-    <a class="brand" href="/bestellen/">Bringness</a>
+<body class="tickets-page tickets-offers-page">
+  <header class="tickets-header">
+    <a class="brand" href="/bestellen/" aria-label="Bringness Startseite"><img src="/assets/bringness-logo.png" alt="Bringness" data-bringness-logo="1"></a>
+    <nav aria-label="Hauptnavigation">
+      <a href="/bestellen/">Bestellen</a>
+      <a href="/bestellen/tickets-und-karten.html" aria-current="page">Tickets und Karten</a>
+      <a href="/shop/customer.html" class="tickets-account">Mein Konto</a>
+    </nav>
   </header>
   <main class="ticket-offers">
     <a href="/bestellen/tickets-und-karten.html">Zur Kategorieauswahl</a>
+    <nav class="ticket-theme-nav" aria-label="Kartenkategorien">
+      <a href="#veranstaltungen">Veranstaltungen</a>
+      <a href="#geschenkkarten">Geschenkkarten</a>
+      <a href="#gaming">Gaming</a>
+      <a href="#mobilfunk">Mobilfunk</a>
+    </nav>
     <div class="ticket-offers-default">
       <h1>Angebote für Tickets und Karten</h1>
       <p>Wähle eine Kategorie, um die passenden Angebote zu sehen.</p>
     </div>
     <section class="ticket-offers-category" id="veranstaltungen" aria-labelledby="veranstaltungen-heading">
-      <h1 id="veranstaltungen-heading">Veranstaltungstickets</h1>
-      <p>Derzeit keine Tickets verfügbar.</p>
+      <div class="ticket-theme-hero">
+        <div class="ticket-theme-copy">
+          <span class="ticket-theme-kicker">Tickets und Karten</span>
+          <h1 id="veranstaltungen-heading">Veranstaltungstickets</h1>
+          <p>Konzerte, Shows und besondere Erlebnisse entdecken.</p>
+        </div>
+        <div class="ticket-theme-art" aria-hidden="true"></div>
+      </div>
+      <div class="ticket-theme-offers">
+        <h2>Aktuelle Angebote</h2>
+        <p>Derzeit keine Tickets verfügbar.</p>
+      </div>
     </section>
     <section class="ticket-offers-category" id="geschenkkarten" aria-labelledby="geschenkkarten-heading">
-      <h1 id="geschenkkarten-heading">Geschenkkarten und Gutscheine</h1>
-      <p>Derzeit keine Gutscheine verfügbar.</p>
+      <div class="ticket-theme-hero">
+        <div class="ticket-theme-copy">
+          <span class="ticket-theme-kicker">Tickets und Karten</span>
+          <h1 id="geschenkkarten-heading">Geschenkkarten und Gutscheine</h1>
+          <p>Eine Freude machen – für jeden Anlass.</p>
+        </div>
+        <div class="ticket-theme-art" aria-hidden="true"></div>
+      </div>
+      <div class="ticket-theme-offers">
+        <h2>Aktuelle Angebote</h2>
+        <p>Derzeit keine Gutscheine verfügbar.</p>
+      </div>
     </section>
     <section class="ticket-offers-category" id="gaming" aria-labelledby="gaming-heading">
-      <h1 id="gaming-heading">Gaming-Guthaben</h1>
-      <p>Derzeit keine Gaming-Karten verfügbar.</p>
+      <div class="ticket-theme-hero">
+        <div class="ticket-theme-copy">
+          <span class="ticket-theme-kicker">Tickets und Karten</span>
+          <h1 id="gaming-heading">Gaming-Guthaben</h1>
+          <p>Entdecke Karten und Guthaben für deine Gaming-Welt.</p>
+        </div>
+        <div class="ticket-theme-art" aria-hidden="true"></div>
+      </div>
+      <div class="ticket-theme-offers">
+        <h2>Aktuelle Angebote</h2>
+        <p>Derzeit keine Gaming-Karten verfügbar.</p>
+      </div>
     </section>
     <section class="ticket-offers-category" id="mobilfunk" aria-labelledby="mobilfunk-heading">
-      <h1 id="mobilfunk-heading">Mobilfunk-Aufladungen</h1>
-      <p>Derzeit keine Aufladecodes verfügbar.</p>
+      <div class="ticket-theme-hero">
+        <div class="ticket-theme-copy">
+          <span class="ticket-theme-kicker">Tickets und Karten</span>
+          <h1 id="mobilfunk-heading">Mobilfunk-Aufladungen</h1>
+          <p>Digitales Guthaben für dein Mobiltelefon entdecken.</p>
+        </div>
+        <div class="ticket-theme-art" aria-hidden="true"></div>
+      </div>
+      <div class="ticket-theme-offers">
+        <h2>Aktuelle Angebote</h2>
+        <p>Derzeit keine Aufladecodes verfügbar.</p>
+      </div>
     </section>
   </main>
 </body>
