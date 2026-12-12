@@ -136,6 +136,9 @@ assert.match(document.querySelector('#offers dl').textContent,/Abholadresse.*Abh
 assert.match(document.querySelector('#shops').href,/category=save-taste/);
 assert.equal(document.querySelector('input[name=postcode]'),null);
 document.querySelector('#offers button').click();
+assert.equal(document.querySelector('#orderReview').hidden,false);
+assert.equal(document.querySelector('#confirmation').hidden,true);
+document.querySelector('#orderReviewConfirm').click();
 await settle(()=>!document.querySelector('#confirmation').hidden);
 assert.match(document.querySelector('#confirmation').textContent,/Abholcode [0-9A-F]{12}/);
 assert.match(document.querySelector('#confirmation').textContent,/Reservierungsnummer ST-[0-9A-F]{12}/);

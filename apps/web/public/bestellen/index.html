@@ -13,6 +13,7 @@
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
   <link rel="stylesheet" href="/bestellen/style.css?v=approved-shop-20261211">
+  <link rel="stylesheet" href="/bestellen/checkout-review.css?v=20261212">
 
 </head>
 <body>
@@ -241,17 +242,6 @@
         <ul id="orderHistoryList"></ul>
         <form method="dialog"><button class="order-completion-back">Schließen</button></form>
       </dialog>
-      <dialog id="orderReview" class="order-completion order-review" aria-labelledby="orderReviewHeading">
-        <h2 id="orderReviewHeading">Bestellung überprüfen</h2>
-        <p id="orderReviewShop"></p>
-        <ul id="orderReviewItems"></ul>
-        <dl id="orderReviewTotals"></dl>
-        <p id="orderReviewNote"></p>
-        <div class="order-review-actions">
-          <form method="dialog"><button type="submit" class="order-completion-back">Zurück zum Warenkorb</button></form>
-          <button type="button" id="orderReviewConfirm" class="order-completion-back">Bestätigen</button>
-        </div>
-      </dialog>
       <aside id="demoBasket" hidden aria-labelledby="basketHeading">
         <h2 id="basketHeading">Testwarenkorb</h2>
         <p id="basketRestaurant"></p>
@@ -275,8 +265,28 @@
         <address id="storefrontContact"></address>
       </footer>
     </section>
+<section id="orderReview" class="checkout-review" aria-labelledby="orderReviewHeading" hidden tabindex="-1">
+  <nav class="checkout-steps" aria-label="Bestellfortschritt"><span>✓ Warenkorb</span><span aria-current="step">2 Bestellübersicht</span><span>3 Bestätigung</span></nav>
+  <h1 id="orderReviewHeading">Deine Bestellung im Überblick</h1>
+  <div class="checkout-columns">
+    <div class="checkout-main">
+      <article class="checkout-card">
+        <div class="checkout-shop"><span class="checkout-symbol" aria-hidden="true">▣</span><div><h2 id="orderReviewShop"></h2><p id="orderReviewShopFacts"></p></div></div>
+        <div class="checkout-articles-heading"><h2>Deine Artikel</h2><button type="button" id="orderReviewBack" class="checkout-link">Warenkorb bearbeiten</button></div>
+        <ul id="orderReviewItems" class="checkout-items"></ul>
+        <dl id="orderReviewTotals" class="checkout-totals"></dl>
+      </article>
+      <section class="checkout-details">
+        <div class="checkout-card checkout-detail"><span class="checkout-symbol" aria-hidden="true">⌖</span><strong id="orderReviewAddressLabel">Lieferadresse</strong><p id="orderReviewAddress"></p><button type="button" id="orderReviewAddressEdit" class="checkout-link">Ändern</button></div>
+        <div class="checkout-card checkout-detail"><span class="checkout-symbol" aria-hidden="true">◷</span><strong id="orderReviewModeLabel">Lieferung</strong><p id="orderReviewMode"></p></div>
+        <div class="checkout-card checkout-detail"><span class="checkout-symbol" aria-hidden="true">▤</span><strong>Zahlungsart</strong><p id="orderReviewPayment"></p></div>
+      </section>
+    </div>
+    <aside class="checkout-card checkout-summary" aria-labelledby="orderReviewSummaryHeading"><h2 id="orderReviewSummaryHeading">Bestellübersicht</h2><dl id="orderReviewSummary" class="checkout-totals"></dl><button type="button" id="orderReviewConfirm" class="checkout-confirm">Bestätigen</button><p id="orderReviewNote" role="status"></p></aside>
+  </div>
+</section>
   </main>
-<script src="/bestellen/preview.js?v=shop-reference-20261212" defer></script>
+<script src="/bestellen/preview.js?v=full-checkout-20261212" defer></script>
 <script src="/bestellen/address-search.js?v=shop-session-header-20261206" defer></script>
 <script src="/bestellen/language.js?v=save-taste-shop-20261201" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">

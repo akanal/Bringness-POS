@@ -268,7 +268,13 @@ assert.match(document.querySelector('#shopBasketSummary').textContent,/Pfand0,50
 assert.match(document.querySelector('#shopBasketSummary').textContent,/MwSt.*7 %.*0,81/);
 document.querySelector('.shop-quantity button:last-child').click();
 assert.match(document.querySelector('#basketTotal').textContent,/27,18/);
-assert.equal(document.querySelector('#finishDemo').disabled,true);
+assert.equal(document.querySelector('#finishDemo').disabled,false);
+document.querySelector('#finishDemo').click();
+assert.equal(document.querySelector('#orderReview').hidden,false);
+assert.equal(document.querySelector('#orderReviewConfirm').disabled,true);
+assert.match(document.querySelector('#orderReviewSummary').textContent,/27,18/);
+document.querySelector('#orderReviewBack').click();
+assert.equal(document.querySelector('#orderReview').hidden,true);
 const viewButtons = [...window.document.querySelectorAll('.shop-view-switch button')];
 assert.equal(viewButtons[1].getAttribute('aria-pressed'),'true');
 assert.equal(window.document.querySelector('#storefrontMenu').dataset.layout,'grid');
@@ -541,7 +547,7 @@ testPickupWindow.HTMLDialogElement.prototype.close = function () { this.open = f
 testPickupDocument.querySelector('#finishDemo').click();
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(sentOrder,undefined);
-assert.equal(testPickupDocument.getElementById('orderReview').open,true);
+assert.equal(testPickupDocument.getElementById('orderReview').hidden,false);
 testPickupDocument.getElementById('orderReviewConfirm').click();
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(loginDialog.open,false);
@@ -589,7 +595,7 @@ testDeliveryWindow.HTMLDialogElement.prototype.close = function () { this.open =
 finishDelivery.click();
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(sentDelivery,undefined);
-assert.equal(testDeliveryDocument.getElementById('orderReview').open,true);
+assert.equal(testDeliveryDocument.getElementById('orderReview').hidden,false);
 testDeliveryDocument.getElementById('orderReviewConfirm').click();
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(sentDelivery.mode,'delivery');

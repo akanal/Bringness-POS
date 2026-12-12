@@ -20,6 +20,9 @@ let confirmation;
 let statusKey = 'loading';
 const requests = new Map();
 const pending = new Set();
+let reviewOffer;
+const reviewPage=document.getElementById('orderReview');
+const reviewHash='#bestelluebersicht';
 const postcode = params.get('postcode') ?? '';
 const overview = '/bestellen/?' + new URLSearchParams({category:'save-taste',mode:'pickup',postcode});
 elements.shops.href = overview;
@@ -57,9 +60,9 @@ function render() {
   elements.offers.replaceChildren();
   for (const offer of offers) {
     const card = node('article','');
-    const reserveButton = button(t.reserve,event=>reserve(offer,event.currentTarget));
+    const reserveButton = button(lang==='de'?'Zur Bestellübersicht':'Review order',()=>openReview(offer));
     const live = offer.paymentMode === 'live';
-    if (live) reserveButton.textContent = lang === 'de' ? 'Zahlungspflichtig reservieren' : 'Reserve with obligation to pay';
+
     reserveButton.disabled = pending.has(offer.id);
     const details = node('dl','');
     details.append(node('dt',t.address),node('dd',offer.address),
@@ -113,6 +116,7 @@ async function load() {
     const data = await response.json();
     offers = data.offers.filter(item=>item.restaurant_id === requestedShop);
     statusKey = offers.length || confirmation ? undefined : 'empty';
+    if(location.hash===reviewHash&&!reviewOffer)closeReview();
   } catch {
     offers = [];
     statusKey = 'error';
@@ -120,6 +124,45 @@ async function load() {
   render();
 }
 
+function closeReview(){
+  reviewOffer=undefined;reviewPage.hidden=true;document.body.classList.remove('order-review-active');
+  if(location.hash===reviewHash)history.replaceState(null,'',location.pathname+location.search);
+}
+function openReview(offer){
+  if(pending.has(offer.id))return;
+  reviewOffer=offer;
+  const de=lang==='de', t=dictionaries[lang], set=(id,text)=>{document.getElementById(id).textContent=text};
+  set('orderReviewHeading',de?'Deine Bestellung im Überblick':'Review your order');
+  set('orderReviewShop',offer.name);set('orderReviewShopFacts',t.pickup+' · '+pickupWindow(offer));
+  set('orderReviewAddressLabel',t.address);set('orderReviewAddress',offer.address);
+  set('orderReviewModeLabel',t.time);set('orderReviewMode',pickupWindow(offer));
+  set('orderReviewPayment',offer.paymentMode==='live'?(de?'Kartenvormerkung, Abbuchung beim Abholscan':'Card authorization, charged at pickup'):(de?'Testmodus – keine echte Abbuchung':'Test mode – no actual charge'));
+  const row=node('li','');const picture=node('span','');picture.className='checkout-item-image';
+  const title=node('strong',offer.title);title.className='checkout-item-name';
+  const amount=node('span','1 ×');amount.className='checkout-item-quantity';
+  const unit=node('span',money(offer.price_cents));unit.className='checkout-unit-price';
+  const total=node('strong',money(offer.price_cents));total.className='checkout-line-price';
+  row.append(picture,title,amount,unit,total);document.getElementById('orderReviewItems').replaceChildren(row);
+  for(const id of ['orderReviewTotals','orderReviewSummary']){
+    const line=node('div','');line.className='checkout-grand-total';line.append(node('dt',de?'Gesamtbetrag':'Total'),node('dd',money(offer.price_cents)));
+    document.getElementById(id).replaceChildren(line);
+  }
+  set('orderReviewSummaryHeading',de?'Bestellübersicht':'Order summary');
+  set('orderReviewBack',de?'Angebot bearbeiten':'Edit offer');
+  set('orderReviewNote',offer.paymentMode==='live'?(de?'Der Betrag wird vorgemerkt und erst beim Abholscan abgebucht.':'The amount is authorized and charged at pickup.'):t.pay);
+  set('orderReviewConfirm',offer.paymentMode==='live'?(de?'Jetzt zahlungspflichtig reservieren':'Reserve with obligation to pay'):(de?'Testreservierung bestätigen':'Confirm test reservation'));
+  document.getElementById('orderReviewConfirm').disabled=false;
+  reviewPage.hidden=false;document.body.classList.add('order-review-active');
+  if(location.hash!==reviewHash)history.pushState(null,'',location.pathname+location.search+reviewHash);
+  reviewPage.focus({preventScroll:true});reviewPage.scrollIntoView?.({block:'start'});
+}
+document.getElementById('orderReviewBack').onclick=closeReview;
+document.getElementById('orderReviewConfirm').onclick=event=>{
+  const offer=reviewOffer;
+  if(!offer||pending.has(offer.id)||!offers.some(o=>o.id===offer.id))return;
+  closeReview();void reserve(offer,event.currentTarget);
+};
+window.addEventListener('popstate',()=>{if(location.hash!==reviewHash)closeReview();else if(reviewOffer)openReview(reviewOffer);else closeReview()});
 async function reserve(offer,control) {
   if (pending.has(offer.id)) return;
   pending.add(offer.id);
