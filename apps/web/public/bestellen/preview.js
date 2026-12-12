@@ -1,3 +1,10 @@
+const shopFactPaths = {
+  truck:'<path d="M2 4h12v13H2zM14 9h4l4 4v4h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+  pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+  basket:'<path d="M3 9h18l-2 11H5L3 9Z M8 9l4-6 4 6"/><path d="M9 13v4m6-4v4"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  pickup:'<path d="M4 9h16l-1 12H5L4 9Z M9 9V6a3 3 0 0 1 6 0v3"/>'
+};
 const samples = [{
   name: 'Bringness-Testbetrieb', postcode: '10551', delivery: ['10551'], pickup: true,
   minutes: '30', fee: '0,00 €', minimum: '0,00 €', feeCents: 0, minimumCents: 0,
@@ -90,7 +97,7 @@ async function renderStorefront(restaurant, mode, postcode) {
   document.getElementById('storefrontTerms').textContent = delivery
     ? `${restaurant.minutes} Min. · ${money.format(restaurant.feeCents / 100)} Lieferung · Mindestbestellwert ${money.format(restaurant.minimumCents / 100)}`
     : `Abholung in ${restaurant.minutes} Min.`;
-  if (unifiedStorefront) renderShopFacts(restaurant, delivery, postcode);
+  if (unifiedStorefront || category === 'mode') renderShopFacts(restaurant, delivery, postcode);
   status.textContent = foodShop ? 'Speisekarte wird geladen …' : 'Sortiment wird geladen …';
 
   try {
@@ -211,10 +218,14 @@ async function renderStorefront(restaurant, mode, postcode) {
       add.textContent = '+';
       add.title = 'Zum Warenkorb hinzufügen';
       add.setAttribute('aria-label', dish.name + ' · Zum Warenkorb hinzufügen');
-      add.disabled = shopClosed;
+      add.disabled = shopClosed && document.body.dataset.category !== 'mode';
       const alternatives = !foodShop && document.body.dataset.category === 'mode' && dish.modeVariant?.family
         ? menu.filter(other => other.modeVariant?.family === dish.modeVariant.family) : [];
-      if (alternatives.length > 1) {
+      if (category === 'mode') {
+        add.title = 'Produkt ansehen';
+        add.setAttribute('aria-label',dish.name+' · Produkt ansehen');
+        add.onclick = () => showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout);
+      } else if (alternatives.length > 1) {
         const choose = document.createElement('dialog');
         choose.className = 'shop-product-dialog mode-variant-dialog';
         choose.setAttribute('aria-label',dish.modeVariant.family);
@@ -296,6 +307,13 @@ async function renderStorefront(restaurant, mode, postcode) {
     if(shopLanguageRefresh)languagePicker.removeEventListener('change',shopLanguageRefresh);
     shopLanguageRefresh=refreshShopLanguage;languagePicker.addEventListener('change',shopLanguageRefresh);
     refreshShopLanguage();
+    const previousDetail=document.getElementById('fashionProduct');
+    if(previousDetail) previousDetail.remove();
+    menuContent.hidden=false;document.body.classList.remove('fashion-detail');
+    if (category === 'mode') {
+      const first = menu.length === 1 ? menu[0] : null;
+      if(first) showFashionProduct(first,menu,restaurant,delivery,postcode,checkout);
+    }
     if (shopClosed) basket.hidden = true;
     else {
       basket.hidden = false;
@@ -311,6 +329,51 @@ async function renderStorefront(restaurant, mode, postcode) {
       ? 'Speisekarte konnte nicht geladen werden. Bitte lade die Seite erneut.'
       : 'Sortiment konnte nicht geladen werden. Bitte lade die Seite erneut.';
   }
+}
+
+function showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout) {
+  document.getElementById('fashionProduct')?.remove();
+  const catalog=document.getElementById('storefrontMenu');
+  const panel=document.createElement('section');panel.id='fashionProduct';panel.className='fashion-product';
+  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
+  const button=(text,action)=>{const b=el('button',text);b.type='button';b.onclick=action;return b};
+  const back=button('‹ Sortiment / '+(dish.category || 'Mode'),()=>{panel.remove();catalog.hidden=false;document.body.classList.remove('fashion-detail');catalog.scrollIntoView?.({block:'start'})});
+  back.className='fashion-back';
+  const gallery=el('div','','fashion-gallery'), thumbs=el('div','','fashion-thumbs'), stage=el('div','','fashion-stage');
+  const main=el('img');main.alt=dish.name;
+  const previous=button('‹',()=>selectImage(index-1)), next=button('›',()=>selectImage(index+1));previous.setAttribute('aria-label','Vorheriges Bild');next.setAttribute('aria-label','Nächstes Bild');
+  const zoom=button('⌕',()=>{stage.classList.toggle('fashion-zoom');zoom.setAttribute('aria-pressed',String(stage.classList.contains('fashion-zoom')))});zoom.setAttribute('aria-label','Bild vergrößern');zoom.className='fashion-zoom-button';
+  stage.append(main,previous,next,zoom);gallery.append(thumbs,stage);
+  const details=el('div','','fashion-details'), title=el('h2'), price=el('strong','','fashion-price'), choices=el('div','','fashion-options'), availability=el('p','','fashion-availability'), count=el('output','1'), quantity=el('div','','fashion-quantity'), desc=el('p'), add=button('In den Warenkorb',()=>{
+    if(shopClosed||pendingOrder||sending)return;
+    addDish(restaurant,delivery,selected,postcode,checkout.mollieTestCheckout,checkout.onlinePickup,Boolean(checkout.basketPreview),amount);
+  });
+  add.className='fashion-add';
+  let selected=dish,amount=1,images=[],index=0;
+  const family=dish.modeVariant?.family;
+  const variants=family?menu.filter(v=>v.modeVariant?.family===family):[dish];
+  function selectImage(i){
+    if(!images.length)return;
+    index=(i+images.length)%images.length; main.src=images[index];stage.classList.remove('fashion-zoom');zoom.setAttribute('aria-pressed','false');
+    for(const [j,t] of [...thumbs.children].entries())t.setAttribute('aria-pressed',String(j===index));
+  }
+  function selectVariant(v){
+    selected=v;title.textContent=family||v.name;price.textContent=money.format(v.cents/100);
+    desc.textContent=shopProductField(v,'description').value||'Keine weitere Produktbeschreibung hinterlegt.';
+    availability.textContent=shopClosed?'Shop geschlossen':'Im Sortiment verfügbar';add.disabled=shopClosed;
+    for(const [j,b] of [...choices.querySelectorAll('button')].entries()) b.setAttribute('aria-pressed',String(variants[j]===v));
+    const safe=s=>typeof s==='string'&&/^(https:\/\/|\/(?!\/)|data:image\/(?:jpeg|png|webp);base64,)/.test(s);
+    images=[...new Set([v.image,...(Array.isArray(v.images)?v.images:[])].filter(safe))];
+    thumbs.replaceChildren();main.hidden=!images.length;if(!images.length)main.removeAttribute('src');
+    previous.hidden=next.hidden=images.length<2;zoom.hidden=!images.length;
+    images.forEach((src,j)=>{const b=button('',()=>selectImage(j));const img=el('img');img.src=src;img.alt=v.name+' – Bild '+(j+1);b.append(img);thumbs.append(b)});selectImage(0);
+  }
+  if(variants.length>1){choices.append(el('h3','Varianten'));for(const v of variants)choices.append(button(v.modeVariant.label,()=>selectVariant(v)))}
+  const minus=button('−',()=>{amount=Math.max(1,amount-1);count.textContent=amount}),plus=button('+',()=>{amount=Math.min(99,amount+1);count.textContent=amount});
+  minus.setAttribute('aria-label','Anzahl verringern');plus.setAttribute('aria-label','Anzahl erhöhen');quantity.append(el('strong','Anzahl:'),minus,count,plus);
+  details.append(title,price,choices,availability,quantity,add,el('h3','Produktbeschreibung'),desc);
+  const info=button('Weitere Artikelinformationen',()=>showShopProductInfo(selected,info));details.append(info);
+  panel.append(back,gallery,details);catalog.before(panel);catalog.hidden=true;document.body.classList.add('fashion-detail');selectVariant(dish);
 }
 
 const money = new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
@@ -1178,7 +1241,7 @@ async function finishOrder(event, reviewed = false) {
   }
 }
 
-function addDish(restaurant, delivery, dish, postcode = '', mollieTestCheckout = false, onlinePickup = false, basketPreview = false) {
+function addDish(restaurant, delivery, dish, postcode = '', mollieTestCheckout = false, onlinePickup = false, basketPreview = false, amount = 1) {
   if (pendingOrder || sending || (restaurantKey && shopClosed)) return;
   const sameRestaurant = demo ? selection?.restaurant === restaurant : selection?.restaurant.id === restaurant.id;
   if (!sameRestaurant || selection.delivery !== delivery || selection.postcode !== postcode || selection.onlinePickup !== onlinePickup ||
@@ -1194,7 +1257,7 @@ function addDish(restaurant, delivery, dish, postcode = '', mollieTestCheckout =
     (selection.restaurant.feeCents !== restaurant.feeCents || selection.restaurant.minimumCents !== restaurant.minimumCents);
   if (previousDish && previousDish !== dish) quantities.delete(previousDish);
   selection.restaurant = restaurant;
-  quantities.set(dish, previousQuantity + 1);
+  quantities.set(dish, previousQuantity + amount);
   basketMessage.textContent = changedPrice || changedDelivery
     ? 'Preis oder Lieferkonditionen wurden aktualisiert. Bitte prüfe den neuen Gesamtbetrag.'
     : '';
@@ -1840,8 +1903,9 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-facts-20261211';
-  if (unifiedStorefront) document.body.classList.add('unified-storefront'); document.head.append(stylesheet);
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-reference-20261212';
+  if (unifiedStorefront || category === 'mode') document.body.classList.add('unified-storefront');
+  if (category === 'mode') document.body.classList.add('fashion-storefront'); document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
@@ -1853,7 +1917,7 @@ function setupStorefrontUI() {
     if (!event.currentTarget.open) document.body.classList.remove('shop-location-open');
   });
   document.getElementById('storefrontTerms').after(notice);
-  if (unifiedStorefront) {
+  if (unifiedStorefront || category === 'mode') {
     const branding = document.querySelector('.shop-branding');
     const caption = document.createElement('div'); caption.className='unified-shop-caption';
     branding.after(caption); caption.append(header, document.getElementById('storefrontTerms'), notice);
@@ -1905,7 +1969,7 @@ function setupStorefrontUI() {
   toolbar.append(counter,controls);
   searchLabel.after(toolbar);
   const noMatches=document.createElement('p');noMatches.id='shopSearchEmpty';noMatches.hidden=true;noMatches.textContent='Keine passenden Artikel gefunden.';const reset=document.createElement('button');reset.type='button';reset.id='shopClearSearch';reset.textContent='Suche zurücksetzen';noMatches.append(document.createTextNode(' '),reset);document.getElementById('storefrontMenu').after(noMatches);
-  const empty=document.createElement('div');empty.id='shopBasketEmpty';empty.innerHTML='<svg aria-hidden="true" width="42" height="42" viewBox="0 0 32 36"><path d="M5 12h22l3 19c0 3-2 4-4 4H6c-3 0-4-2-4-4Z" fill="currentColor"/><path d="M11 15V8a5 5 0 0 1 10 0v7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 13v3m10-3v3" stroke="white" stroke-width="2"/></svg><h3>Fülle deinen Warenkorb.</h3><p>Dein Warenkorb ist leer</p>';
+  const empty=document.createElement('div');empty.id='shopBasketEmpty';empty.innerHTML='<svg aria-hidden="true" width="42" height="42" viewBox="0 0 32 36"><path d="M5 12h22l3 19c0 3-2 4-4 4H6c-3 0-4-2-4-4Z" fill="currentColor"/><path d="M11 15V8a5 5 0 0 1 10 0v7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 13v3m10-3v3" stroke="white" stroke-width="2"/></svg><h3>Dein Warenkorb ist noch leer.</h3><p>Lege Artikel aus unserem Sortiment in den Warenkorb.</p>';
   const mode=document.createElement('div');mode.className='shop-basket-mode';
   const segment=document.createElement('nav');segment.className='shop-fulfillment';segment.setAttribute('aria-label','Bestellart im Warenkorb');
   for (const [value,label,icon] of [['delivery','Lieferung','<path d="M3 16h3m2 0h9l-2-7H9l-3 7m12-7h3l2 7h-6M8 9l2-4h4M7 19a2 2 0 1 0 0 .1m13-.1a2 2 0 1 0 0 .1"/>'],['pickup','Abholen','<path d="M5 9h14l2 12H3ZM9 10V6a3 3 0 0 1 6 0v4"/>']]) {
@@ -1914,7 +1978,7 @@ function setupStorefrontUI() {
     link.innerHTML='<svg aria-hidden="true" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7">'+icon+'</svg><span>'+label+'</span>';
     segment.append(link);
   }
-  const postcode=document.createElement('small');postcode.innerHTML='PLZ <span id="shopBasketPostcode"></span>';
+  const postcode=document.createElement('small');postcode.innerHTML='Liefer-/Abhol-PLZ <span id="shopBasketPostcode"></span>';
   mode.append(segment,postcode);
   document.getElementById('basketHeading').after(mode,empty);
   const summary=document.createElement('p');summary.id='shopBasketSummary';summary.hidden=true;document.getElementById('basketTotal').before(summary);
@@ -1941,13 +2005,7 @@ function setupStorefrontUI() {
     document.getElementById('basketPreviewNotice'),basketMessage);
   basket.append(basketContent,basketCheckout);
 }
-const shopFactPaths = {
-  truck:'<path d="M2 4h12v13H2zM14 9h4l4 4v4h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
-  pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
-  basket:'<path d="M3 9h18l-2 11H5L3 9Z M8 9l4-6 4 6"/><path d="M9 13v4m6-4v4"/>',
-  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  pickup:'<path d="M4 9h16l-1 12H5L4 9Z M9 9V6a3 3 0 0 1 6 0v3"/>'
-};
+
 function shopFact(icon, label) {
   const item = document.createElement('span'); item.className='shop-fact';
   const graphic = document.createElement('span'); graphic.className='shop-fact-icon';
@@ -1969,7 +2027,7 @@ function updateStorefrontAvailability(opening, todayHours) {
   } else {
     notice.textContent=opening?.isOpen===true ? 'Der Shop ist geöffnet.' : 'Öffnungszeiten sind noch nicht hinterlegt. Bitte die Verfügbarkeit beim Shop prüfen.';
   }
-  if (unifiedStorefront) {
+  if (unifiedStorefront || category === 'mode') {
     const label = typeof todayHours === 'string'
       ? (todayHours ? 'Heute '+todayHours.replace('-', ' – ')+' Uhr · '+(shopClosed?'Geschlossen':'Geöffnet') : 'Heute keine regulären Öffnungszeiten'+(opening?.isOpen?' · Geöffnet':' · Geschlossen'))
       : (opening?.isOpen === true ? 'Geöffnet' : shopClosed ? 'Geschlossen' : 'Öffnungszeiten noch nicht hinterlegt');
