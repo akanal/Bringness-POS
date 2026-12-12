@@ -241,7 +241,7 @@
 .unified-storefront .shop-branding{margin:0}
 .unified-storefront #storefrontCover{height:clamp(150px,25vw,260px);border-radius:12px}
 .unified-storefront .unified-shop-caption{position:relative;padding:14px 16px;margin:0 0 18px;background:#123b26;color:#fff;border-radius:0 0 12px 12px}
-.unified-storefront .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{margin-top:-92px;background:linear-gradient(transparent,#10291eea);padding-top:18px}
+.unified-storefront .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{margin-top:0;background:linear-gradient(transparent,#10291eea);padding-top:18px}
 .unified-storefront .shop-branding:has(#storefrontCover:not([hidden])) #storefrontLogo{inset-block-end:auto;inset-block-start:10px}
 .unified-storefront #storefrontName,.unified-storefront #storefrontTerms{color:#fff}
 .unified-storefront #storefrontTerms{margin:4px 0;line-height:1.4}
@@ -264,7 +264,7 @@
 .unified-storefront .shop-fulfillment a.active,.unified-storefront #finishDemo{background:#173e27;color:#fff;border-radius:8px}
 .unified-storefront .shop-fulfillment a.active svg{color:#fff}
 @media(max-width:1000px){.unified-storefront .shop-layout{grid-template-columns:minmax(0,1fr) 260px}.unified-storefront #storefrontMenu[data-layout=grid] ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.unified-storefront .shop-layout{grid-template-columns:minmax(0,1fr)}.unified-storefront #storefrontMenu li>button{min-width:44px;min-height:44px}.unified-storefront #storefrontMenu[data-layout=grid] li>span{padding-inline-end:48px}.unified-storefront .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{margin-top:-60px}}
+@media(max-width:700px){.unified-storefront .shop-layout{grid-template-columns:minmax(0,1fr)}.unified-storefront #storefrontMenu li>button{min-width:44px;min-height:44px}.unified-storefront #storefrontMenu[data-layout=grid] li>span{padding-inline-end:48px}.unified-storefront .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{margin-top:0}}
 
 /* Compact, legible shop facts with distinct icons. */
 .unified-storefront #storefrontTerms{display:flex;flex-wrap:wrap;gap:7px 16px;align-items:center}
@@ -280,7 +280,7 @@
 .unified-storefront main>section[aria-labelledby="results-heading"]{max-width:1600px;padding:24px 18px 64px}
 .unified-storefront .shop-layout{grid-template-columns:minmax(0,3fr) minmax(280px,1fr);gap:20px;align-items:stretch}
 .unified-storefront .unified-shop-caption{padding:18px 76px 18px 28px}
-.unified-storefront .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{margin-top:-112px}
+.unified-storefront .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{margin-top:0}
 .unified-storefront #storefrontName{font-size:clamp(1.55rem,3vw,2.6rem)}
 .unified-storefront #storefrontFavorite{position:absolute;bottom:12px;right:14px;width:48px;height:48px;color:#142b17}
 .unified-storefront #storefrontFavorite[aria-pressed=true]{color:#234b20;background:#eaf2e8}
@@ -324,4 +324,39 @@
 .fashion-quantity{display:flex;align-items:center;gap:7px;margin:12px 0}
 .fashion-add{background:var(--shop-green)!important;color:white!important;width:100%;padding:14px;border-radius:8px}
 @media(max-width:1000px){.unified-storefront .shop-layout{grid-template-columns:minmax(0,1fr) 260px}.fashion-product{grid-template-columns:1fr}}
-@media(max-width:700px){.unified-storefront .shop-layout{grid-template-columns:1fr}.unified-storefront #demoBasket{min-height:0;max-height:none}.unified-storefront .unified-shop-caption{padding:14px 65px 14px 14px}.unified-storefront .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{margin-top:-60px}.unified-storefront #storefrontMenu[data-layout=grid] li .shop-product-info{width:36px;height:36px}.fashion-gallery{grid-template-columns:62px minmax(0,1fr)}}
+@media(max-width:700px){.unified-storefront .shop-layout{grid-template-columns:1fr}.unified-storefront #demoBasket{min-height:0;max-height:none}.unified-storefront .unified-shop-caption{padding:14px 65px 14px 14px}.unified-storefront .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{margin-top:0}.unified-storefront #storefrontMenu[data-layout=grid] li .shop-product-info{width:36px;height:36px}.fashion-gallery{grid-template-columns:62px minmax(0,1fr)}}
+
+/* Page 3: reference hero and inline assortment search. */
+.unified-storefront .shop-hero{position:relative;margin-bottom:18px;border-radius:12px;isolation:isolate}
+.unified-storefront .shop-hero .shop-branding{margin:0}
+.unified-storefront .shop-hero .shop-branding:has(#storefrontCover:not([hidden])) #storefrontCover{height:clamp(185px,25vw,260px);border-radius:12px}
+.unified-storefront .shop-hero .unified-shop-caption{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;padding:14px 72px 14px 28px}
+.unified-storefront .shop-hero .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{position:absolute;inset:auto 0 0;margin:0;border-radius:0 0 12px 12px;background:linear-gradient(to bottom,transparent 0%,rgba(9,21,11,.44) 45%,rgba(9,21,11,.78) 100%);padding-top:28px;text-shadow:0 1px 4px #000a}
+.unified-storefront .shop-hero .shop-heading{flex-basis:100%}
+.unified-storefront .shop-hero #storefrontTerms{margin:0;gap:5px 14px}
+.unified-storefront .shop-hero .shop-opening{margin:0;padding:0}
+.unified-storefront .shop-hero .shop-opening .shop-fact{margin:0}
+.unified-storefront .shop-assortment-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,1fr);align-items:center;gap:16px;margin:0 0 12px}
+.unified-storefront .shop-assortment-top #storefrontMenuHeading{margin:0;font-size:clamp(1.4rem,2.15vw,1.9rem);line-height:1.2}
+.unified-storefront .shop-assortment-top .shop-search{display:block;min-width:0;margin:0}
+.unified-storefront .shop-assortment-top .shop-search>label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.unified-storefront .shop-assortment-top .search-with-button input{height:42px;padding:8px 12px 8px 46px;border:1px solid #d5d5d5;border-radius:9px;background:#f8f8f8;color:#252525;font-size:.95rem}
+.unified-storefront .shop-assortment-top .search-with-button .search-icon-button{left:1px;right:auto;width:42px;color:#777}
+.unified-storefront .shop-filter-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.unified-storefront .shop-filter-row #storefrontCategories:not([hidden]){position:static;flex:1 1 auto;margin:0;padding:0;min-width:0}
+.unified-storefront .shop-filter-row .shop-menu-tools{margin:0;gap:8px}
+.unified-storefront .shop-filter-row .shop-view-controls{gap:8px}
+.unified-storefront .shop-filter-row .shop-view-switch{border:0;padding:0;background:none;gap:6px}
+.unified-storefront .shop-filter-row .shop-view-switch button{border:1px solid #dedede;border-radius:9px;background:#fff;padding:8px 12px;color:#171717}
+.unified-storefront .shop-filter-row .shop-view-switch button[aria-pressed=true]{background:var(--shop-green);color:#fff;border-color:var(--shop-green)}
+.fashion-detail :is(.shop-assortment-top,.shop-filter-row){display:none!important}
+@media(max-width:700px){
+ .unified-storefront .shop-hero .shop-branding:has(#storefrontCover:not([hidden])) #storefrontCover{height:clamp(130px,38vw,205px);border-radius:12px 12px 0 0}
+ .unified-storefront .shop-hero .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{position:relative;inset:auto;padding:12px 62px 12px 14px;background:#173e27;text-shadow:none}
+ .unified-storefront .shop-assortment-top{grid-template-columns:1fr;gap:10px}
+ .unified-storefront .shop-assortment-top .search-with-button input{font-size:16px}
+ .unified-storefront .shop-filter-row{gap:8px}
+ .unified-storefront .shop-filter-row #storefrontCategories:not([hidden]){flex-basis:100%}
+}
+
+@media(min-width:701px) and (max-width:1000px){.unified-storefront .shop-hero .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{position:relative;inset:auto;padding:12px 68px 12px 18px;background:#173e27;text-shadow:none}.unified-storefront .shop-hero .shop-branding:has(#storefrontCover:not([hidden])) #storefrontCover{border-radius:12px 12px 0 0}}
