@@ -194,3 +194,36 @@
   .ticket-theme-hero { grid-template-columns:1fr; }
   .ticket-theme-art { width:100%; max-width:420px; justify-self:center; }
 }
+
+/* Original category artwork, cropped from the approved four-theme design. */
+.tickets-offers-page:has(#veranstaltungen:target) {--theme:#711897;--theme-bg:#f6effb;--theme-hero:#e8cef7;--theme-ink:#430769;}
+.tickets-offers-page:has(#geschenkkarten:target) {--theme:#087139;--theme-bg:#eef9f3;--theme-hero:#d5f0e2;--theme-ink:#084a2b;}
+.tickets-offers-page:has(#gaming:target) {--theme:#1239cc;--theme-bg:#eff2ff;--theme-hero:#d5dfff;--theme-ink:#092579;}
+.tickets-offers-page:has(#mobilfunk:target) {--theme:#c34d00;--theme-bg:#fff4ea;--theme-hero:#ffe1c8;--theme-ink:#8b2c00;}
+.tickets-offers-page .tickets-header {background:var(--theme-bg);}
+.ticket-theme-nav {justify-content:center;}
+.ticket-theme-nav a {border-radius:7px;}
+.ticket-theme-hero {position:relative;isolation:isolate;display:block;min-height:clamp(240px,29vw,350px);border-radius:14px;}
+.ticket-theme-copy {position:relative;z-index:1;width:49%;box-sizing:border-box;padding:clamp(24px,4vw,46px);}
+.ticket-theme-copy h1 {font-size:clamp(1.85rem,4vw,3.5rem);line-height:1.08;margin:0 0 12px;}
+.ticket-theme-copy p {margin:0 0 22px;line-height:1.4;}
+.ticket-cta {display:inline-flex;align-items:center;gap:10px;background:var(--theme);color:white;border-radius:8px;padding:12px 16px;text-decoration:none;font-weight:700;}
+.ticket-cta span {font-size:1.4em;line-height:1;}
+.ticket-theme-art {position:absolute;inset:0 0 0 auto;width:68%;max-width:none;aspect-ratio:auto;background:var(--ticket-art) right center / cover no-repeat;mask-image:linear-gradient(to right,transparent,#000 27%);z-index:0;}
+#veranstaltungen,.tickets-tile--veranstaltungen {--ticket-art:url("/bestellen/categories/ticket-neu-veranstaltungen.webp");}
+#geschenkkarten,.tickets-tile--geschenkkarten {--ticket-art:url("/bestellen/categories/ticket-neu-geschenkkarten.webp");}
+#gaming,.tickets-tile--gaming {--ticket-art:url("/bestellen/categories/ticket-neu-gaming.webp");}
+#mobilfunk,.tickets-tile--mobilfunk {--ticket-art:url("/bestellen/categories/ticket-neu-mobilfunk.webp");}
+.tickets-tile-image {aspect-ratio:1.6;background:var(--ticket-art) center / cover no-repeat;}
+.ticket-subtiles {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:20px;}
+.ticket-subtile {display:block;overflow:hidden;border:1px solid var(--theme-hero);border-radius:12px;background:var(--theme-hero);color:var(--theme-ink);text-decoration:none;font-weight:800;}
+.ticket-subtile img {display:block;width:100%;height:auto;aspect-ratio:2/1;object-fit:cover;}
+.ticket-subtile span {display:block;padding:12px 15px;font-size:clamp(0.9rem,1.8vw,1.25rem);}
+.ticket-subtile:hover,.ticket-cta:hover {filter:brightness(.95);}
+.ticket-subtile:focus-visible,.ticket-cta:focus-visible {outline:3px solid var(--theme);outline-offset:3px;}
+@media(max-width:600px) {
+ .ticket-theme-hero {display:flex;flex-direction:column;min-height:0;}
+ .ticket-theme-copy {width:100%;padding:24px;}
+ .ticket-theme-art {position:relative;width:100%;height:auto;aspect-ratio:2/1;mask-image:none;}
+ .ticket-subtiles {grid-template-columns:1fr;gap:10px;}
+}

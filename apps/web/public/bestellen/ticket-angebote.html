@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Angebote für Tickets und Karten · Bringness</title>
   <link rel="stylesheet" href="/bestellen/style.css?v=cards-and-search-20261209">
-  <link rel="stylesheet" href="/bestellen/tickets-und-karten.css?v=ticket-themen-20261212">
+  <link rel="stylesheet" href="/bestellen/tickets-und-karten.css?v=ticket-bilder-20261212-v2">
 </head>
 <body class="tickets-page tickets-offers-page">
   <header class="tickets-header">
@@ -31,13 +31,18 @@
     <section class="ticket-offers-category" id="veranstaltungen" aria-labelledby="veranstaltungen-heading">
       <div class="ticket-theme-hero">
         <div class="ticket-theme-copy">
-          <span class="ticket-theme-kicker">Tickets und Karten</span>
-          <h1 id="veranstaltungen-heading">Veranstaltungstickets</h1>
-          <p>Konzerte, Shows und besondere Erlebnisse entdecken.</p>
+          <h1 id="veranstaltungen-heading">Veranstaltungen</h1>
+          <p>Tickets für Konzerte, Festivals, Sport & Shows</p>
+          <a class="ticket-cta" href="#veranstaltungen" data-ticket-offers>Jetzt Tickets entdecken <span aria-hidden="true">›</span></a>
         </div>
         <div class="ticket-theme-art" aria-hidden="true"></div>
       </div>
-      <div class="ticket-theme-offers">
+      <nav class="ticket-subtiles" aria-label="Unterkategorien">
+          <a class="ticket-subtile" href="#veranstaltungen" data-ticket-offers><img src="/bestellen/categories/ticket-neu-veranstaltungen-konzerte.webp" alt="" width="238" height="117"><span>Konzerte <b aria-hidden="true">›</b></span></a>
+          <a class="ticket-subtile" href="#veranstaltungen" data-ticket-offers><img src="/bestellen/categories/ticket-neu-veranstaltungen-festivals.webp" alt="" width="238" height="117"><span>Festivals <b aria-hidden="true">›</b></span></a>
+          <a class="ticket-subtile" href="#veranstaltungen" data-ticket-offers><img src="/bestellen/categories/ticket-neu-veranstaltungen-sport-shows.webp" alt="" width="238" height="117"><span>Sport & Shows <b aria-hidden="true">›</b></span></a>
+      </nav>
+      <div class="ticket-theme-offers" tabindex="-1">
         <h2>Aktuelle Angebote</h2>
         <p>Derzeit keine Tickets verfügbar.</p>
       </div>
@@ -45,13 +50,18 @@
     <section class="ticket-offers-category" id="geschenkkarten" aria-labelledby="geschenkkarten-heading">
       <div class="ticket-theme-hero">
         <div class="ticket-theme-copy">
-          <span class="ticket-theme-kicker">Tickets und Karten</span>
-          <h1 id="geschenkkarten-heading">Geschenkkarten und Gutscheine</h1>
-          <p>Eine Freude machen – für jeden Anlass.</p>
+          <h1 id="geschenkkarten-heading">Geschenkkarten</h1>
+          <p>Die perfekte Geschenkidee für jeden Anlass</p>
+          <a class="ticket-cta" href="#geschenkkarten" data-ticket-offers>Jetzt Geschenkkarten entdecken <span aria-hidden="true">›</span></a>
         </div>
         <div class="ticket-theme-art" aria-hidden="true"></div>
       </div>
-      <div class="ticket-theme-offers">
+      <nav class="ticket-subtiles" aria-label="Unterkategorien">
+          <a class="ticket-subtile" href="#geschenkkarten" data-ticket-offers><img src="/bestellen/categories/ticket-neu-geschenkkarten-shopping.webp" alt="" width="238" height="117"><span>Shopping <b aria-hidden="true">›</b></span></a>
+          <a class="ticket-subtile" href="#geschenkkarten" data-ticket-offers><img src="/bestellen/categories/ticket-neu-geschenkkarten-restaurants.webp" alt="" width="238" height="117"><span>Restaurants <b aria-hidden="true">›</b></span></a>
+          <a class="ticket-subtile" href="#geschenkkarten" data-ticket-offers><img src="/bestellen/categories/ticket-neu-geschenkkarten-geschenke.webp" alt="" width="238" height="117"><span>Geschenke <b aria-hidden="true">›</b></span></a>
+      </nav>
+      <div class="ticket-theme-offers" tabindex="-1">
         <h2>Aktuelle Angebote</h2>
         <p>Derzeit keine Gutscheine verfügbar.</p>
       </div>
@@ -59,13 +69,18 @@
     <section class="ticket-offers-category" id="gaming" aria-labelledby="gaming-heading">
       <div class="ticket-theme-hero">
         <div class="ticket-theme-copy">
-          <span class="ticket-theme-kicker">Tickets und Karten</span>
-          <h1 id="gaming-heading">Gaming-Guthaben</h1>
-          <p>Entdecke Karten und Guthaben für deine Gaming-Welt.</p>
+          <h1 id="gaming-heading">Gaming</h1>
+          <p>Guthaben, Spiele und mehr für dein nächstes Level</p>
+          <a class="ticket-cta" href="#gaming" data-ticket-offers>Jetzt Gaming entdecken <span aria-hidden="true">›</span></a>
         </div>
         <div class="ticket-theme-art" aria-hidden="true"></div>
       </div>
-      <div class="ticket-theme-offers">
+      <nav class="ticket-subtiles" aria-label="Unterkategorien">
+          <a class="ticket-subtile" href="#gaming" data-ticket-offers><img src="/bestellen/categories/ticket-neu-gaming-gaming-guthaben.webp" alt="" width="238" height="117"><span>Gaming-Guthaben <b aria-hidden="true">›</b></span></a>
+          <a class="ticket-subtile" href="#gaming" data-ticket-offers><img src="/bestellen/categories/ticket-neu-gaming-pc-konsole.webp" alt="" width="238" height="117"><span>PC & Konsole <b aria-hidden="true">›</b></span></a>
+          <a class="ticket-subtile" href="#gaming" data-ticket-offers><img src="/bestellen/categories/ticket-neu-gaming-online-spiele.webp" alt="" width="238" height="117"><span>Online-Spiele <b aria-hidden="true">›</b></span></a>
+      </nav>
+      <div class="ticket-theme-offers" tabindex="-1">
         <h2>Aktuelle Angebote</h2>
         <p>Derzeit keine Gaming-Karten verfügbar.</p>
       </div>
@@ -73,17 +88,23 @@
     <section class="ticket-offers-category" id="mobilfunk" aria-labelledby="mobilfunk-heading">
       <div class="ticket-theme-hero">
         <div class="ticket-theme-copy">
-          <span class="ticket-theme-kicker">Tickets und Karten</span>
-          <h1 id="mobilfunk-heading">Mobilfunk-Aufladungen</h1>
-          <p>Digitales Guthaben für dein Mobiltelefon entdecken.</p>
+          <h1 id="mobilfunk-heading">Mobilfunk</h1>
+          <p>Prepaid-Guthaben, Datenpakete und mehr für dein Handy</p>
+          <a class="ticket-cta" href="#mobilfunk" data-ticket-offers>Jetzt Mobilfunk entdecken <span aria-hidden="true">›</span></a>
         </div>
         <div class="ticket-theme-art" aria-hidden="true"></div>
       </div>
-      <div class="ticket-theme-offers">
+      <nav class="ticket-subtiles" aria-label="Unterkategorien">
+          <a class="ticket-subtile" href="#mobilfunk" data-ticket-offers><img src="/bestellen/categories/ticket-neu-mobilfunk-prepaid.webp" alt="" width="238" height="117"><span>Prepaid-Guthaben <b aria-hidden="true">›</b></span></a>
+          <a class="ticket-subtile" href="#mobilfunk" data-ticket-offers><img src="/bestellen/categories/ticket-neu-mobilfunk-datenpakete.webp" alt="" width="238" height="117"><span>Datenpakete <b aria-hidden="true">›</b></span></a>
+          <a class="ticket-subtile" href="#mobilfunk" data-ticket-offers><img src="/bestellen/categories/ticket-neu-mobilfunk-mobilfunk.webp" alt="" width="238" height="117"><span>Mobilfunk <b aria-hidden="true">›</b></span></a>
+      </nav>
+      <div class="ticket-theme-offers" tabindex="-1">
         <h2>Aktuelle Angebote</h2>
         <p>Derzeit keine Aufladecodes verfügbar.</p>
       </div>
     </section>
   </main>
+  <script src="/bestellen/ticket-bilder.js?v=1" defer></script>
 </body>
 </html>
