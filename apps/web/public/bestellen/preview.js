@@ -319,6 +319,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       basket.hidden = false;
       restoreShopBasket(restaurant, delivery, postcode, menu, checkout);
       renderBasket();
+      if(location.hash===reviewHash){if(selection&&quantities.size&&!finish.disabled)openOrderReview({navigate:false});else closeOrderReview({focus:false});}
     }
     if (restaurant.deliveryAddressOutsideArea && customerSignedIn) {
       basketMessage.textContent = 'Diese Adresse liegt außerhalb des Liefergebiets.';
@@ -1056,60 +1057,95 @@ function renderBasket() {
   finish.classList.toggle('address-needs-login', addressNeedsLogin);
   document.getElementById('basketAddressLoginNotice').hidden = !addressNeedsLogin;
   const testDelivery = foodShop && restaurant.id === orderingTestShopId;
-  finish.textContent = needsAddress ? (testDelivery ? 'Testbestellung abschließen' : 'Lieferadresse auswählen') : selection.basketPreview ? 'Bestellung derzeit nicht verfügbar' : selection.onlinePickup ? 'Zahlungspflichtig bestellen' : selection.mollieTestCheckout ? 'Mit Mollie testen' : 'Testbestellung abschließen';
+  finish.textContent = needsAddress ? (testDelivery ? 'Testbestellung abschließen' : 'Lieferadresse auswählen') : 'Zur Bestellübersicht';
   finish.hidden = basket.contains(form);
-  finish.disabled = addressNeedsLogin || (selection.basketPreview && !needsAddress) || sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && shopClosed);
+  finish.disabled = addressNeedsLogin || sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && shopClosed);
   if (restaurantKey) saveShopBasket();
   document.getElementById('basketPreviewNotice').hidden = !selection.basketPreview || needsAddress;
 }
 
-const reviewDialog = document.getElementById('orderReview');
+const reviewPage = document.getElementById('orderReview');
+const reviewHash = '#bestelluebersicht';
 let reviewedSelection;
 function reviewFingerprint() {
   if (!selection) return '';
-  return JSON.stringify([selection.restaurant.id,selection.delivery,selection.postcode,selection.restaurant.feeCents,
+  return JSON.stringify([selection.restaurant.id,selection.delivery,selection.postcode,selection.restaurant.feeCents,selection.basketPreview,selection.onlinePickup,selection.mollieTestCheckout,
     ...[...quantities].map(([dish,quantity])=>[dish.id,dish.cents,dish.depositCents,dish.taxRate,quantity])]);
 }
-function openOrderReview() {
-  reviewedSelection = reviewFingerprint();
-  document.getElementById('orderReviewShop').textContent = selection.restaurant.name + ' · ' + (selection.delivery ? 'Lieferung' : 'Abholung');
-  const list = document.getElementById('orderReviewItems');
-  const totals = document.getElementById('orderReviewTotals');
-  list.replaceChildren(); totals.replaceChildren();
-  let subtotal = 0, deposit = 0, unknownTax = false;
-  const taxes = new Map();
-  const line = (label,cents) => {
-    const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
-    dt.textContent = label; dd.textContent = money.format(cents/100);
-    row.append(dt,dd); totals.append(row);
-  };
-  for (const [dish,quantity] of quantities) {
-    const gross = dish.cents*quantity;
-    const row = document.createElement('li');
-    row.textContent = quantity+' × '+dish.name+' · '+money.format(gross/100);
-    list.append(row);
-    subtotal += gross;
-    deposit += (dish.depositCents ?? 0)*quantity;
-    const rate = Number(dish.taxRate);
-    if (dish.taxRate == null || !Number.isFinite(rate) || rate < 0 || rate > 100) unknownTax = true;
-    else taxes.set(rate,(taxes.get(rate) ?? 0)+gross-Math.round(gross/(1+rate/100)));
-  }
-  const fee = selection.delivery ? selection.restaurant.feeCents : 0;
-  line('Artikel',subtotal);
-  if (selection.delivery) line('Liefergebühr',fee);
-  if (deposit) line('Pfand',deposit);
-  for (const [rate,tax] of [...taxes].sort(([a],[b])=>a-b)) line('Davon MwSt. auf Artikel ('+rate.toLocaleString('de-DE')+' %)',tax);
-  line('Gesamtbetrag',subtotal+fee+deposit);
-  const notes = [];
-  if (unknownTax || fee || deposit) notes.push('Steueraufschlüsselung auf Artikel mit bekannten Steuersätzen; Gebühren und Pfand sind im Gesamtbetrag enthalten.');
-  if (!selection.onlinePickup) notes.push('Testbestellung – keine echte Abbuchung.');
-  document.getElementById('orderReviewNote').textContent = notes.join(' ');
-  document.getElementById('orderReviewConfirm').textContent = selection.onlinePickup ? 'Zahlungspflichtig bestellen' : 'Testbestellung bestätigen';
-  if (!reviewDialog.open) reviewDialog.showModal();
+function closeOrderReview({navigate=true,focus=true}={}) {
+  reviewPage.hidden=true;
+  document.body.classList.remove('order-review-active');
+  if(navigate && location.hash===reviewHash) history.replaceState(null,'',location.pathname+location.search);
+  if(focus) finish.focus({preventScroll:true});
 }
-document.getElementById('orderReviewConfirm').addEventListener('click', event => {
-  reviewDialog.close();
-  if (reviewedSelection !== reviewFingerprint()) { if (selection && quantities.size) openOrderReview(); return; }
+function openOrderReview({navigate=true}={}) {
+  if(!selection || !quantities.size || sending || pendingOrder) return;
+  reviewedSelection = reviewFingerprint();
+  const {restaurant,delivery,postcode}=selection;
+  const set=(id,value)=>{document.getElementById(id).textContent=value};
+  const el=(tag,content,cls)=>{const n=document.createElement(tag);if(content!=null)n.textContent=content;if(cls)n.className=cls;return n};
+  set('orderReviewShop',restaurant.name);
+  set('orderReviewShopFacts',(delivery?'Liefer-PLZ ':'Abhol-PLZ ')+postcode+(restaurant.minutes?' · '+(delivery?'Lieferung':'Abholung')+' ca. '+restaurant.minutes+' Min.':''));
+  const list=document.getElementById('orderReviewItems'),totals=document.getElementById('orderReviewTotals'),summary=document.getElementById('orderReviewSummary');
+  list.replaceChildren();totals.replaceChildren();summary.replaceChildren();
+  let subtotal=0,deposit=0,unknownTax=false;
+  const taxes=new Map();
+  const line=(target,label,cents,cls)=>{const row=el('div',null,cls),dt=el('dt',label),dd=el('dd',money.format(cents/100));row.append(dt,dd);target.append(row)};
+  for(const [dish,quantity] of quantities){
+    const gross=dish.cents*quantity,row=el('li');
+    const picture=el('span',null,'checkout-item-image');
+    if(typeof dish.image==='string' && /^(https:\/\/|\/(?!\/)|data:image\/(?:jpeg|png|webp);base64,)/.test(dish.image)){
+      const image=el('img');image.alt='';image.src=dish.image;image.onerror=()=>image.remove();picture.append(image);
+    }
+    const name=el('div',null,'checkout-item-name');name.append(el('strong',dish.name));
+    if(dish.modeVariant?.label && !dish.name.includes(dish.modeVariant.label))name.append(el('small',dish.modeVariant.label));
+    row.append(picture,name,el('span',quantity+' ×','checkout-item-quantity'),el('span',money.format(dish.cents/100),'checkout-unit-price'),el('strong',money.format(gross/100),'checkout-line-price'));list.append(row);
+    subtotal+=gross;deposit+=(dish.depositCents??0)*quantity;
+    const rate=Number(dish.taxRate);
+    if(dish.taxRate==null||!Number.isFinite(rate)||rate<0||rate>100)unknownTax=true;
+    else taxes.set(rate,(taxes.get(rate)??0)+gross-Math.round(gross/(1+rate/100)));
+  }
+  const fee=delivery?restaurant.feeCents:0;
+  for(const target of [totals,summary]){
+    line(target,'Zwischensumme',subtotal);
+    if(delivery)line(target,'Lieferung',fee);
+    if(deposit)line(target,'Pfand',deposit);
+    for(const [rate,tax] of [...taxes].sort(([a],[b])=>a-b))line(target,'Davon MwSt. auf Artikel ('+rate.toLocaleString('de-DE')+' %)',tax,'checkout-tax');
+    line(target,'Gesamtbetrag (inkl. MwSt.)',subtotal+fee+deposit,'checkout-grand-total');
+  }
+  const notes=[];
+  if(unknownTax||fee||deposit)notes.push('Steueraufschlüsselung auf Artikel mit bekannten Steuersätzen; Gebühren und Pfand sind im Gesamtbetrag enthalten.');
+  if(selection.basketPreview)notes.push('Bestellung und Zahlung sind für diesen Shop derzeit nicht verfügbar.');
+  else if(!selection.onlinePickup)notes.push('Testbestellung – keine echte Abbuchung.');
+  set('orderReviewNote',notes.join(' '));
+  set('orderReviewAddressLabel',delivery?'Lieferadresse':'Abholadresse');
+  const testAddress=Object.values(addressInputs).map(n=>n.value.trim()).filter(Boolean).join(', ');
+  const addressText=document.getElementById('addressSearch').value.trim();
+  set('orderReviewAddress',delivery? (selection.mollieTestCheckout&&testAddress?testAddress+', '+postcode:savedDeliveryPoint(postcode)&&addressText&&!/^\d{0,5}$/.test(addressText)?addressText:'PLZ '+postcode+' · vollständige Adresse nicht angezeigt'):(restaurant.shopProfile?.address||'Abhol-PLZ '+postcode));
+  document.getElementById('orderReviewAddressEdit').hidden=!delivery;
+  set('orderReviewModeLabel',delivery?'Lieferung':'Abholung');set('orderReviewMode',restaurant.minutes?'ca. '+restaurant.minutes+' Min.':'Zeit nicht hinterlegt');
+  set('orderReviewPayment',selection.basketPreview?'Nicht verfügbar':selection.onlinePickup?'Online-Zahlung beim Zahlungsanbieter':selection.mollieTestCheckout?'Mollie-Testzahlung':'Keine Zahlung (Testbetrieb)');
+  const confirm=document.getElementById('orderReviewConfirm');
+  confirm.textContent=selection.basketPreview?'Bestellung derzeit nicht verfügbar':selection.onlinePickup?'Jetzt zahlungspflichtig bestellen':'Testbestellung bestätigen';
+  confirm.disabled=selection.basketPreview;
+  reviewPage.hidden=false;document.body.classList.add('order-review-active');
+  if(navigate&&location.hash!==reviewHash)history.pushState(null,'',location.pathname+location.search+reviewHash);
+  reviewPage.focus({preventScroll:true});reviewPage.scrollIntoView?.({block:'start'});
+}
+document.getElementById('orderReviewBack').addEventListener('click',()=>closeOrderReview());
+document.getElementById('orderReviewAddressEdit').addEventListener('click',()=>{
+  closeOrderReview();
+  if(selection?.mollieTestCheckout){addressInputs.recipient.focus();return;}
+  if(restaurantKey)openDeliveryAddress();
+});
+window.addEventListener('popstate',()=>{
+  if(location.hash===reviewHash&&selection&&quantities.size&&!pendingOrder)openOrderReview({navigate:false});
+  else closeOrderReview({navigate:false,focus:false});
+});
+document.getElementById('orderReviewConfirm').addEventListener('click',event=>{
+  if(!selection||selection.basketPreview||sending||pendingOrder||!quantities.size)return;
+  if(reviewedSelection!==reviewFingerprint()){openOrderReview();return;}
+  closeOrderReview({focus:false});
   void finishOrder(event,true);
 });
 finish.addEventListener('click', event => void finishOrder(event));
@@ -1133,7 +1169,7 @@ async function finishOrder(event, reviewed = false) {
       const testOrder = foodShop && verified.id === orderingTestShopId;
       current.restaurant = verified;
       current.basketPreview = !demo && !testOrder;
-      updateStorefrontAvailability(verified.openingStatus);
+      updateStorefrontAvailability(verified.openingStatus,verified.openingHoursToday);
       basketMessage.textContent = 'Lieferadresse bestätigt.';
       renderBasket();
       if (!testOrder || finish.disabled) return;
@@ -1156,7 +1192,7 @@ async function finishOrder(event, reviewed = false) {
       return;
     }
   }
-  if (selection.basketPreview) return;
+  if (selection.basketPreview) { if (!reviewed) openOrderReview(); return; }
   if (!pendingOrder && (!reviewed || reviewedSelection !== reviewFingerprint())) { openOrderReview(); return; }
   if (demo) {
     basketMessage.textContent = 'Testbestellung abgeschlossen. Es wird nichts bezahlt oder an das Restaurant gesendet.';
