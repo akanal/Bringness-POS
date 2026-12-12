@@ -628,6 +628,8 @@ function closePickupConfirmation() {
   if (!document.body.classList.contains('pickup-order-confirmed')) return;
   document.body.classList.remove('pickup-order-confirmed');
   tracking.hidden = true;
+  clearTimeout(trackingTimer); tracked = null;
+  if (/^#(?:onlinezahlung|zahlung)=/.test(location.hash)) history.replaceState(null,'',location.pathname+location.search);
   document.getElementById('pickupConfirmationDetails').hidden = true;
   (document.getElementById('shopProductQuery') ?? document.querySelector('#orderingMenu summary'))?.focus();
 }
@@ -638,6 +640,9 @@ tracking.addEventListener('keydown', event => {
 });
 function showOrderConfirmation(orderId,orderNumber) {
   trackingHeading.textContent = 'Danke für deine Bestellung!';
+  tracking.classList.add('confirmation-success');
+  document.body.classList.add('pickup-order-confirmed');
+  document.getElementById('pickupConfirmationDetails').hidden = true;
   progress.hidden = true;
   document.getElementById('deliveryLocationNotice').hidden = true;
   trackingNumber.textContent = 'Bestellnummer: ' + (orderNumber || orderId);
@@ -646,7 +651,8 @@ function showOrderConfirmation(orderId,orderNumber) {
 const orderHistory = document.getElementById('orderHistory');
 function showTestConfirmation(order) {
   const delivery = order.mode === 'delivery';
-  trackingHeading.textContent = 'Danke für Ihre Bestellung!';
+  trackingHeading.textContent = order.simulation ? 'Deine Testbestellung ist bestätigt!' : 'Danke für Ihre Bestellung!';
+  tracking.classList.add('confirmation-success');
   progress.hidden = true;
   document.getElementById('deliveryLocationNotice').hidden = true;
   trackingNumber.textContent = 'Ihre Bestellnummer: ' + order.number;
@@ -658,6 +664,24 @@ function showTestConfirmation(order) {
   document.getElementById('orderConfirmationTotalLabel').textContent = 'Testbestellwert';
   document.getElementById('pickupConfirmationShop').textContent = order.shop;
   document.getElementById('pickupConfirmationTotal').textContent = money.format(order.totalCents / 100);
+  if (order.simulation) trackingText.textContent = 'Simulation – keine Zahlung, keine Übermittlung an den Shop.';
+  renderOrderProgress('open',order.mode);
+  const items = document.getElementById('confirmationItems');
+  items.replaceChildren();
+  for (const item of order.items ?? []) {
+    const row = document.createElement('li');
+    if (typeof item.image === 'string' && /^(https:\/\/|\/(?!\/)|data:image\/(?:jpeg|png|webp);base64,)/.test(item.image)) {
+      const image = document.createElement('img'); image.src = item.image; image.alt = ''; row.append(image);
+    }
+    const name = document.createElement('span'); name.textContent = item.qty+' × '+item.name;
+    const price = document.createElement('b'); price.textContent = money.format(item.cents*item.qty/100);
+    row.append(name,price); items.append(row);
+  }
+  document.getElementById('confirmationItemsUnavailable').hidden = items.children.length > 0;
+  document.getElementById('confirmationPayment').textContent = 'Zahlungsstatus: Testbestellung – nicht abgebucht';
+  const notice = document.getElementById('confirmationPickupNotice');
+  notice.hidden = delivery;
+  notice.textContent = 'Bestellnummer bei der Abholung vorzeigen. Ein scanbarer Abhol-QR ist für diesen Shop nicht verfügbar.';
   document.getElementById('pickupConfirmationDetails').hidden = false;
   tracking.hidden = false;
   document.body.classList.add('pickup-order-confirmed');
@@ -912,6 +936,8 @@ if (paymentReturn) {
   const live = kind==='onlinezahlung';
   const paymentLabel = live ? 'Onlinezahlung' : 'Mollie-Testzahlung';
   trackingHeading.textContent = 'Zahlung wird geprüft';
+  tracking.classList.remove('confirmation-success');
+  document.body.classList.add('pickup-order-confirmed');
   clearTimeout(trackingTimer);
   const paymentTracking = {};
   tracked = paymentTracking;
@@ -1195,8 +1221,11 @@ async function finishOrder(event, reviewed = false) {
   if (selection.basketPreview) { if (!reviewed) openOrderReview(); return; }
   if (!pendingOrder && (!reviewed || reviewedSelection !== reviewFingerprint())) { openOrderReview(); return; }
   if (demo) {
-    basketMessage.textContent = 'Testbestellung abgeschlossen. Es wird nichts bezahlt oder an das Restaurant gesendet.';
-    finish.disabled = true;
+    const order = {number:'DEMO',shop:selection.restaurant.name,mode:selection.delivery?'delivery':'pickup',simulation:true,
+      totalCents:[...quantities].reduce((sum,[dish,qty])=>sum+(dish.cents+(dish.depositCents??0))*qty,0)+(selection.delivery?selection.restaurant.feeCents:0),
+      items:[...quantities].map(([dish,qty])=>({name:dish.name,image:dish.image,cents:dish.cents,qty}))};
+    showTestConfirmation(order);
+    selection=null; quantities.clear(); renderBasket();
     return;
   }
 
@@ -1261,7 +1290,8 @@ async function finishOrder(event, reviewed = false) {
     clearTimeout(trackingTimer);
     tracked = null;
     const completedOrder = {id:result.orderId,number:result.number,shop:restaurant.name,
-      mode:pendingOrder.mode,totalCents:pendingOrder.expectedTotalCents,placedAt:Date.now()};
+      mode:pendingOrder.mode,totalCents:pendingOrder.expectedTotalCents,placedAt:Date.now(),
+      items:[...quantities].map(([dish,qty])=>({name:dish.name,image:dish.image,cents:dish.cents,qty}))};
     showTestConfirmation(completedOrder);
     pendingOrder = null;
     selection = null;
@@ -2136,3 +2166,4 @@ function showShopProductInfo(dish,trigger){
   const close=document.createElement('button');close.type='button';close.textContent=shopText('close');close.onclick=()=>dialog.close();dialog.append(close);
   dialog.addEventListener('close',()=>{dialog.remove();trigger.focus()},{once:true});document.body.append(dialog);dialog.showModal();
 }
+
