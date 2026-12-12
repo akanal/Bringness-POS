@@ -5,18 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Angebote für Tickets und Karten · Bringness</title>
   <link rel="stylesheet" href="/bestellen/style.css?v=cards-and-search-20261209">
-  <link rel="stylesheet" href="/bestellen/tickets-und-karten.css?v=ticket-themen-20261212">
+  <link rel="stylesheet" href="/bestellen/tickets-und-karten.css?v=ticket-bildwelten-20261212">
 </head>
 <body class="tickets-page tickets-offers-page">
   <header class="tickets-header">
-    <a class="brand" href="/bestellen/" aria-label="Bringness Startseite"><img src="/assets/bringness-logo.png" alt="Bringness" data-bringness-logo="1"></a>
+    <a class="brand" href="/bestellen/" aria-label="Bringness Startseite"><img src="/assets/bringness-logo.png" alt="Bringness" data-bringness-logo="1"><span>Tickets und Karten</span></a>
+    <form class="ticket-header-search" role="search">
+      <input type="search" aria-label="Ticketkategorien suchen" placeholder="Tickets, Karten und Guthaben suchen …" required>
+      <button type="submit" aria-label="Suchen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 6 6"/></svg></button>
+    </form>
     <nav aria-label="Hauptnavigation">
       <a href="/bestellen/">Bestellen</a>
       <a href="/bestellen/tickets-und-karten.html" aria-current="page">Tickets und Karten</a>
       <a href="/shop/customer.html" class="tickets-account">Mein Konto</a>
+      <a href="/shop/#cart" class="tickets-account">Warenkorb</a>
     </nav>
   </header>
   <main class="ticket-offers">
+    <p class="ticket-search-status" role="status" hidden></p>
     <a href="/bestellen/tickets-und-karten.html">Zur Kategorieauswahl</a>
     <nav class="ticket-theme-nav" aria-label="Kartenkategorien">
       <a href="#veranstaltungen">Veranstaltungen</a>
@@ -31,13 +37,18 @@
     <section class="ticket-offers-category" id="veranstaltungen" aria-labelledby="veranstaltungen-heading">
       <div class="ticket-theme-hero">
         <div class="ticket-theme-copy">
-          <span class="ticket-theme-kicker">Tickets und Karten</span>
-          <h1 id="veranstaltungen-heading">Veranstaltungstickets</h1>
-          <p>Konzerte, Shows und besondere Erlebnisse entdecken.</p>
+          <h1 id="veranstaltungen-heading">Veranstaltungen</h1>
+          <p>Tickets für Konzerte, Festivals, Sport &amp; Shows</p>
+          <button type="button" class="ticket-theme-cta">Jetzt Tickets entdecken <span aria-hidden="true">›</span></button>
         </div>
-        <div class="ticket-theme-art" aria-hidden="true"></div>
+        <img class="ticket-theme-art" src="/bestellen/categories/ticket-themen/veranstaltungen-hero.webp" alt="" width="424" height="217">
       </div>
-      <div class="ticket-theme-offers">
+      <div class="ticket-topic-grid" aria-label="Themen">
+          <button type="button" class="ticket-topic-card" data-topic="Konzerte"><img src="/bestellen/categories/ticket-themen/veranstaltungen-1.webp" alt="" width="236" height="116"><span>Konzerte <span aria-hidden="true">›</span></span></button>
+          <button type="button" class="ticket-topic-card" data-topic="Festivals"><img src="/bestellen/categories/ticket-themen/veranstaltungen-2.webp" alt="" width="236" height="116"><span>Festivals <span aria-hidden="true">›</span></span></button>
+          <button type="button" class="ticket-topic-card" data-topic="Sport &amp; Shows"><img src="/bestellen/categories/ticket-themen/veranstaltungen-3.webp" alt="" width="236" height="116"><span>Sport &amp; Shows <span aria-hidden="true">›</span></span></button>
+      </div>
+      <div class="ticket-theme-offers" tabindex="-1">
         <h2>Aktuelle Angebote</h2>
         <p>Derzeit keine Tickets verfügbar.</p>
       </div>
@@ -45,13 +56,18 @@
     <section class="ticket-offers-category" id="geschenkkarten" aria-labelledby="geschenkkarten-heading">
       <div class="ticket-theme-hero">
         <div class="ticket-theme-copy">
-          <span class="ticket-theme-kicker">Tickets und Karten</span>
-          <h1 id="geschenkkarten-heading">Geschenkkarten und Gutscheine</h1>
-          <p>Eine Freude machen – für jeden Anlass.</p>
+          <h1 id="geschenkkarten-heading">Geschenkkarten</h1>
+          <p>Die perfekte Geschenkidee für jeden Anlass</p>
+          <button type="button" class="ticket-theme-cta">Jetzt Geschenkkarten entdecken <span aria-hidden="true">›</span></button>
         </div>
-        <div class="ticket-theme-art" aria-hidden="true"></div>
+        <img class="ticket-theme-art" src="/bestellen/categories/ticket-themen/geschenkkarten-hero.webp" alt="" width="424" height="217">
       </div>
-      <div class="ticket-theme-offers">
+      <div class="ticket-topic-grid" aria-label="Themen">
+          <button type="button" class="ticket-topic-card" data-topic="Shopping"><img src="/bestellen/categories/ticket-themen/geschenkkarten-1.webp" alt="" width="236" height="116"><span>Shopping <span aria-hidden="true">›</span></span></button>
+          <button type="button" class="ticket-topic-card" data-topic="Restaurants"><img src="/bestellen/categories/ticket-themen/geschenkkarten-2.webp" alt="" width="236" height="116"><span>Restaurants <span aria-hidden="true">›</span></span></button>
+          <button type="button" class="ticket-topic-card" data-topic="Geschenke"><img src="/bestellen/categories/ticket-themen/geschenkkarten-3.webp" alt="" width="236" height="116"><span>Geschenke <span aria-hidden="true">›</span></span></button>
+      </div>
+      <div class="ticket-theme-offers" tabindex="-1">
         <h2>Aktuelle Angebote</h2>
         <p>Derzeit keine Gutscheine verfügbar.</p>
       </div>
@@ -59,13 +75,18 @@
     <section class="ticket-offers-category" id="gaming" aria-labelledby="gaming-heading">
       <div class="ticket-theme-hero">
         <div class="ticket-theme-copy">
-          <span class="ticket-theme-kicker">Tickets und Karten</span>
-          <h1 id="gaming-heading">Gaming-Guthaben</h1>
-          <p>Entdecke Karten und Guthaben für deine Gaming-Welt.</p>
+          <h1 id="gaming-heading">Gaming</h1>
+          <p>Guthaben, Spiele und mehr für dein nächstes Level</p>
+          <button type="button" class="ticket-theme-cta">Jetzt Gaming entdecken <span aria-hidden="true">›</span></button>
         </div>
-        <div class="ticket-theme-art" aria-hidden="true"></div>
+        <img class="ticket-theme-art" src="/bestellen/categories/ticket-themen/gaming-hero.webp" alt="" width="424" height="217">
       </div>
-      <div class="ticket-theme-offers">
+      <div class="ticket-topic-grid" aria-label="Themen">
+          <button type="button" class="ticket-topic-card" data-topic="Gaming-Guthaben"><img src="/bestellen/categories/ticket-themen/gaming-1.webp" alt="" width="236" height="116"><span>Gaming-Guthaben <span aria-hidden="true">›</span></span></button>
+          <button type="button" class="ticket-topic-card" data-topic="PC &amp; Konsole"><img src="/bestellen/categories/ticket-themen/gaming-2.webp" alt="" width="236" height="116"><span>PC &amp; Konsole <span aria-hidden="true">›</span></span></button>
+          <button type="button" class="ticket-topic-card" data-topic="Online-Spiele"><img src="/bestellen/categories/ticket-themen/gaming-3.webp" alt="" width="236" height="116"><span>Online-Spiele <span aria-hidden="true">›</span></span></button>
+      </div>
+      <div class="ticket-theme-offers" tabindex="-1">
         <h2>Aktuelle Angebote</h2>
         <p>Derzeit keine Gaming-Karten verfügbar.</p>
       </div>
@@ -73,17 +94,23 @@
     <section class="ticket-offers-category" id="mobilfunk" aria-labelledby="mobilfunk-heading">
       <div class="ticket-theme-hero">
         <div class="ticket-theme-copy">
-          <span class="ticket-theme-kicker">Tickets und Karten</span>
-          <h1 id="mobilfunk-heading">Mobilfunk-Aufladungen</h1>
-          <p>Digitales Guthaben für dein Mobiltelefon entdecken.</p>
+          <h1 id="mobilfunk-heading">Mobilfunk</h1>
+          <p>Prepaid-Guthaben, Datenpakete und mehr für dein Handy</p>
+          <button type="button" class="ticket-theme-cta">Jetzt Mobilfunk entdecken <span aria-hidden="true">›</span></button>
         </div>
-        <div class="ticket-theme-art" aria-hidden="true"></div>
+        <img class="ticket-theme-art" src="/bestellen/categories/ticket-themen/mobilfunk-hero.webp" alt="" width="424" height="217">
       </div>
-      <div class="ticket-theme-offers">
+      <div class="ticket-topic-grid" aria-label="Themen">
+          <button type="button" class="ticket-topic-card" data-topic="Prepaid-Guthaben"><img src="/bestellen/categories/ticket-themen/mobilfunk-1.webp" alt="" width="236" height="116"><span>Prepaid-Guthaben <span aria-hidden="true">›</span></span></button>
+          <button type="button" class="ticket-topic-card" data-topic="Datenpakete"><img src="/bestellen/categories/ticket-themen/mobilfunk-2.webp" alt="" width="236" height="116"><span>Datenpakete <span aria-hidden="true">›</span></span></button>
+          <button type="button" class="ticket-topic-card" data-topic="Mobilfunk"><img src="/bestellen/categories/ticket-themen/mobilfunk-3.webp" alt="" width="236" height="116"><span>Mobilfunk <span aria-hidden="true">›</span></span></button>
+      </div>
+      <div class="ticket-theme-offers" tabindex="-1">
         <h2>Aktuelle Angebote</h2>
         <p>Derzeit keine Aufladecodes verfügbar.</p>
       </div>
     </section>
   </main>
+  <script src="/bestellen/ticket-themen.js?v=20261212" defer></script>
 </body>
 </html>
