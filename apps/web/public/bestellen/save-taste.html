@@ -15,7 +15,8 @@
         : '/bestellen/');
     }
   </script>
-  <script src="/bestellen/save-taste.js?v=payment-mode-20261203" defer></script>
+  <link rel="stylesheet" href="/bestellen/checkout-review.css?v=20261212">
+  <script src="/bestellen/save-taste.js?v=full-checkout-20261212" defer></script>
 </head>
 <body class="save-taste-page search-page">
   <header><a class="brand" id="back" href="/bestellen/">Bringness</a><button class="language-control" type="button" id="language">English</button></header>
@@ -43,6 +44,26 @@
       </aside>
     </div>
     <section id="confirmation" class="order-completion" aria-labelledby="confirmation-heading" tabindex="-1" hidden></section>
+<section id="orderReview" class="checkout-review" aria-labelledby="orderReviewHeading" hidden tabindex="-1">
+  <nav class="checkout-steps" aria-label="Bestellfortschritt"><span>✓ Warenkorb</span><span aria-current="step">2 Bestellübersicht</span><span>3 Bestätigung</span></nav>
+  <h1 id="orderReviewHeading">Deine Bestellung im Überblick</h1>
+  <div class="checkout-columns">
+    <div class="checkout-main">
+      <article class="checkout-card">
+        <div class="checkout-shop"><span class="checkout-symbol" aria-hidden="true">▣</span><div><h2 id="orderReviewShop"></h2><p id="orderReviewShopFacts"></p></div></div>
+        <div class="checkout-articles-heading"><h2>Deine Artikel</h2><button type="button" id="orderReviewBack" class="checkout-link">Angebot bearbeiten</button></div>
+        <ul id="orderReviewItems" class="checkout-items"></ul>
+        <dl id="orderReviewTotals" class="checkout-totals"></dl>
+      </article>
+      <section class="checkout-details">
+        <div class="checkout-card checkout-detail"><span class="checkout-symbol" aria-hidden="true">⌖</span><strong id="orderReviewAddressLabel">Abholadresse</strong><p id="orderReviewAddress"></p></div>
+        <div class="checkout-card checkout-detail"><span class="checkout-symbol" aria-hidden="true">◷</span><strong id="orderReviewModeLabel">Abholung</strong><p id="orderReviewMode"></p></div>
+        <div class="checkout-card checkout-detail"><span class="checkout-symbol" aria-hidden="true">▤</span><strong>Zahlungsart</strong><p id="orderReviewPayment"></p></div>
+      </section>
+    </div>
+    <aside class="checkout-card checkout-summary" aria-labelledby="orderReviewSummaryHeading"><h2 id="orderReviewSummaryHeading">Bestellübersicht</h2><dl id="orderReviewSummary" class="checkout-totals"></dl><button type="button" id="orderReviewConfirm" class="checkout-confirm">Bestätigen</button><p id="orderReviewNote" role="status"></p></aside>
+  </div>
+</section>
     <footer><small><a href="https://www.geonames.org/">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small></footer>
   </main>
 </body>
