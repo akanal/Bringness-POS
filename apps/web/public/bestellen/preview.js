@@ -90,6 +90,7 @@ async function renderStorefront(restaurant, mode, postcode) {
   document.getElementById('storefrontTerms').textContent = delivery
     ? `${restaurant.minutes} Min. · ${money.format(restaurant.feeCents / 100)} Lieferung · Mindestbestellwert ${money.format(restaurant.minimumCents / 100)}`
     : `Abholung in ${restaurant.minutes} Min.`;
+  if (unifiedStorefront) renderShopFacts(restaurant, delivery, postcode);
   status.textContent = foodShop ? 'Speisekarte wird geladen …' : 'Sortiment wird geladen …';
 
   try {
@@ -103,7 +104,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       offer.textContent = restaurant.offer ?? '';
     }
     const profile = restaurant.shopProfile ?? {};
-    updateStorefrontAvailability(restaurant.openingStatus);
+    updateStorefrontAvailability(restaurant.openingStatus,restaurant.openingHoursToday);
     form.dataset.requireDeliveryAddress = String(needsAddress);
     if (needsAddress) form.querySelector('.search-row > button').textContent = 'Lieferadresse prüfen';
     document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
@@ -1839,7 +1840,7 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=approved-shop-20261211';
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-facts-20261211';
   if (unifiedStorefront) document.body.classList.add('unified-storefront'); document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
@@ -1940,7 +1941,26 @@ function setupStorefrontUI() {
     document.getElementById('basketPreviewNotice'),basketMessage);
   basket.append(basketContent,basketCheckout);
 }
-function updateStorefrontAvailability(opening) {
+const shopFactPaths = {
+  truck:'<path d="M2 4h12v13H2zM14 9h4l4 4v4h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+  pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+  basket:'<path d="M3 9h18l-2 11H5L3 9Z M8 9l4-6 4 6"/><path d="M9 13v4m6-4v4"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  pickup:'<path d="M4 9h16l-1 12H5L4 9Z M9 9V6a3 3 0 0 1 6 0v3"/>'
+};
+function shopFact(icon, label) {
+  const item = document.createElement('span'); item.className='shop-fact';
+  const graphic = document.createElement('span'); graphic.className='shop-fact-icon';
+  graphic.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+shopFactPaths[icon]+'</svg>';
+  const text = document.createElement('span'); text.textContent=label; item.append(graphic,text); return item;
+}
+function renderShopFacts(restaurant, delivery, postcode) {
+  const facts=document.getElementById('storefrontTerms');
+  facts.replaceChildren(shopFact(delivery?'truck':'pickup', (delivery?'Lieferung':'Abholung')+' ca. '+restaurant.minutes+' Min.'));
+  if (/^\d{5}$/.test(postcode)) facts.append(shopFact('pin',(delivery?'Liefer-PLZ ':'Abhol-PLZ ')+postcode));
+  if (delivery) facts.append(shopFact('truck','Liefergebühr '+money.format(restaurant.feeCents/100)),shopFact('basket','Mindestbestellwert '+money.format(restaurant.minimumCents/100)));
+}
+function updateStorefrontAvailability(opening, todayHours) {
   const notice=document.getElementById('shopOpeningNotice');
   shopClosed = opening?.isOpen === false;
   notice.className=shopClosed?'shop-opening closed':'shop-opening';
@@ -1948,6 +1968,12 @@ function updateStorefrontAvailability(opening) {
     notice.textContent='Dieser Shop ist derzeit geschlossen.';
   } else {
     notice.textContent=opening?.isOpen===true ? 'Der Shop ist geöffnet.' : 'Öffnungszeiten sind noch nicht hinterlegt. Bitte die Verfügbarkeit beim Shop prüfen.';
+  }
+  if (unifiedStorefront) {
+    const label = typeof todayHours === 'string'
+      ? (todayHours ? 'Heute '+todayHours.replace('-', ' – ')+' Uhr · '+(shopClosed?'Geschlossen':'Geöffnet') : 'Heute keine regulären Öffnungszeiten'+(opening?.isOpen?' · Geöffnet':' · Geschlossen'))
+      : (opening?.isOpen === true ? 'Geöffnet' : shopClosed ? 'Geschlossen' : 'Öffnungszeiten noch nicht hinterlegt');
+    notice.replaceChildren(shopFact('clock',label));
   }
 }
 function shopBasketKey(postcode = initialPostcode) {

@@ -265,3 +265,12 @@
 .unified-storefront .shop-fulfillment a.active svg{color:#fff}
 @media(max-width:1000px){.unified-storefront .shop-layout{grid-template-columns:minmax(0,1fr) 260px}.unified-storefront #storefrontMenu[data-layout=grid] ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.unified-storefront .shop-layout{grid-template-columns:minmax(0,1fr)}.unified-storefront #storefrontMenu li>button{min-width:44px;min-height:44px}.unified-storefront #storefrontMenu[data-layout=grid] li>span{padding-inline-end:48px}.unified-storefront .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{margin-top:-60px}}
+
+/* Compact, legible shop facts with distinct icons. */
+.unified-storefront #storefrontTerms{display:flex;flex-wrap:wrap;gap:7px 16px;align-items:center}
+.unified-storefront .shop-fact{display:inline-flex;gap:6px;align-items:center;min-width:0;font-size:.8rem;line-height:1.45;overflow-wrap:anywhere}
+.unified-storefront .shop-fact-icon{display:inline-flex;width:19px;height:19px;flex:0 0 19px}
+.unified-storefront .shop-fact-icon svg{width:100%;height:100%}
+.unified-storefront .shop-opening .shop-fact{margin-top:3px}
+.unified-storefront .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{margin-top:0;border-radius:0 0 12px 12px;background:#173e27}
+.unified-storefront .shop-branding:has(#storefrontCover:not([hidden])) #storefrontCover{border-radius:12px 12px 0 0}

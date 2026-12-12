@@ -371,6 +371,6 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     return {...row, ...(addressPreview && deliveryArea && deliveryEnabled && !row.delivery ? {
       requiresDeliveryAddress:true, deliveryAddressOutsideArea:validPoint(point)
     } : {}),
-      openingStatus:deliveryOpeningStatus(hours,now)};
+      openingStatus:deliveryOpeningStatus(hours,now), ...(restaurantId && Array.isArray(hours) && hours.length === 7 && hours.every(range => typeof range === 'string' && (range === '' || hoursPattern.test(range))) ? {openingHoursToday:hours[weekdays.indexOf(berlinClock.formatToParts(now).find(part=>part.type === 'weekday')?.value)]} : {})};
   }).filter(row => mode !== 'delivery' || row.delivery || row.requiresDeliveryAddress)});
 }
