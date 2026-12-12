@@ -1939,7 +1939,7 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-reference-20261212';
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=hero-search-20261212';
   if (unifiedStorefront || category === 'mode') document.body.classList.add('unified-storefront');
   if (category === 'mode') document.body.classList.add('fashion-storefront'); document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
@@ -1956,7 +1956,9 @@ function setupStorefrontUI() {
   if (unifiedStorefront || category === 'mode') {
     const branding = document.querySelector('.shop-branding');
     const caption = document.createElement('div'); caption.className='unified-shop-caption';
-    branding.after(caption); caption.append(header, document.getElementById('storefrontTerms'), notice);
+    const hero = document.createElement('div'); hero.className='shop-hero';
+    branding.before(hero); hero.append(branding,caption);
+    caption.append(header, document.getElementById('storefrontTerms'), notice);
   }
   const shopSearch = document.createElement('div');
   shopSearch.className = 'shop-search';
@@ -1966,7 +1968,7 @@ function setupStorefrontUI() {
   const input = document.createElement('input');
   input.id = 'shopProductQuery';
   input.type = 'search';
-  input.placeholder = 'Gericht oder Artikel suchen';
+  input.placeholder = unifiedStorefront || category === 'mode' ? 'Im Sortiment suchen …' : 'Gericht oder Artikel suchen';
   const searchButton = document.createElement('button');
   searchButton.type = 'button';
   searchButton.className = 'search-icon-button';
@@ -2003,7 +2005,14 @@ function setupStorefrontUI() {
   }
   controls.append(sorting,views);
   toolbar.append(counter,controls);
-  searchLabel.after(toolbar);
+  if (unifiedStorefront || category === 'mode') {
+    const menuHeading=document.getElementById('storefrontMenuHeading');
+    const assortmentTop=document.createElement('div');assortmentTop.className='shop-assortment-top';
+    menuHeading.before(assortmentTop);assortmentTop.append(menuHeading,shopSearch);
+    const categoryNav=document.getElementById('storefrontCategories');
+    const filters=document.createElement('div');filters.className='shop-filter-row';
+    categoryNav.before(filters);filters.append(categoryNav,toolbar);
+  } else searchLabel.after(toolbar);
   const noMatches=document.createElement('p');noMatches.id='shopSearchEmpty';noMatches.hidden=true;noMatches.textContent='Keine passenden Artikel gefunden.';const reset=document.createElement('button');reset.type='button';reset.id='shopClearSearch';reset.textContent='Suche zurücksetzen';noMatches.append(document.createTextNode(' '),reset);document.getElementById('storefrontMenu').after(noMatches);
   const empty=document.createElement('div');empty.id='shopBasketEmpty';empty.innerHTML='<svg aria-hidden="true" width="42" height="42" viewBox="0 0 32 36"><path d="M5 12h22l3 19c0 3-2 4-4 4H6c-3 0-4-2-4-4Z" fill="currentColor"/><path d="M11 15V8a5 5 0 0 1 10 0v7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 13v3m10-3v3" stroke="white" stroke-width="2"/></svg><h3>Dein Warenkorb ist noch leer.</h3><p>Lege Artikel aus unserem Sortiment in den Warenkorb.</p>';
   const mode=document.createElement('div');mode.className='shop-basket-mode';
