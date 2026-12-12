@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=approved-shop-20261211">
+  <link rel="stylesheet" href="/bestellen/style.css?v=confirmation-20261212">
   <link rel="stylesheet" href="/bestellen/checkout-review.css?v=20261212">
 
 </head>
@@ -189,19 +189,30 @@
       <div id="restaurants" class="results"></div>
       <small id="saveTasteSource" hidden><a href="https://www.geonames.org/">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small>
       </div></div>
-      <section id="testTracking" class="order-completion" aria-labelledby="orderTrackingHeading" hidden>
-        <h2 id="orderTrackingHeading" tabindex="-1">Status der letzten Testbestellung</h2>
-        <p id="orderTrackingNumber" hidden></p>
-        <p id="testTrackingStatus" role="status"></p>
-        <ol id="orderProgress" class="order-progress" aria-label="Bestellfortschritt" hidden></ol>
-        <p id="deliveryLocationNotice" hidden>Deine Bestellung ist unterwegs. Eine aktuelle GPS-Position und genaue Ankunftszeit liegen noch nicht vor.</p>
-        <div id="pickupConfirmationDetails" hidden>
-          <dl><div><dt id="orderConfirmationShopLabel">Abholung bei</dt><dd id="pickupConfirmationShop"></dd></div><div><dt id="orderConfirmationTotalLabel">Bei Abholung zu zahlen</dt><dd id="pickupConfirmationTotal"></dd></div></dl>
-          <button type="button" id="confirmationHistory" class="order-completion-back">Bestellhistorie</button>
-          <button type="button" id="pickupConfirmationBack" class="order-completion-back">Zurück zum Shop</button>
-          <button type="button" id="pickupConfirmationClose" aria-label="Bestellbestätigung schließen">×</button>
-        </div>
-      </section>
+
+      <aside id="demoBasket" hidden aria-labelledby="basketHeading">
+        <h2 id="basketHeading">Testwarenkorb</h2>
+        <p id="basketRestaurant"></p>
+        <ul id="basketItems"></ul>
+        <p id="basketTotal"></p>
+        <p id="basketMinimum"></p>
+        <fieldset id="deliveryAddress" hidden>
+          <legend>Lieferadresse für den Test</legend>
+          <p>Bitte Beispieldaten verwenden.</p>
+          <label>Name <input id="deliveryRecipient" maxlength="100" required></label>
+          <label>Straße und Hausnummer <input id="deliveryStreet" maxlength="140" required></label>
+          <label>Ort <input id="deliveryCity" maxlength="100" required></label>
+        </fieldset>
+        <button id="finishDemo" type="button">Testbestellung abschließen</button>
+        <p id="basketAddressLoginNotice" hidden>Melde dich an, um eine Lieferadresse auszuwählen.</p>
+        <p id="basketPreviewNotice" hidden>Dieser Warenkorb zeigt Preise und Gebühren. Eine Bestellung kann hier derzeit nicht abgeschlossen werden.</p>
+        <p id="basketMessage" role="status"></p>
+      </aside>
+      <footer id="storefrontOperator" hidden>
+        <h2>Betreiberinformationen</h2>
+        <address id="storefrontContact"></address>
+      </footer>
+    </section>
       <dialog id="customerLogin" class="order-completion" aria-labelledby="customerLoginHeading">
         <h2 id="customerLoginHeading">Bei Bringness anmelden</h2>
         <p>Wir senden dir einen Code per E-Mail. Beim ersten Anmelden wird dein Kundenzugang eingerichtet.</p>
@@ -242,29 +253,21 @@
         <ul id="orderHistoryList"></ul>
         <form method="dialog"><button class="order-completion-back">Schließen</button></form>
       </dialog>
-      <aside id="demoBasket" hidden aria-labelledby="basketHeading">
-        <h2 id="basketHeading">Testwarenkorb</h2>
-        <p id="basketRestaurant"></p>
-        <ul id="basketItems"></ul>
-        <p id="basketTotal"></p>
-        <p id="basketMinimum"></p>
-        <fieldset id="deliveryAddress" hidden>
-          <legend>Lieferadresse für den Test</legend>
-          <p>Bitte Beispieldaten verwenden.</p>
-          <label>Name <input id="deliveryRecipient" maxlength="100" required></label>
-          <label>Straße und Hausnummer <input id="deliveryStreet" maxlength="140" required></label>
-          <label>Ort <input id="deliveryCity" maxlength="100" required></label>
-        </fieldset>
-        <button id="finishDemo" type="button">Testbestellung abschließen</button>
-        <p id="basketAddressLoginNotice" hidden>Melde dich an, um eine Lieferadresse auszuwählen.</p>
-        <p id="basketPreviewNotice" hidden>Dieser Warenkorb zeigt Preise und Gebühren. Eine Bestellung kann hier derzeit nicht abgeschlossen werden.</p>
-        <p id="basketMessage" role="status"></p>
-      </aside>
-      <footer id="storefrontOperator" hidden>
-        <h2>Betreiberinformationen</h2>
-        <address id="storefrontContact"></address>
-      </footer>
-    </section>
+      <section id="testTracking" class="order-completion" aria-labelledby="orderTrackingHeading" hidden>
+                  <button type="button" id="pickupConfirmationClose" aria-label="Bestellbestätigung schließen">×</button>
+        <h2 id="orderTrackingHeading" tabindex="-1">Status der letzten Testbestellung</h2>
+        <p id="orderTrackingNumber" hidden></p>
+        <p id="testTrackingStatus" role="status" class="confirmation-band"></p>
+        <ol id="orderProgress" class="order-progress" aria-label="Bestellfortschritt" hidden></ol>
+        <p id="deliveryLocationNotice" hidden>Deine Bestellung ist unterwegs. Eine aktuelle GPS-Position und genaue Ankunftszeit liegen noch nicht vor.</p>
+        <div id="pickupConfirmationDetails" hidden>
+          <div class="confirmation-grid"><section class="confirmation-card"><h3>Bestelldetails</h3><ul id="confirmationItems"></ul><p id="confirmationItemsUnavailable" hidden>Artikelübersicht nicht verfügbar.</p></section><section class="confirmation-card">
+          <dl><div><dt id="orderConfirmationShopLabel">Abholung bei</dt><dd id="pickupConfirmationShop"></dd></div><div><dt id="orderConfirmationTotalLabel">Bei Abholung zu zahlen</dt><dd id="pickupConfirmationTotal"></dd></div></dl><p id="confirmationPayment"></p><p id="confirmationPickupNotice" hidden></p></section></div>
+          <button type="button" id="confirmationHistory" class="order-completion-back">Bestellhistorie</button>
+          <button type="button" id="pickupConfirmationBack" class="order-completion-back">Zurück zum Shop</button>
+
+        </div>
+      </section>
 <section id="orderReview" class="checkout-review" aria-labelledby="orderReviewHeading" hidden tabindex="-1">
   <nav class="checkout-steps" aria-label="Bestellfortschritt"><span>✓ Warenkorb</span><span aria-current="step">2 Bestellübersicht</span><span>3 Bestätigung</span></nav>
   <h1 id="orderReviewHeading">Deine Bestellung im Überblick</h1>
@@ -286,7 +289,7 @@
   </div>
 </section>
   </main>
-<script src="/bestellen/preview.js?v=hero-search-20261212" defer></script>
+<script src="/bestellen/preview.js?v=confirmation-20261212" defer></script>
 <script src="/bestellen/address-search.js?v=shop-session-header-20261206" defer></script>
 <script src="/bestellen/language.js?v=save-taste-shop-20261201" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">
@@ -298,3 +301,4 @@
 <script src="/bestellen/cookie-notice.js?v=dismiss-once" defer></script>
 </body>
 </html>
+

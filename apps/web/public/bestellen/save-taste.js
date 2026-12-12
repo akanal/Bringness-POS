@@ -90,18 +90,30 @@ function render() {
     heading.id = 'confirmation-heading';
     const reference = node('p',t.number + ' ');
     reference.append(node('b','ST-' + confirmation.code));
-    elements.confirmation.replaceChildren(heading,reference,node('p',confirmation.name+' · '+confirmation.title),
-      node('p',confirmation.address),node('p',pickupWindow(confirmation)),
-      node('p',`${money(confirmation.price_cents)} · ${confirmation.paymentMode === 'live' ? (lang === 'de' ? 'Kartenzahlung vorgemerkt · Abbuchung beim Scan' : 'Card payment authorized · charged on scan') : confirmation.testPayment ? (lang === 'de' ? 'Mollie-Testvormerkung · Abbuchung beim Scan' : 'Mollie test authorization · charged on scan') : t.pay}`),node('p',t.showCode),
-      node('strong',t.code+' '+confirmation.code));
+    const band = node('p',(lang==='de'?'Abholzeit: ':'Pickup window: ')+pickupWindow(confirmation));
+    band.className='confirmation-band';
+    const progress=node('ol',''); progress.className='order-progress';
+    progress.setAttribute('aria-label',lang==='de'?'Bestellfortschritt':'Order progress');
+    for (const [i,label] of (lang==='de'?['Bestätigt','In Vorbereitung','Abholbereit','Abgeholt']:['Confirmed','Preparing','Ready','Collected']).entries()) {
+      const step=node('li',label); if(i===0)step.setAttribute('aria-current','step'); progress.append(step);
+    }
+    const grid=node('div',''); grid.className='confirmation-grid';
+    const qrCard=node('section',''); qrCard.className='confirmation-card';
+    qrCard.append(node('h3',lang==='de'?'Dein Abholcode':'Your pickup code'),node('p',t.showCode),node('strong',t.code+' '+confirmation.code));
     if (confirmation.pickupQr) {
       const qr = document.createElement('img');
       qr.className = 'pickup-qr';
       qr.src = confirmation.pickupQr;
       qr.alt = t.qr;
       qr.width = qr.height = 192;
-      elements.confirmation.append(qr);
+      qrCard.append(qr);
     }
+    const details=node('section','');details.className='confirmation-card';
+    details.append(node('h3',lang==='de'?'Abholshop':'Pickup shop'),node('p',confirmation.name+' · '+confirmation.title),
+      node('p',confirmation.address),node('h3',lang==='de'?'Gesamtbetrag':'Total'),
+      node('p',`${money(confirmation.price_cents)} · ${confirmation.paymentMode === 'live' ? (lang === 'de' ? 'Kartenzahlung vorgemerkt · Abbuchung beim Scan' : 'Card payment authorized · charged on scan') : confirmation.testPayment ? (lang === 'de' ? 'Mollie-Testvormerkung · Abbuchung beim Scan' : 'Mollie test authorization · charged on scan') : t.pay}`));
+    grid.append(qrCard,details);
+    elements.confirmation.replaceChildren(heading,reference,band,progress,grid);
     const back = node('a',t.shops);
     back.href = overview;
     back.className = 'order-completion-back';
@@ -239,3 +251,4 @@ else {
   statusKey = 'error';
   render();
 }
+
