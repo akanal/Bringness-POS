@@ -194,3 +194,35 @@
   .ticket-theme-hero { grid-template-columns:1fr; }
   .ticket-theme-art { width:100%; max-width:420px; justify-self:center; }
 }
+
+/* Ticket-only photographic category pages. */
+.tickets-offers-page .tickets-header {background:var(--theme-bg);border-color:var(--theme-hero);}
+.tickets-offers-page .tickets-header nav a {color:var(--theme-ink);}
+.tickets-offers-page .ticket-theme-nav {display:flex; flex-wrap:wrap; justify-content:center;}
+.tickets-offers-page .ticket-theme-nav a {border-radius:8px;}
+.ticket-theme-hero {position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,58%);min-height:clamp(240px,30vw,365px);border-radius:14px;}
+.ticket-theme-copy {z-index:1;padding:clamp(20px,3vw,42px);padding-right:0;}
+.ticket-theme-copy h1 {font-size:clamp(1.7rem,4vw,3.5rem);line-height:1.1;overflow-wrap:normal;margin:0 0 10px;}
+.ticket-theme-copy p {max-width:31ch;margin:0 0 20px;}
+.ticket-theme-art {width:100%;height:100%;max-width:none;object-fit:cover;aspect-ratio:auto;background:none;mask-image:linear-gradient(to right,transparent,#000 17%);}
+.ticket-theme-cta {background:var(--theme);color:white;border:0;border-radius:8px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;}
+.ticket-topic-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px;}
+.ticket-topic-card {display:flex;flex-direction:column;align-items:stretch;text-align:left;border:1px solid var(--theme-hero);border-radius:12px;overflow:hidden;background:var(--theme-hero);color:var(--theme-ink);padding:0;font:inherit;cursor:pointer;}
+.ticket-topic-card img {display:block;width:100%;height:auto;aspect-ratio:236/116;object-fit:cover;}
+.ticket-topic-card>span {display:flex;justify-content:space-between;gap:8px;padding:12px 16px;font-weight:750;font-size:clamp(1rem,2vw,1.35rem);}
+.ticket-topic-card:focus-visible,.ticket-theme-cta:focus-visible {outline:3px solid var(--theme-ink);outline-offset:3px;}
+.ticket-topic-card[aria-pressed="true"] {outline:2px solid var(--theme);}
+@media(max-width:600px) {
+ .ticket-theme-hero {grid-template-columns:1fr;min-height:0;}
+ .ticket-theme-copy {padding:24px;}
+ .ticket-theme-hero .ticket-theme-art {width:100%;height:auto;max-width:none;mask-image:none;}
+ .ticket-topic-grid {gap:8px;}
+ .ticket-topic-card>span {padding:9px 7px;font-size:.88rem;overflow-wrap:anywhere;}
+}
+.tickets-offers-page .tickets-header {display:flex;align-items:center;gap:18px;flex-wrap:wrap;}
+.tickets-offers-page .tickets-header .brand {display:flex;flex-direction:column;align-items:flex-start;text-decoration:none;color:var(--theme-ink);font-size:.85rem;font-weight:700;}
+.ticket-header-search {flex:1 1 280px;display:flex;align-items:stretch;max-width:520px;margin:0 auto;border:1px solid var(--theme);border-radius:9px;overflow:hidden;background:white;}
+.ticket-header-search input {min-width:0;flex:1;border:0;background:white;color:#171717;padding:10px 12px;font:inherit;}
+.ticket-header-search button {display:grid;place-items:center;background:var(--theme);color:white;border:0;padding:8px 15px;cursor:pointer;}
+.ticket-search-status {color:var(--theme-ink);}
+@media(max-width:600px){.ticket-header-search{order:3;flex-basis:100%;max-width:none;}.tickets-offers-page .tickets-header nav{width:auto;flex:1;flex-wrap:wrap;justify-content:flex-end;}.tickets-offers-page .tickets-header nav a {font-size:.8rem;}}
