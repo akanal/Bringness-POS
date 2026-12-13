@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {migrateGiftOffers} from '../restaurant-gift-offers.js';
 import {migrateRestaurantGiftSales} from '../restaurant-gift-sales.js';
 import {createGiftReminders,migrateGiftReminders,berlinGiftDate} from '../restaurant-gift-reminders.js';
+import {createGiftPreviewMail,migrateGiftPreviewMail} from '../restaurant-gift-preview-mail.js';
 const db=new PGlite(),pool={query:(...a)=>db.query(...a),connect:async()=>({query:(...a)=>db.query(...a),release(){}})};
 const company=randomUUID(),restaurant=randomUUID(),owner=randomUUID(),offer=randomUUID(),connection=randomUUID(),buyer=randomUUID(),sale=randomUUID(),voucher=randomUUID();
 let now=new Date('2029-10-01T22:30:00Z'),actualEmail='buyer@example.invalid',verified=true,mailFailure=false;
@@ -31,5 +32,18 @@ try{
  await db.query('UPDATE restaurant_gift_vouchers SET usable=true,remaining_cents=0 WHERE id=$1',[voucher]);assert.equal(await svc.resolveMail(last.payload,last.recipient),null);
  assert.equal((await svc.tick()).queued,0);
  assert.equal((await db.query('SELECT count(*)::int n FROM mock_mail')).rows[0].n,3);
+ await migrateGiftPreviewMail(db);await migrateGiftPreviewMail(db);
+ assert.throws(()=>createGiftPreviewMail(pool,{enabled:true,isolated:false}));
+ await db.query('DELETE FROM restaurant_gift_reminders');await db.query('DELETE FROM restaurant_gift_reminder_deferrals');
+ await db.query('UPDATE restaurant_gift_vouchers SET usable=true,remaining_cents=1000 WHERE id=$1',[voucher]);
+ now=new Date('2029-10-02T12:00:00Z');
+ const tick=createGiftPreviewMail(pool,{enabled:true,isolated:true,clock:()=>now,resolveContact:config.resolveContact});
+ assert.equal((await tick()).simulated,1);assert.equal((await tick()).simulated,0);
+ await db.query("UPDATE restaurant_gift_preview_mail SET state='pending'");
+ await db.query('UPDATE restaurant_gift_vouchers SET remaining_cents=0 WHERE id=$1',[voucher]);
+ assert.equal((await tick()).suppressed,1);assert.equal((await tick()).suppressed,0);
+ assert.equal((await db.query("SELECT count(*)::int n FROM restaurant_gift_preview_mail WHERE state='suppressed'")).rows[0].n,1);
+ console.log('PASS: isolated simulation, duplicate tick, suppression before simulated delivery; no SMTP');
  console.log('PASS: Berlin date, 90/30/7, queue rollback, deduplication, verified contact, delayed contact, fresh balance, address change, blocked/redeemed suppression');
 }finally{await db.close()}
+
