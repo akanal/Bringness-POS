@@ -39,7 +39,15 @@ export function createGiftPreviewHttp(pool,{enabled=false,isolated=false,key}={}
  GREATEST(0,o.quantity-(SELECT count(*) FROM restaurant_gift_sales s WHERE s.offer_id=o.id AND s.state IN ('reserved','issued')))::int available
  FROM restaurant_gift_offers o JOIN restaurants r ON r.id=o.restaurant_id AND r.company_id=o.company_id
  WHERE o.state='approved' ORDER BY o.created_at DESC LIMIT 100`)).rows;
- const orders=(await db.query('SELECT id,state,face_value_cents FROM restaurant_gift_sales WHERE buyer_id=$1 ORDER BY created_at DESC LIMIT 100',[buyer.id])).rows;
+ const orders=(await db.query(`SELECT s.id,s.state,s.face_value_cents,s.created_at,o.title,r.name restaurant_name,
+ v.remaining_cents,v.expiry::text expiry,
+ CASE WHEN s.state<>'issued' THEN s.state WHEN v.id IS NULL OR NOT v.usable THEN 'blocked'
+ WHEN v.remaining_cents=0 THEN 'redeemed' WHEN v.expiry<$2::date THEN 'expired'
+ WHEN v.remaining_cents<s.face_value_cents THEN 'partial' ELSE 'active' END AS voucher_status
+ FROM restaurant_gift_sales s JOIN restaurant_gift_offers o ON o.id=s.offer_id
+ JOIN restaurants r ON r.id=s.restaurant_id AND r.company_id=s.company_id
+ LEFT JOIN restaurant_gift_vouchers v ON v.sale_id=s.id
+ WHERE s.buyer_id=$1 ORDER BY s.created_at DESC,s.id LIMIT 100`,[buyer.id,berlinGiftDate()])).rows;
  result={offers,orders};
  }else if(body.action==='reserve'){
  result=await sales.reserve({buyerId:buyer.id,requestId:body.requestId,offerId:body.offerId,expectedRevision:body.expectedRevision});
@@ -47,7 +55,16 @@ export function createGiftPreviewHttp(pool,{enabled=false,isolated=false,key}={}
  if(!uuid.test(body.saleId||''))throw error(400,'Ungültiger Vorgang.');
  const s=(await db.query('SELECT id,state FROM restaurant_gift_sales WHERE id=$1 AND buyer_id=$2',[body.saleId,buyer.id])).rows[0];if(!s)throw error(404,'Gutschein nicht gefunden.');
  if(body.action==='test-pay')await sales.reconcile({saleId:s.id,providerId:providerId(s.id)});
- result=await sales.buyerVoucher({buyerId:buyer.id,saleId:s.id});
+ const detail=(await db.query(`SELECT s.id sale_id,s.face_value_cents,o.title,r.name restaurant_name,v.id voucher_id,v.remaining_cents,v.expiry::text expiry,v.usable,
+ CASE WHEN NOT v.usable THEN 'blocked' WHEN v.remaining_cents=0 THEN 'redeemed' WHEN v.expiry<$3::date THEN 'expired'
+ WHEN v.remaining_cents<s.face_value_cents THEN 'partial' ELSE 'active' END AS voucher_status
+ FROM restaurant_gift_sales s JOIN restaurant_gift_offers o ON o.id=s.offer_id JOIN restaurants r ON r.id=s.restaurant_id AND r.company_id=s.company_id
+ JOIN restaurant_gift_vouchers v ON v.sale_id=s.id WHERE s.id=$1 AND s.buyer_id=$2 AND s.state='issued' FOR SHARE OF v`,[s.id,buyer.id,berlinGiftDate()])).rows[0];
+ if(!detail)throw Error('VOUCHER_UNAVAILABLE');
+ const history=(await db.query('SELECT amount_cents,remaining_after,created_at FROM restaurant_gift_redemptions WHERE voucher_id=$1 ORDER BY created_at DESC,request_id LIMIT 100',[detail.voucher_id])).rows;
+ const {voucher_id,...summary}=detail;
+ result={...summary,remainingCents:detail.remaining_cents,history};
+ if(['active','partial'].includes(detail.voucher_status))result={...result,...await sales.buyerVoucher({buyerId:buyer.id,saleId:s.id})};
  }else throw error(400,'Aktion nicht verfügbar.');
  }else{
  if(req.method==='GET')body={restaurantId:url.searchParams.get('restaurantId')};
