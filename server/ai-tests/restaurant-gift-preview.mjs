@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createCanvas} from '@napi-rs/canvas';
 import {PGlite} from '@electric-sql/pglite';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import {Readable} from 'node:stream';
@@ -25,6 +26,7 @@ try{
  let status,result;const res={writeHead(s,h){status=s;assert.equal(h['cache-control'],'no-store')},end(b){result=JSON.parse(b)}};
  assert.equal(await pos(req,res),true);return {status,...result};
  }
+ const canvas=createCanvas(20,12);canvas.getContext('2d').fillRect(0,0,20,12);const logo='data:image/png;base64,'+canvas.toBuffer('image/png').toString('base64');await db.query('UPDATE restaurants SET logo_data=$2 WHERE id=$1',[r,logo]);
  const draft={action:'create',requestId:randomUUID(),draft:{title:'TEST – Bringness Testbetrieb',faceValueCents:5000,quantity:2,design:'standard'}};
  const created=await posCall(draft);assert.equal(created.status,200,JSON.stringify(created));assert.equal(created.restaurant.name,'Bringness Testbetrieb');assert.equal(created.offer.state,'draft');assert.equal(created.offer.design,'standard');
  const approved=await posCall({action:'approve',id:created.offer.id,revision:created.offer.revision});assert.equal(approved.status,200,JSON.stringify(approved));assert.equal(approved.offer.state,'approved');
@@ -37,6 +39,16 @@ try{
  assert.equal((await call('customer',buyer,null,createGiftPreviewHttp(pool,{enabled:true,isolated:false,key:randomBytes(32)}))).status,404);
  assert.equal((await call('customer','')).status,401);
  const list=await call('customer',buyer);assert.equal(list.status,200,JSON.stringify(list));assert.equal(list.offers[0].available,2);
+ assert.equal(list.offers[0].has_logo,true);assert.equal(list.offers[0].has_artwork,false);
+ async function asset(identity,params){
+ const req=Readable.from([]);req.url='/api/v1/restaurant-gifts-preview/customer?'+new URLSearchParams(params);req.method='GET';req.headers={cookie:identity?'__Host-bringness-customer='+identity:''};
+ let status,headers,value;const res={writeHead(s,h){status=s;headers=h},end(b){value=b}};assert.equal(await handler(req,res),true);return {status,headers,value};
+ }
+ const image=await asset(buyer,{asset:'logo',offerId:approved.offer.id});assert.equal(image.status,200);assert.equal(image.headers['content-type'],'image/png');assert.equal(image.headers['cache-control'],'no-store');assert.equal(image.value.toString('base64'),logo.split(',')[1]);
+ assert.equal((await asset('',{asset:'logo',offerId:approved.offer.id})).status,401);
+ const custom=await posCall({...draft,requestId:randomUUID(),image:logo});assert.equal(custom.status,200);assert.equal((await asset(buyer,{asset:'artwork',offerId:custom.offer.id})).status,404);
+ const customApproved=await posCall({action:'approve',id:custom.offer.id,revision:custom.offer.revision});assert.equal((await asset(buyer,{asset:'artwork',offerId:customApproved.offer.id})).status,200);
+ const withdrawn=await posCall({action:'withdraw',id:customApproved.offer.id,revision:customApproved.offer.revision});assert.equal(withdrawn.status,200);assert.equal((await asset(buyer,{asset:'artwork',offerId:customApproved.offer.id})).status,404);
  const reserve={action:'reserve',requestId:randomUUID(),offerId:approved.offer.id,expectedRevision:approved.offer.revision};
  const a=await call('customer',buyer,reserve);assert.equal(a.status,200,JSON.stringify(a));assert.equal(a.state,'reserved');assert.equal(a.commissionCents,250);assert.equal(a.restaurantShareCents,4750);assert.equal((await call('customer',buyer,reserve)).saleId,a.saleId);
  assert.equal((await call('customer',alien,{action:'test-pay',saleId:a.saleId})).status,404);
@@ -73,6 +85,7 @@ try{
  const exhausted=await call('customer',buyer,{action:'voucher',saleId:a.saleId});assert.equal(exhausted.voucher_status,'redeemed');assert.equal(exhausted.remainingCents,0);assert.equal(exhausted.history.length,3);assert.equal(exhausted.qr,undefined);
  assert.equal((await call('customer',buyer)).orders[0].voucher_status,'redeemed');
  const stats=(await posCall()).stats;assert.equal(stats.sold,1);assert.equal(stats.redeemed,1);assert.equal(stats.commission,250);assert.equal(stats.balance,0);
+ assert.equal((await asset(buyer,{asset:'logo',saleId:a.saleId})).status,200);assert.equal((await asset(alien,{asset:'logo',saleId:a.saleId})).status,404);
  const contact=(await db.query("SELECT id FROM restaurant_gift_customers WHERE email='buyer@example.invalid'")).rows[0];assert.equal((await resolveGiftContact(db,contact.id)).email,'buyer@example.invalid');
  await db.query('DELETE FROM storefront_customer_sessions WHERE token_hash=$1',[hash(buyer)]);assert.equal((await call('customer',buyer)).status,401);
  console.log('PASS: isolated gate, verified customer mapping, catalog, reservation/replay, synthetic payment, protected QR, tenant redemption and logout');
