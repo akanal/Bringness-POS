@@ -1,3 +1,4 @@
+import {handleRestaurantGiftCards} from './restaurant-gift-cards.js';
 import {createCashReversal,migrateCashReversal} from './cash-reversal.js';
 import {createPartialSettlement} from './partial-settlement.js';
 import {createPosSetup,migratePosSetup} from './pos-setup.js';
@@ -240,6 +241,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await shopRuntime.handle(req,res)) return;
       if (await sellerRuntime.handle(req,res)) return;
       if (await imageRuntime.handle(req,res)) return;
+      if (handleRestaurantGiftCards(req,res,appMode)) return;
       if (await marketplaceRuntime.handle(req,res)) return;
       if (await shopAssistant.handle(req,res)) return;
       if (await handleCashReversal(req,res)) return;
