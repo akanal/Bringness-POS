@@ -35,11 +35,27 @@ export function createGiftPreviewHttp(pool,{enabled=false,isolated=false,key}={}
  if(path.endsWith('/customer')){
  const buyer=await giftCustomer(db,req);if(!buyer)throw error(401,'Bitte als Kunde anmelden.');
  if(req.method==='GET'){
- const offers=(await db.query(`SELECT o.id,o.revision,o.title,o.message,o.face_value_cents,r.name restaurant_name,
+ const asset=url.searchParams.get('asset');
+ if(asset!==null){
+ const offerId=url.searchParams.get('offerId'),saleId=url.searchParams.get('saleId');
+ if(!['logo','artwork'].includes(asset)||Boolean(offerId)===Boolean(saleId)||!uuid.test(offerId||saleId||''))throw error(400,'Ungültiges Motiv.');
+ const row=(await db.query(`SELECT r.logo_data,m.image artwork FROM restaurant_gift_offers o
+ JOIN restaurants r ON r.id=o.restaurant_id AND r.company_id=o.company_id
+ LEFT JOIN restaurant_gift_media m ON m.id=o.artwork_id AND m.restaurant_id=r.id AND m.kind='artwork'
+ WHERE ($1::uuid IS NOT NULL AND o.id=$1 AND o.state='approved') OR
+ ($2::uuid IS NOT NULL AND EXISTS(SELECT 1 FROM restaurant_gift_sales s WHERE s.id=$2 AND s.buyer_id=$3 AND s.offer_id=o.id AND s.restaurant_id=r.id AND s.company_id=r.company_id))`,[offerId,saleId,buyer.id])).rows[0];
+ const data=asset==='logo'?row?.logo_data:row?.artwork;
+ const match=typeof data==='string'&&data.length<=200000&&/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);
+ if(!match)throw error(404,'Motiv nicht verfügbar.');
+ const bytes=Buffer.from(match[2],'base64');if(!bytes.length||bytes.toString('base64')!==match[2])throw error(404,'Motiv nicht verfügbar.');
+ await db.query('COMMIT');
+ res.writeHead(200,{'content-type':'image/'+match[1],'cache-control':'no-store','x-content-type-options':'nosniff','content-length':bytes.length});res.end(bytes);return true;
+ }
+ const offers=(await db.query(`SELECT o.id,o.revision,o.title,o.message,o.face_value_cents,r.name restaurant_name,(r.logo_data IS NOT NULL AND r.logo_data<>'') has_logo,(o.artwork_id IS NOT NULL) has_artwork,
  GREATEST(0,o.quantity-(SELECT count(*) FROM restaurant_gift_sales s WHERE s.offer_id=o.id AND s.state IN ('reserved','issued')))::int available
  FROM restaurant_gift_offers o JOIN restaurants r ON r.id=o.restaurant_id AND r.company_id=o.company_id
  WHERE o.state='approved' ORDER BY o.created_at DESC LIMIT 100`)).rows;
- const orders=(await db.query(`SELECT s.id,s.state,s.face_value_cents,s.created_at,o.title,r.name restaurant_name,
+ const orders=(await db.query(`SELECT s.id,s.state,s.face_value_cents,s.created_at,o.title,r.name restaurant_name,(r.logo_data IS NOT NULL AND r.logo_data<>'') has_logo,(o.artwork_id IS NOT NULL) has_artwork,
  v.remaining_cents,v.expiry::text expiry,
  CASE WHEN s.state<>'issued' THEN s.state WHEN v.id IS NULL OR NOT v.usable THEN 'blocked'
  WHEN v.remaining_cents=0 THEN 'redeemed' WHEN v.expiry<$2::date THEN 'expired'
@@ -55,7 +71,7 @@ export function createGiftPreviewHttp(pool,{enabled=false,isolated=false,key}={}
  if(!uuid.test(body.saleId||''))throw error(400,'Ungültiger Vorgang.');
  const s=(await db.query('SELECT id,state FROM restaurant_gift_sales WHERE id=$1 AND buyer_id=$2',[body.saleId,buyer.id])).rows[0];if(!s)throw error(404,'Gutschein nicht gefunden.');
  if(body.action==='test-pay')await sales.reconcile({saleId:s.id,providerId:providerId(s.id)});
- const detail=(await db.query(`SELECT s.id sale_id,s.face_value_cents,o.title,r.name restaurant_name,v.id voucher_id,v.remaining_cents,v.expiry::text expiry,v.usable,
+ const detail=(await db.query(`SELECT s.id sale_id,s.face_value_cents,o.title,r.name restaurant_name,(r.logo_data IS NOT NULL AND r.logo_data<>'') has_logo,(o.artwork_id IS NOT NULL) has_artwork,v.id voucher_id,v.remaining_cents,v.expiry::text expiry,v.usable,
  CASE WHEN NOT v.usable THEN 'blocked' WHEN v.remaining_cents=0 THEN 'redeemed' WHEN v.expiry<$3::date THEN 'expired'
  WHEN v.remaining_cents<s.face_value_cents THEN 'partial' ELSE 'active' END AS voucher_status
  FROM restaurant_gift_sales s JOIN restaurant_gift_offers o ON o.id=s.offer_id JOIN restaurants r ON r.id=s.restaurant_id AND r.company_id=s.company_id
