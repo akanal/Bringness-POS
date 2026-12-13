@@ -19,7 +19,7 @@ try{
  await db.query(`INSERT INTO restaurant_gift_offers(id,company_id,restaurant_id,request_id,created_by,title,face_value_cents,quantity,design,state,approved_by,approved_at) VALUES($1,$2,$3,$4,$5,'Gutschein',5000,2,'standard','approved',$5,now())`,[o,c,r,randomUUID(),u]);
  const handler=createGiftPreviewHttp(pool,{enabled:true,isolated:true,key:randomBytes(32)});
  async function call(kind,identity,body,fn=handler){
- const req=Readable.from(body?[JSON.stringify(body)]:[]);req.url='/api/v1/restaurant-gifts-preview/'+kind;req.method=body?'POST':'GET';req.headers={'content-type':'application/json',...(kind==='customer'?{cookie:identity?'__Host-bringness-customer='+identity:''}:{authorization:'Bearer '+identity})};
+ const req=Readable.from(body?[JSON.stringify(body)]:[]);req.url='/api/v1/restaurant-gifts-preview/'+kind+(kind==='redeem'&&!body?'?restaurantId='+r:'');req.method=body?'POST':'GET';req.headers={'content-type':'application/json',...(kind==='customer'?{cookie:identity?'__Host-bringness-customer='+identity:''}:{authorization:'Bearer '+identity})};
  let status,value;const res={writeHead(s,h){status=s;assert.equal(h['cache-control'],'no-store')},end(b){value=JSON.parse(b)}};
  assert.equal(await fn(req,res),true);return {status,...value}
  }
@@ -36,13 +36,16 @@ try{
  const used=await call('redeem','owner',redeem);assert.equal(used.status,200,JSON.stringify(used));assert.equal(used.remainingCents,3000);
  assert.equal((await call('redeem','owner',redeem)).remainingCents,3000);
  const order=randomUUID(),foreign=randomUUID();await db.query("INSERT INTO orders VALUES($1,$2,1500,'open'),($3,$4,9000,'open')",[order,r,foreign,r2]);
+ const listed=await call('redeem','owner');assert.equal(listed.status,200,JSON.stringify(listed));assert.deepEqual(listed.orders,[{id:order,total_cents:1500,allocated_cents:0,available_cents:1500}]);assert.equal((await call('redeem','other')).status,404);
  const linked={...redeem,orderId:order,requestId:randomUUID(),amountCents:1000};
  assert.equal((await call('redeem','owner',{...linked,orderId:foreign})).status,404);
  assert.equal((await call('redeem','owner',{...linked,requestId:redeem.requestId,amountCents:2000})).status,409);
  const allocation=await call('redeem','owner',linked);assert.equal(allocation.status,200,JSON.stringify(allocation));assert.equal(allocation.remainingCents,2000);assert.equal(allocation.accountingMode,'test-allocation');
  assert.equal((await call('redeem','owner',linked)).remainingCents,2000);
  assert.equal((await call('redeem','owner',{...linked,requestId:randomUUID(),amountCents:600})).status,409);
+ assert.equal((await call('redeem','owner')).orders[0].available_cents,500);
  await db.query('INSERT INTO payments VALUES($1)',[order]);assert.equal((await call('redeem','owner',{...linked,requestId:randomUUID(),amountCents:500})).status,409);
+ assert.deepEqual((await call('redeem','owner')).orders,[]);
  assert.equal((await db.query('SELECT count(*)::int n FROM restaurant_gift_pos_allocations')).rows[0].n,1);
  assert.equal((await db.query('SELECT status FROM orders WHERE id=$1',[order])).rows[0].status,'open');
  const contact=(await db.query("SELECT id FROM restaurant_gift_customers WHERE email='buyer@example.invalid'")).rows[0];assert.equal((await resolveGiftContact(db,contact.id)).email,'buyer@example.invalid');
