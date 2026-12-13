@@ -1,6 +1,9 @@
 import {createCashReversal,migrateCashReversal} from './cash-reversal.js';
 import {createPartialSettlement} from './partial-settlement.js';
 import {createRestaurantGiftHttp} from './restaurant-gift-http.js';
+import {migrateRestaurantGiftSales} from './restaurant-gift-sales.js';
+import {migrateGiftReminders} from './restaurant-gift-reminders.js';
+import {readGiftStats} from './restaurant-gift-stats.js';
 import {migrateGiftMedia} from './restaurant-gift-media.js';
 import {migrateGiftOffers} from './restaurant-gift-offers.js';
 import {createPosSetup,migratePosSetup} from './pos-setup.js';
@@ -137,7 +140,7 @@ const handleRemoteSupport=createRemoteSupport(platformGatewayPool);
 const handleOnlineRegisters=createOnlineRegisters(platformGatewayPool);
 const handlePosDiagnosticReports=createPosDiagnosticReports(platformGatewayPool,{publicOrigin:process.env.PUBLIC_BASE_URL||'https://bringness.de'});
 const giftPreviewEnabled=appMode!=='ai'&&isolatedPreview()&&process.env.RESTAURANT_GIFTS_PREVIEW==='true';
-const handleRestaurantGifts=createRestaurantGiftHttp(platformGatewayPool,{enabled:giftPreviewEnabled,enqueueMail});
+const handleRestaurantGifts=createRestaurantGiftHttp(platformGatewayPool,{enabled:giftPreviewEnabled,enqueueMail,readStats:readGiftStats});
 const handlePosSetup=createPosSetup(platformGatewayPool,{fiscalStatus:readFiscalSetupStatus});
 const handlePlaceTerminology=createPlaceTerminology(platformGatewayPool);
 const handleMenuImport=createMenuImport(platformGatewayPool);
@@ -346,7 +349,7 @@ async function migrateWithRetry(){
       await migrateOnlineRegisters(platformGatewayPool);
       await migrateMenuImport(platformGatewayPool);
       await migratePosSetup(platformGatewayPool);
-      if(giftPreviewEnabled)await migrateGiftOffers(platformGatewayPool);
+      if(giftPreviewEnabled){await migrateGiftOffers(platformGatewayPool);await migrateRestaurantGiftSales(platformGatewayPool);await migrateGiftReminders(platformGatewayPool);}
       await migratePlaceTerminology(platformGatewayPool);
       await migratePosDiagnosticReports(platformGatewayPool);
       if (appMode !== 'ai') await migratePosDeliveryCatalog(platformGatewayPool);
