@@ -44,5 +44,5 @@ export async function createGiftSupport(db,{restaurant,company,user,requestId,me
  return chat.id;
 }
 export async function listGiftSupport(db,restaurant){
- return (await db.query(`SELECT g.conversation_id,g.created_at,c.status,m.image FROM restaurant_gift_support g JOIN support_conversations c ON c.id=g.conversation_id LEFT JOIN restaurant_gift_media m ON m.id=g.attachment_id AND m.restaurant_id=g.restaurant_id AND m.kind='support' WHERE g.restaurant_id=$1 ORDER BY g.created_at DESC LIMIT 10`,[restaurant])).rows;
+ return (await db.query(`SELECT g.conversation_id,g.created_at,c.status,m.image,(SELECT sm.content FROM support_messages sm WHERE sm.conversation_id=g.conversation_id AND sm.author_kind='customer' AND sm.author_user_id=g.actor_id ORDER BY sm.id LIMIT 1) message FROM restaurant_gift_support g JOIN support_conversations c ON c.id=g.conversation_id LEFT JOIN restaurant_gift_media m ON m.id=g.attachment_id AND m.restaurant_id=g.restaurant_id AND m.kind='support' WHERE g.restaurant_id=$1 ORDER BY g.created_at DESC LIMIT 10`,[restaurant])).rows;
 }
