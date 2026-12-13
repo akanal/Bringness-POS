@@ -46,11 +46,16 @@ try{
  if(process.env.RESTAURANT_GIFTS_PREVIEW==='true'){
   // Entire browser test operates on the disposable CI database, never Netcup.
   const rid=await page.locator('#restaurant').inputValue();assert.match(rid,/^[0-9a-f-]{36}$/i);
+  const fixturePng='iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAABHNCSVQICAgIfAhkiAAAAAFzUkdCAK7OHOkAAAB5SURBVGiB7dkxEYBADAVRjsEDQk4FiKLAFCrQBA6gglfkb5sUOzvp0ua1X0NhRi2gSQAtoEkALaBJAC2gmd4Wzm35x+Qj+n48zstfQAJoAU0CaAFNAmgBTQJoAU0CaAFNAmgBTQJoAU3LX6A4CaAFNAmgBTQJoAU0N1HWBmf0LO4SAAAAAElFTkSuQmCC';
+  // Synthetic artwork and logo, scoped to the disposable seeded restaurant.
+  execFileSync('docker',['compose','--env-file',process.argv[2]||'.env.preview.local','-f','ops/isolated-preview.compose.json','exec','-T','preview-db','psql','-v','ON_ERROR_STOP=1','-U','preview_admin','-d','bringness_preview'],{input:"UPDATE restaurants SET logo_data='data:image/png;base64,"+fixturePng+"' WHERE id='"+rid+"' AND name='Vorschau Restaurant';\n",stdio:['pipe','ignore','pipe']});
   await page.goto(origin+'/pos/restaurant-gifts.html?restaurantId='+encodeURIComponent(rid));
   await page.locator('#workspace').waitFor();
   await page.locator('#draft input[name="title"]').fill('TEST – Bringness Geschenkkarte');
   await page.locator('#draft input[name="amount"]').fill('50');
   await page.locator('#draft input[name="quantity"]').fill('1');
+  await page.locator('#artwork').setInputFiles({name:'synthetic-gift.png',mimeType:'image/png',buffer:Buffer.from(fixturePng,'base64')});
+  await page.locator('#artworkStatus').filter({hasText:'Bild bereit'}).waitFor();
   await page.locator('#draft button[type="submit"]').click();
   const card=page.locator('#offers li').filter({hasText:'TEST – Bringness Geschenkkarte'});
   await card.waitFor();
@@ -67,10 +72,13 @@ try{
   const buyer=await context.newPage();buyer.on('pageerror',error=>errors.push(error.message));
   await buyer.goto(origin+'/bestellen/restaurant-gifts-preview.html');
   const catalog=buyer.locator('#offers li').filter({hasText:'TEST – Bringness Geschenkkarte'});
+  await catalog.waitFor();
+  await buyer.waitForFunction(()=>{const e=[...document.querySelectorAll('#offers li')].find(x=>x.textContent.includes('TEST – Bringness Geschenkkarte'));return e&&['.gift-logo','.gift-artwork'].every(s=>e.querySelector(s)?.complete&&e.querySelector(s)?.naturalWidth>0);});
   await catalog.getByRole('button',{name:'Testgutschein reservieren'}).click();
   const purchased=buyer.locator('#orders li').filter({hasText:'TEST – Bringness Geschenkkarte'});
   await purchased.getByRole('button',{name:'Testzahlung simulieren'}).click();
   await buyer.locator('#qrPanel').waitFor();assert.match(await buyer.locator('#balance').textContent(),/50,00/);
+  await buyer.waitForFunction(()=>['#detailLogo img','#detailArtwork img'].every(s=>document.querySelector(s)?.complete&&document.querySelector(s)?.naturalWidth>0));
   const voucherCode=await buyer.locator('#code').textContent();assert.match(voucherCode,/^BGTEST1-/);secrets.push(voucherCode);
   await page.bringToFront();await page.locator('#redeemMode').selectOption('standalone');
   await page.locator('#giftRedeem input[name="code"]').fill(voucherCode);
