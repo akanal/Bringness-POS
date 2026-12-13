@@ -31,3 +31,19 @@ export async function allocateGiftToTestOrder(db,sales,{isolated=false,actor,ord
  await db.query('INSERT INTO restaurant_gift_pos_allocations(company_id,request_id,order_id,voucher_id,actor_id,amount_cents,remaining_after) VALUES($1,$2,$3,$4,$5,$6,$7)',[actor.companyId,requestId,orderId,voucher.id,actor.userId,amountCents,result.remainingCents]);
  return {...result,orderId,accountingMode:'test-allocation'};
 }
+
+export async function listGiftTestOrders(db,{isolated=false,actor}){
+ if(!isolated||actor?.active!==true||actor?.mayRedeem!==true)throw Error('NOT_REDEEMABLE');
+ if(![actor.companyId,actor.restaurantId].every(x=>uuid.test(x||'')))throw Error('INVALID_ID');
+ const rows=(await db.query(`SELECT o.id,o.total_cents,
+ COALESCE(a.total,0)::int AS allocated_cents,
+ (o.total_cents-COALESCE(a.total,0))::int AS available_cents
+ FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
+ LEFT JOIN LATERAL (SELECT sum(amount_cents) AS total FROM restaurant_gift_pos_allocations WHERE order_id=o.id) a ON true
+ WHERE r.company_id=$1 AND r.id=$2 AND o.status IN ('open','kitchen','served','ready')
+ AND o.total_cents>COALESCE(a.total,0)
+ AND NOT EXISTS(SELECT 1 FROM payments WHERE order_id=o.id)
+ AND NOT EXISTS(SELECT 1 FROM receipts WHERE order_id=o.id)
+ ORDER BY o.id LIMIT 100`,[actor.companyId,actor.restaurantId])).rows;
+ return rows;
+}
