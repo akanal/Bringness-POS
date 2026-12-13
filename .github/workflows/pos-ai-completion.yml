@@ -56,6 +56,7 @@ jobs:
           node server/ai-tests/restaurant-gift-reminders.mjs
           node server/ai-tests/restaurant-gift-preview.mjs
           node server/ai-tests/restaurant-gift-pos-ui.mjs
+          node server/ai-tests/restaurant-gift-customer-ui.mjs
       - run: node server/ai-tests/pos-ean-offline.mjs
       - run: node server/ai-tests/pos-ean-licensing.mjs
       - run: node server/ai-tests/transactional-mail.mjs
