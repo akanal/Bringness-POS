@@ -1,6 +1,7 @@
 import {createCashReversal,migrateCashReversal} from './cash-reversal.js';
 import {createPartialSettlement} from './partial-settlement.js';
 import {createRestaurantGiftHttp} from './restaurant-gift-http.js';
+import {migrateGiftMedia} from './restaurant-gift-media.js';
 import {migrateGiftOffers} from './restaurant-gift-offers.js';
 import {createPosSetup,migratePosSetup} from './pos-setup.js';
 import {createPosDiagnosticReports,migratePosDiagnosticReports,cleanupPosDiagnosticReports} from './pos-diagnostic-reports.js';
@@ -136,7 +137,7 @@ const handleRemoteSupport=createRemoteSupport(platformGatewayPool);
 const handleOnlineRegisters=createOnlineRegisters(platformGatewayPool);
 const handlePosDiagnosticReports=createPosDiagnosticReports(platformGatewayPool,{publicOrigin:process.env.PUBLIC_BASE_URL||'https://bringness.de'});
 const giftPreviewEnabled=appMode!=='ai'&&isolatedPreview()&&process.env.RESTAURANT_GIFTS_PREVIEW==='true';
-const handleRestaurantGifts=createRestaurantGiftHttp(platformGatewayPool,{enabled:giftPreviewEnabled});
+const handleRestaurantGifts=createRestaurantGiftHttp(platformGatewayPool,{enabled:giftPreviewEnabled,enqueueMail});
 const handlePosSetup=createPosSetup(platformGatewayPool,{fiscalStatus:readFiscalSetupStatus});
 const handlePlaceTerminology=createPlaceTerminology(platformGatewayPool);
 const handleMenuImport=createMenuImport(platformGatewayPool);
@@ -371,6 +372,7 @@ async function migrateWithRetry(){
       try{await shopRegistrationRuntime.migrate();}catch{console.error('Shop registration migrations unavailable; registration remains closed.');}
       if(appMode!=='ai'&&!isolatedPreview()){const billing=createBillingMail(platformGatewayPool);const deliver=createMailWorker(platformGatewayPool,{renderReceipt:renderMailReceipt,resolveBilling:billing.resolve});const compose=createMailWorker(platformGatewayPool,{queue:'composed_mail'});setInterval(()=>compose().catch(()=>console.error('Composed mail worker unavailable')),15000).unref();setInterval(()=>billing.tick().catch(()=>console.error('Billing mail check unavailable')).then(()=>deliver()).catch(()=>console.error('Transactional mail worker unavailable')),15000).unref();}
       await migrateSupport();
+      if(giftPreviewEnabled)await migrateGiftMedia(platformGatewayPool);
       if (aiFeatures) await aiFeatures.migrateAiPlatform();
       const pricingPool = new pg.Pool({
         connectionString: process.env.DATABASE_URL,
