@@ -8,14 +8,16 @@ const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application
 export function createRestaurantGiftHttp(pool,{enabled=false,enqueueMail,readStats}={}){
  return async (req,res)=>{
  const url=new URL(req.url,'http://local');
- if(url.pathname!=='/api/v1/restaurant-gifts')return false;
+ const adminList=url.pathname==='/api/v1/restaurant-gifts/admin';
+ if(!adminList&&url.pathname!=='/api/v1/restaurant-gifts')return false;
  if(!enabled)return send(res,404,{error:'Geschenkkarten noch nicht freigeschaltet.'});
+ if(adminList&&req.method!=='GET')return send(res,405,{error:'Methode nicht erlaubt.'});
  if(!['GET','POST'].includes(req.method))return send(res,405,{error:'Methode nicht erlaubt.'});
  let db;
  try{
  const token=/^Bearer ([^\s]{1,512})$/i.exec(req.headers.authorization||'')?.[1];
  if(!token)throw fail(401,'Bitte anmelden.');
- const rid=url.searchParams.get('restaurantId');if(!uuid.test(rid||''))throw fail(400,'Betrieb auswählen.');
+ const rid=url.searchParams.get('restaurantId');if(!adminList&&!uuid.test(rid||''))throw fail(400,'Betrieb auswählen.');
  let body;
  if(req.method==='POST'){
  if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))throw fail(415,'JSON erforderlich.');
@@ -25,6 +27,20 @@ export function createRestaurantGiftHttp(pool,{enabled=false,enqueueMail,readSta
  const u=(await db.query(`SELECT u.id,u.company_id,u.role FROM sessions s JOIN users u ON u.id=s.user_id
  WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND u.status='active' AND NOT coalesce(u.must_change_password,false) FOR SHARE OF s,u`,[createHash('sha256').update(token).digest('hex')])).rows[0];
  if(!u)throw fail(401,'Bitte anmelden.');
+ if(adminList){
+ const permission=(await db.query('SELECT user_id FROM platform_admins WHERE user_id=$1 AND active=true FOR SHARE',[u.id])).rows[0];
+ if(!permission)throw fail(403,'Plattformzugriff erforderlich.');
+ const q=(url.searchParams.get('q')||'').trim();if(q.length>100)throw fail(400,'Suchbegriff zu lang.');
+ const rows=(await db.query(`SELECT r.id,r.name,r.company_id,
+ (SELECT count(*)::int FROM restaurant_gift_support g JOIN support_conversations c ON c.id=g.conversation_id
+ WHERE g.restaurant_id=r.id AND c.status='needs_admin') AS help_count,
+ (SELECT count(*)::int FROM restaurant_gift_offers o WHERE o.restaurant_id=r.id AND o.state='draft') AS draft_count
+ FROM restaurants r WHERE $1='' OR strpos(lower(r.name),lower($1))>0
+ ORDER BY help_count DESC,r.name,r.id LIMIT 101`,[q])).rows;
+ await db.query('COMMIT');
+ return send(res,200,{restaurants:rows.slice(0,100),more:rows.length>100,paymentMode:'test'});
+ }
+
  const r=(await db.query('SELECT id,name,company_id,logo_data FROM restaurants WHERE id=$1 FOR UPDATE',[rid])).rows[0];
  if(!r)throw fail(404,'Betrieb nicht gefunden.');
  const permission=(await db.query('SELECT user_id FROM platform_admins WHERE user_id=$1 AND active=true FOR SHARE',[u.id])).rows[0];
