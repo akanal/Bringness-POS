@@ -25,11 +25,11 @@ export async function migrateRestaurantGiftSales(db){
 }
 // Restricted internal service for synthetic preview only. No provider submission,
 // no HTTP routes and no financial/POS booking. Caller must authenticate identities.
-export function createRestaurantGiftSales(pool,{preview=false,codeKey,resolveBinding,fetchPayment}={}){
+export function createRestaurantGiftSales(pool,{preview=false,codeKey,resolveBinding,fetchPayment,transaction}={}){
  if(!preview||!Buffer.isBuffer(codeKey)||codeKey.length<32||typeof resolveBinding!=='function'||typeof fetchPayment!=='function')fail('GIFT_SALES_DISABLED');
  const codeFor=voucherId=>'BGTEST1-'+voucherId+'.'+createHmac('sha256',codeKey).update('restaurant-gift-preview:'+voucherId).digest('base64url');
  const validBinding=b=>b?.mode==='test'&&b?.active===true&&typeof b.merchantId==='string'&&b.merchantId.length>0&&b.merchantId.length<=128&&id.test(b.connectionId||'');
- async function tx(fn){const c=await pool.connect();try{await c.query('BEGIN');const result=await fn(c);await c.query('COMMIT');return result}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}}
+ async function tx(fn){if(transaction)return transaction(fn);const c=await pool.connect();try{await c.query('BEGIN');const result=await fn(c);await c.query('COMMIT');return result}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}}
  function saleView(s){return {saleId:s.id,state:s.state,faceValueCents:s.face_value_cents,commissionCents:s.commission_cents,restaurantShareCents:s.restaurant_share_cents,paymentMode:'test'}}
  async function voucherView(v){const code=codeFor(v.id);if(hash(code)!==v.code_hash)fail('VOUCHER_KEY_CHANGED');return {id:v.id,code,qr:await QRCode.toDataURL(code,{width:240,margin:3,errorCorrectionLevel:'M'}),remainingCents:v.remaining_cents,usable:v.usable,expiry:typeof v.expiry==='string'?v.expiry.slice(0,10):v.expiry.toISOString().slice(0,10),paymentMode:'test'}}
  return {
