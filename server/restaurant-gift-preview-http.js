@@ -2,7 +2,7 @@ import {createHash,createHmac} from 'node:crypto';
 import {readJsonObject} from './http-body.js';
 import {giftCustomer} from './restaurant-gift-customers.js';
 import {createRestaurantGiftSales} from './restaurant-gift-sales.js';
-import {allocateGiftToTestOrder} from './restaurant-gift-pos-allocation.js';
+import {allocateGiftToTestOrder,listGiftTestOrders} from './restaurant-gift-pos-allocation.js';
 import {berlinGiftDate} from './restaurant-gift-reminders.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const error=(status,message)=>Object.assign(Error(message),{status});
@@ -50,14 +50,14 @@ export function createGiftPreviewHttp(pool,{enabled=false,isolated=false,key}={}
  result=await sales.buyerVoucher({buyerId:buyer.id,saleId:s.id});
  }else throw error(400,'Aktion nicht verfügbar.');
  }else{
- if(req.method!=='POST')throw error(405,'Methode nicht erlaubt.');
+ if(req.method==='GET')body={restaurantId:url.searchParams.get('restaurantId')};
  const token=/^Bearer ([^\s]{1,512})$/i.exec(req.headers.authorization||'')?.[1];if(!token)throw error(401,'Bitte anmelden.');
  if(!uuid.test(body.restaurantId||''))throw error(400,'Betrieb auswählen.');
  const u=(await db.query(`SELECT u.id,u.company_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND u.status='active' AND u.role='owner' AND NOT coalesce(u.must_change_password,false) FOR SHARE OF s,u`,[createHash('sha256').update(token).digest('hex')])).rows[0];
  if(!u)throw error(403,'Nur der Betriebsinhaber kann in der Vorschau einlösen.');
  const r=(await db.query('SELECT id,company_id FROM restaurants WHERE id=$1 AND company_id=$2 FOR SHARE',[body.restaurantId,u.company_id])).rows[0];if(!r)throw error(404,'Betrieb nicht gefunden.');
  const redemption={actor:{active:true,mayRedeem:true,userId:u.id,companyId:r.company_id,restaurantId:r.id},code:body.code,requestId:body.requestId,amountCents:body.amountCents,today:berlinGiftDate()};
- result=body.orderId===undefined?await sales.redeem(redemption):await allocateGiftToTestOrder(db,sales,{...redemption,orderId:body.orderId,isolated:true});
+ result=req.method==='GET'?{orders:await listGiftTestOrders(db,{isolated:true,actor:redemption.actor})}:body.orderId===undefined?await sales.redeem(redemption):await allocateGiftToTestOrder(db,sales,{...redemption,orderId:body.orderId,isolated:true});
  }
  await db.query('COMMIT');return send(res,200,{...result,paymentMode:'test'});
  }catch(e){if(db)await db.query('ROLLBACK').catch(()=>{});const known={INVALID_ID:400,INVALID_REVISION:400,REQUEST_CONFLICT:409,SOLD_OUT:409,OFFER_UNAVAILABLE:409,VOUCHER_UNAVAILABLE:404,NOT_REDEEMABLE:409,INSUFFICIENT_BALANCE:409,PAYMENT_REVIEW:409,MERCHANT_CHANGED:409,INVALID_CENTS:400,ORDER_UNAVAILABLE:404,ORDER_PAYMENT_REVIEW:409,ORDER_BALANCE:409};const status=e.status||known[e.message]||500;return send(res,status,{error:e.status?e.message:status===500?'Testgutschein derzeit nicht verfügbar.':'Vorgang nicht möglich. Bitte Eingaben und Status prüfen.'})}finally{db?.release()}
