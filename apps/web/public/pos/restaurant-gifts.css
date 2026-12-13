@@ -4,3 +4,5 @@
 #offers img{display:block;max-width:240px;max-height:150px;object-fit:contain;margin-top:8px}
 
 #giftStats{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;border:1px solid #dbe3d8;background:white;border-radius:12px;padding:16px}#giftStats dt,#giftStats dd{margin:0;padding:5px 0;border-bottom:1px solid #edf1eb}#giftStats dd{font-weight:750;text-align:right}
+
+.redeem-panel{padding:20px;background:white;border:1px solid #dbe3d8;border-radius:16px;max-width:640px}.test-notice{background:#fff4d8;color:#80500a;padding:10px 12px;border-radius:8px;font-weight:700;font-size:.9rem}.redeem-panel select{width:100%;padding:12px;border:1px solid #becbbe;border-radius:9px;background:white;font:inherit;color:inherit}.order-balance{display:grid;grid-template-columns:1fr auto;gap:8px 16px;background:#edf4ec;padding:14px;border-radius:10px}.order-balance dd{margin:0;font-weight:700;text-align:right}.order-balance dt:last-of-type,.order-balance dd:last-child{border-top:1px solid #c6d9c8;padding-top:8px}#orderRefresh{background:#e8f0e8;color:#174a31}
