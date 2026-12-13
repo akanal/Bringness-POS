@@ -5,6 +5,7 @@ import {migrateGiftCustomers} from './restaurant-gift-customers.js';
 import {createRestaurantGiftHttp} from './restaurant-gift-http.js';
 import {migrateRestaurantGiftSales} from './restaurant-gift-sales.js';
 import {migrateGiftReminders} from './restaurant-gift-reminders.js';
+import {migrateGiftPosAllocations} from './restaurant-gift-pos-allocation.js';
 import {migrateGiftPreviewMail,createGiftPreviewMail} from './restaurant-gift-preview-mail.js';
 import {readGiftStats} from './restaurant-gift-stats.js';
 import {migrateGiftMedia} from './restaurant-gift-media.js';
@@ -354,7 +355,7 @@ async function migrateWithRetry(){
       await migrateOnlineRegisters(platformGatewayPool);
       await migrateMenuImport(platformGatewayPool);
       await migratePosSetup(platformGatewayPool);
-      if(giftPreviewEnabled){await migrateGiftOffers(platformGatewayPool);await migrateRestaurantGiftSales(platformGatewayPool);await migrateGiftReminders(platformGatewayPool);await migrateGiftCustomers(platformGatewayPool);await migrateGiftPreviewMail(platformGatewayPool);const tickGiftMail=createGiftPreviewMail(platformGatewayPool,{isolated:isolatedPreview(),enabled:true});const runGiftMail=()=>tickGiftMail().catch(()=>console.error('Gift TEST reminder worker unavailable'));runGiftMail();setInterval(runGiftMail,60000).unref();}
+      if(giftPreviewEnabled){await migrateGiftOffers(platformGatewayPool);await migrateRestaurantGiftSales(platformGatewayPool);await migrateGiftReminders(platformGatewayPool);await migrateGiftCustomers(platformGatewayPool);await migrateGiftPreviewMail(platformGatewayPool);await migrateGiftPosAllocations(platformGatewayPool);const tickGiftMail=createGiftPreviewMail(platformGatewayPool,{isolated:isolatedPreview(),enabled:true});const runGiftMail=()=>tickGiftMail().catch(()=>console.error('Gift TEST reminder worker unavailable'));runGiftMail();setInterval(runGiftMail,60000).unref();}
       await migratePlaceTerminology(platformGatewayPool);
       await migratePosDiagnosticReports(platformGatewayPool);
       if (appMode !== 'ai') await migratePosDeliveryCatalog(platformGatewayPool);
