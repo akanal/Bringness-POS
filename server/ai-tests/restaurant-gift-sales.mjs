@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {randomUUID,randomBytes} from 'node:crypto';
+import {readGiftStats} from '../restaurant-gift-stats.js';
 import {migrateGiftOffers} from '../restaurant-gift-offers.js';
 import {migrateRestaurantGiftSales,createRestaurantGiftSales} from '../restaurant-gift-sales.js';
 const db=new PGlite(),pool={query:(...a)=>db.query(...a),connect:async()=>({query:(...a)=>db.query(...a),release(){}})};
@@ -33,6 +34,7 @@ try{
  await assert.rejects(service.redeem({...redeem,actor:{...actor,restaurantId:other}}),/VOUCHER_UNAVAILABLE/);
  await assert.rejects(service.redeem({...redeem,today:'2030-01-01'}),/NOT_REDEEMABLE/);
  assert.equal((await service.redeem(redeem)).remainingCents,3000);
+ const stats=await readGiftStats(db,restaurant,company);assert.equal(stats.sold,1);assert.equal(stats.partial,1);assert.equal(stats.balance,3000);assert.equal(stats.commission,250);assert.equal((await readGiftStats(db,other,company)).sold,0);
  assert.equal((await service.redeem(redeem)).remainingCents,3000);
  await assert.rejects(service.redeem({...redeem,amountCents:1}),/REQUEST_CONFLICT/);
  await assert.rejects(service.redeem({...redeem,requestId:randomUUID(),amountCents:3001}),/INSUFFICIENT_BALANCE/);
