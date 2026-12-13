@@ -1,0 +1,63 @@
+import {createHash,createHmac} from 'node:crypto';
+import {readJsonObject} from './http-body.js';
+import {giftCustomer} from './restaurant-gift-customers.js';
+import {createRestaurantGiftSales} from './restaurant-gift-sales.js';
+import {berlinGiftDate} from './restaurant-gift-reminders.js';
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const error=(status,message)=>Object.assign(Error(message),{status});
+const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));return true};
+// No real provider. This synthetic adapter is accessible exclusively through
+// the existing isolated preview gate; stable identity is derived from its key.
+export function createGiftPreviewHttp(pool,{enabled=false,isolated=false,key}={}){
+ const active=enabled===true&&isolated===true&&Buffer.isBuffer(key)&&key.length>=32;
+ const proofFor=(company,restaurant)=>{const h=createHmac('sha256',key).update('test-gift:'+company+':'+restaurant).digest('hex');return {active:true,mode:'test',merchantId:'preview-'+h.slice(0,24),connectionId:h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20,32)}};
+ const providerId=id=>'tr_gifttest'+id.replaceAll('-','');
+ const service=db=>createRestaurantGiftSales(db,{transaction:fn=>fn(db),preview:true,codeKey:key,resolveBinding:async(_db,c,r)=>proofFor(c,r),fetchPayment:async({saleId,providerId:pid})=>{
+ const s=(await db.query('SELECT * FROM restaurant_gift_sales WHERE id=$1',[saleId])).rows[0];
+ if(!s||pid!==providerId(saleId))throw Error('PAYMENT_MISMATCH');
+ return {mode:'test',status:'paid',id:pid,saleId,merchantId:s.merchant_id,connectionId:s.connection_id,companyId:s.company_id,currency:'EUR',amountCents:s.face_value_cents,commissionCents:s.commission_cents,restaurantShareCents:s.restaurant_share_cents,refundedCents:0,chargebackCents:0,paidDate:berlinGiftDate()};
+ }});
+ return async(req,res)=>{
+ const url=new URL(req.url,'http://local'),path=url.pathname;
+ if(!['/api/v1/restaurant-gifts-preview/customer','/api/v1/restaurant-gifts-preview/redeem'].includes(path))return false;
+ if(!active)return send(res,404,{error:'Nicht verfügbar.'});
+ let db;
+ try{
+ if(!['GET','POST'].includes(req.method))throw error(405,'Methode nicht erlaubt.');
+ let body;
+ if(req.method==='POST'){
+ if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))throw error(415,'JSON erforderlich.');
+ body=await readJsonObject(req,{maxBytes:4096});
+ }
+ db=await pool.connect();await db.query('BEGIN');const sales=service(db);
+ let result;
+ if(path.endsWith('/customer')){
+ const buyer=await giftCustomer(db,req);if(!buyer)throw error(401,'Bitte als Kunde anmelden.');
+ if(req.method==='GET'){
+ const offers=(await db.query(`SELECT o.id,o.revision,o.title,o.message,o.face_value_cents,r.name restaurant_name,
+ GREATEST(0,o.quantity-(SELECT count(*) FROM restaurant_gift_sales s WHERE s.offer_id=o.id AND s.state IN ('reserved','issued')))::int available
+ FROM restaurant_gift_offers o JOIN restaurants r ON r.id=o.restaurant_id AND r.company_id=o.company_id
+ WHERE o.state='approved' ORDER BY o.created_at DESC LIMIT 100`)).rows;
+ const orders=(await db.query('SELECT id,state,face_value_cents FROM restaurant_gift_sales WHERE buyer_id=$1 ORDER BY created_at DESC LIMIT 100',[buyer.id])).rows;
+ result={offers,orders};
+ }else if(body.action==='reserve'){
+ result=await sales.reserve({buyerId:buyer.id,requestId:body.requestId,offerId:body.offerId,expectedRevision:body.expectedRevision});
+ }else if(['test-pay','voucher'].includes(body.action)){
+ if(!uuid.test(body.saleId||''))throw error(400,'Ungültiger Vorgang.');
+ const s=(await db.query('SELECT id,state FROM restaurant_gift_sales WHERE id=$1 AND buyer_id=$2',[body.saleId,buyer.id])).rows[0];if(!s)throw error(404,'Gutschein nicht gefunden.');
+ if(body.action==='test-pay')await sales.reconcile({saleId:s.id,providerId:providerId(s.id)});
+ result=await sales.buyerVoucher({buyerId:buyer.id,saleId:s.id});
+ }else throw error(400,'Aktion nicht verfügbar.');
+ }else{
+ if(req.method!=='POST')throw error(405,'Methode nicht erlaubt.');
+ const token=/^Bearer ([^\s]{1,512})$/i.exec(req.headers.authorization||'')?.[1];if(!token)throw error(401,'Bitte anmelden.');
+ if(!uuid.test(body.restaurantId||''))throw error(400,'Betrieb auswählen.');
+ const u=(await db.query(`SELECT u.id,u.company_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND u.status='active' AND u.role='owner' AND NOT coalesce(u.must_change_password,false) FOR SHARE OF s,u`,[createHash('sha256').update(token).digest('hex')])).rows[0];
+ if(!u)throw error(403,'Nur der Betriebsinhaber kann in der Vorschau einlösen.');
+ const r=(await db.query('SELECT id,company_id FROM restaurants WHERE id=$1 AND company_id=$2 FOR SHARE',[body.restaurantId,u.company_id])).rows[0];if(!r)throw error(404,'Betrieb nicht gefunden.');
+ result=await sales.redeem({actor:{active:true,mayRedeem:true,userId:u.id,companyId:r.company_id,restaurantId:r.id},code:body.code,requestId:body.requestId,amountCents:body.amountCents,today:berlinGiftDate()});
+ }
+ await db.query('COMMIT');return send(res,200,{...result,paymentMode:'test'});
+ }catch(e){if(db)await db.query('ROLLBACK').catch(()=>{});const known={INVALID_ID:400,INVALID_REVISION:400,REQUEST_CONFLICT:409,SOLD_OUT:409,OFFER_UNAVAILABLE:409,VOUCHER_UNAVAILABLE:404,NOT_REDEEMABLE:409,INSUFFICIENT_BALANCE:409,PAYMENT_REVIEW:409,MERCHANT_CHANGED:409,INVALID_CENTS:400};const status=e.status||known[e.message]||500;return send(res,status,{error:e.status?e.message:status===500?'Testgutschein derzeit nicht verfügbar.':'Vorgang nicht möglich. Bitte Eingaben und Status prüfen.'})}finally{db?.release()}
+ };
+}
