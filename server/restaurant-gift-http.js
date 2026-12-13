@@ -5,7 +5,7 @@ import {createGiftOfferStore} from './restaurant-gift-offers.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));return true};
-export function createRestaurantGiftHttp(pool,{enabled=false,enqueueMail}={}){
+export function createRestaurantGiftHttp(pool,{enabled=false,enqueueMail,readStats}={}){
  return async (req,res)=>{
  const url=new URL(req.url,'http://local');
  if(url.pathname!=='/api/v1/restaurant-gifts')return false;
@@ -45,8 +45,9 @@ export function createRestaurantGiftHttp(pool,{enabled=false,enqueueMail}={}){
  const artworkId=url.searchParams.get('artworkId');if(req.method==='GET'&&artworkId){if(!uuid.test(artworkId))throw fail(400,'Ungültiges Motiv.');const image=await giftArtwork(db,r.id,artworkId);if(!image)throw fail(404,'Motiv nicht gefunden.');await db.query('COMMIT');return send(res,200,{image});}
  const offers=await store.list(actor,r.company_id);
  const support=await listGiftSupport(db,r.id);
+ const stats=readStats?await readStats(db,r.id,r.company_id):null;
  const logo=typeof r.logo_data==='string'&&r.logo_data.length<=200000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(r.logo_data)?r.logo_data:null;
- await db.query('COMMIT');return send(res,200,{restaurant:{id:r.id,name:r.name,logo},mayApprove:owner,offers,offer,support,conversationId});
+ await db.query('COMMIT');return send(res,200,{restaurant:{id:r.id,name:r.name,logo},mayApprove:owner,offers,offer,support,conversationId,stats});
  }catch(e){
  if(db)await db.query('ROLLBACK').catch(()=>{});
  const known={FORBIDDEN:403,STALE_OR_UNAVAILABLE:409,ARTWORK_UNVERIFIED:400,INVALID_ID:400,INVALID_TEXT:400,INVALID_LIMIT:400,INVALID_DESIGN:400,INVALID_DRAFT:400,INVALID_REVISION:400,INVALID_IMAGE:400,INVALID_SUPPORT:400,MEDIA_LIMIT:429,SUPPORT_LIMIT:429};
