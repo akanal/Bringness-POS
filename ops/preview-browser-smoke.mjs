@@ -62,6 +62,13 @@ try{
   page.once('dialog',dialog=>dialog.accept());
   await card.getByRole('button',{name:'Intern freigeben'}).click();
   await card.getByText('Intern freigegeben',{exact:true}).waitFor();
+  await page.goto(origin+'/admin/restaurant-gifts.html');
+  await page.locator('#adminGiftWorkspace').waitFor();
+  await page.locator('#search input').fill('Vorschau Restaurant');
+  await page.locator('#search button').click();
+  const adminRestaurant=page.locator('#giftRestaurants li').filter({hasText:'Vorschau Restaurant'});
+  await adminRestaurant.getByRole('link',{name:'Geschenkkarten verwalten'}).click();
+  await page.locator('#workspace').waitFor();assert.match(await page.locator('#returnLink').textContent(),/Betreiberübersicht/);
   // Create only an expiring synthetic customer session in the local container.
   // A real OTP flow is not invoked: external mail is intentionally disabled.
   const buyerToken=randomBytes(32).toString('hex');secrets.push(buyerToken);
