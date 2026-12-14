@@ -47,6 +47,8 @@ export async function grantMerchantTrial(pool,{companyId,profile,token}){
   }
   if((await db.query('SELECT 1 FROM company_entitlements WHERE company_id=$1 LIMIT 1',[companyId])).rowCount)throw new Error('trial_existing_license');
   if((await db.query("SELECT 1 FROM billing_checkout_guards WHERE company_id=$1 AND status<>'resolved' LIMIT 1",[companyId])).rowCount || (await db.query("SELECT 1 FROM billing_transactions WHERE company_id=$1 AND status IN ('open','pending','authorized','paid') LIMIT 1",[companyId])).rowCount)throw new Error('trial_existing_checkout');
+  const draftsInstalled=(await db.query("SELECT to_regclass('shop_order_drafts') IS NOT NULL AS installed")).rows[0]?.installed;
+  if(draftsInstalled&&(await db.query("SELECT 1 FROM shop_order_drafts WHERE company_id=$1 AND status='draft' LIMIT 1",[companyId])).rowCount)throw new Error('trial_existing_checkout');
   const existing=(await db.query('SELECT feature_code,status,payment_status,ends_at,grace_until FROM company_features WHERE company_id=$1 FOR UPDATE',[companyId])).rows;
   // Legacy auto-created base row is not a paid or manual entitlement.
   if(existing.some(f=>f.feature_code!=='pos_base'||f.status!=='active'||f.payment_status!=='ok'||f.ends_at!==null||f.grace_until!==null))throw new Error('trial_existing_features');
