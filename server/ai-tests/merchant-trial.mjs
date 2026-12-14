@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import {reserveCheckout} from '../billing-checkout-guard.js';
-import {grantMerchantTrial,migrateMerchantTrial,trialFeatures,createMerchantTrialHandler,readMerchantTrialPaymentReadiness,endMerchantTrial} from '../merchant-trial.js';
+import {grantMerchantTrial,migrateMerchantTrial,trialFeatures,createMerchantTrialHandler,readMerchantTrialPaymentReadiness,endMerchantTrial,grantNewMerchantTrial} from '../merchant-trial.js';
 const admin='10000000-0000-0000-0000-000000000001', tenant='10000000-0000-0000-0000-000000000002', paid='10000000-0000-0000-0000-000000000003';
 test('profiles preserve incompatible QR choices',()=>{
  assert.deepEqual(trialFeatures('retail'),['pos_base','personnel','ean_scanner','display_control']);
@@ -34,6 +34,15 @@ test('real SQL trial grant, replay, declined authorization, paid tenant unchange
  INSERT INTO company_features VALUES('${tenant}','pos_base','active',now(),NULL,NULL,'ok');`);
  await pg.query('INSERT INTO sessions VALUES($1,$2,now()+interval \'1 day\')',[admin,crypto.createHash('sha256').update('synthetic').digest('hex')]);
  await migrateMerchantTrial(db);
+ const newTenant='10000000-0000-0000-0000-000000000010';
+ await pg.query('INSERT INTO companies VALUES($1)',[newTenant]);
+ await pg.query('BEGIN');
+ const signup=await grantNewMerchantTrial(db,{companyId:newTenant,ownerId:admin,profile:'restaurant_counter'});
+ await pg.query('COMMIT');
+ assert.equal(new Date(signup.ends_at)-new Date(signup.starts_at),90*86400000);
+ assert.equal((await pg.query('SELECT grant_source FROM merchant_trials WHERE company_id=$1',[newTenant])).rows[0].grant_source,'registration');
+ assert.equal((await pg.query("SELECT count(*)::int n FROM company_features WHERE company_id=$1 AND payment_status='trial'",[newTenant])).rows[0].n,7);
+ await assert.rejects(grantNewMerchantTrial(db,{companyId:newTenant,ownerId:admin,profile:'retail'}));
  await assert.rejects(grantMerchantTrial(pool,{companyId:tenant,profile:'retail',token:'wrong'}),/trial_forbidden/);
  await assert.rejects(grantMerchantTrial(pool,{companyId:paid,profile:'retail',token:'synthetic'}),/trial_existing_license/);
  await pg.query("INSERT INTO billing_checkout_guards VALUES($1,'creating')",[tenant]);

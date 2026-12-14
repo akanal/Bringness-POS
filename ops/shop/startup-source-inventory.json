@@ -65,9 +65,9 @@
     },
     {
       "path": "server/shop-account.js",
-      "bytes": 2981,
-      "sha256": "c79e3e9715041c0c4b55fa7f0f5998482ec01b31c7d8a3c3c75131facec32bfb",
-      "gitBlob": "54150fac2091199cde85b648457974e018ffca33",
+      "bytes": 3292,
+      "sha256": "176aeeda0cbc1e7f67c3016688b97e447d6e971cc10675db589fa719511897a1",
+      "gitBlob": "bbb241b74715f16fa51e31f9eb075532000a0152",
       "kind": "shop-candidate",
       "imports": [
         {
@@ -269,9 +269,9 @@
     },
     {
       "path": "server/shop-preview-policy.js",
-      "bytes": 3233,
-      "sha256": "6bda3139a32ea82cde34e59196a52d7a66b78dcf34169f7c94a3418950ef646e",
-      "gitBlob": "0009e0853df6c183622dd3d443a26874bee29695",
+      "bytes": 3315,
+      "sha256": "98527ebfa2c57d4f5b84c95270d8cb5de7913a4f261efdabeb449b6edadb7231",
+      "gitBlob": "f67ee42d3a8a2a963f4695ec60e1e7ab709c46bb",
       "kind": "shop-candidate",
       "imports": [
         {
