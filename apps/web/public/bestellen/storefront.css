@@ -254,7 +254,7 @@
 .unified-storefront #storefrontMenu[data-layout=grid] ul{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .unified-storefront #storefrontMenu[data-layout=grid] li{padding:0 10px 12px;min-width:0;overflow:hidden;gap:6px;border-radius:12px;box-shadow:none}
 .unified-storefront #storefrontMenu[data-layout=grid] li.has-image{padding:0 10px 12px}
-.unified-storefront #storefrontMenu[data-layout=grid] li>img{width:calc(100% + 20px);margin-inline:-10px;height:clamp(100px,15vw,180px);object-fit:cover;border-radius:0}
+.unified-storefront #storefrontMenu[data-layout=grid] li>img{width:calc(100% + 20px);margin-inline:-10px;height:clamp(100px,15vw,180px);object-fit:contain;border-radius:0}
 .unified-storefront #storefrontMenu[data-layout=grid] li:not(.has-image){padding-top:12px}
 .unified-storefront #storefrontMenu[data-layout=grid] li>span{color:#173b26;padding:6px 38px 0 0;white-space:normal;max-width:100%;box-sizing:border-box}
 .unified-storefront #storefrontMenu li>button{border-radius:50%;background:#173e27;color:#fff;min-width:32px;min-height:32px}

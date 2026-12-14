@@ -8,8 +8,9 @@
  window.BringnessI18n={mount(config){
   const {system,storageKey,selectorId}=config;if(!['ai','pos'].includes(system))throw Error('Unknown UI language namespace');
   if(document.getElementById(selectorId))return;
-  let catalog=slice(system);const cacheKey='bringness-ui-catalog-'+system;
-  try{const cached=JSON.parse(storageGet(cacheKey));if(valid(cached)&&cached.version>=catalog.version)catalog=cached}catch{/* Use bundled snapshot. */}
+  function withFallback(value){return config.fallback?{...value,dictionary:Object.assign(Object.create(null),config.fallback,value.dictionary)}:value}
+  let catalog=withFallback(slice(system));const cacheKey='bringness-ui-catalog-'+system;
+  try{const cached=JSON.parse(storageGet(cacheKey));if(valid(cached)&&cached.version>=catalog.version)catalog=withFallback(cached)}catch{/* Use bundled snapshot. */}
   let language=storageGet(storageKey)||navigator.language.toLowerCase().split('-')[0];if(!catalog.languages[language])language='de';
   const originals=new WeakMap(),rendered=new WeakMap(),attributes=new WeakMap(),renderedAttributes=new WeakMap();
   const selector=document.createElement('select');selector.id=selectorId;selector.className='shared-language-selector';selector.setAttribute('aria-label','Sprache / Language / Dil');
@@ -33,7 +34,7 @@
   selector.addEventListener('change',()=>{language=selector.value;storageSet(storageKey,language);update()});choices();update();
   fetch('/api/languages/catalog?system='+system,{credentials:'omit',...(window.AbortSignal?.timeout?{signal:window.AbortSignal.timeout(5000)}:{})}).then(response=>{if(!response.ok)throw Error('Language catalog unavailable');return response.json()}).then(value=>{
    if(!valid(value)||value.version<catalog.version)return;
-   catalog=value;storageSet(cacheKey,JSON.stringify(value));if(!catalog.languages[language])language='de';choices();update();
+   catalog=withFallback(value);storageSet(cacheKey,JSON.stringify(value));if(!catalog.languages[language])language='de';choices();update();
   }).catch(()=>{/* Offline snapshot/cache keeps all interface controls usable. */});
   return {refresh:update,disconnect:()=>observer.disconnect()};
  }};
