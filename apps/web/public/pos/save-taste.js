@@ -134,6 +134,16 @@
             control.disabled = false;
           }
         }),availability);
+        const readiness=text('p','');
+        connection.append(button('Live-Zahlungsempfang prüfen',async event=>{
+          const control=event.currentTarget;control.disabled=true;readiness.textContent='Anbieterstatus wird gelesen…';
+          try{
+            const result=await connectionRequest({action:'live-payment-readiness'});
+            const payment=result.canReceivePayments===true?'Zahlungsempfang vom Anbieter bestätigt':result.canReceivePayments===false?'Zahlungsempfang vom Anbieter noch nicht freigegeben':'Anbieterstatus nicht verfügbar (ggf. erneute Mollie-Autorisierung erforderlich)';
+            readiness.textContent=payment+' · '+(result.liveCardAvailable?'Kartenmethode verfügbar':'Kartenmethode nicht verfügbar')+'. Keine Auszahlung oder produktive Bringness-Freischaltung durch diese Prüfung nachgewiesen.';
+          }catch(error){readiness.textContent=error.message||'Live-Zahlungsempfang nicht bestätigt.';}
+          finally{control.disabled=false;}
+        }),readiness);
       } else if (result.status === 'pending') {
         const profile = document.createElement('input');
         profile.placeholder = 'pfl_…';

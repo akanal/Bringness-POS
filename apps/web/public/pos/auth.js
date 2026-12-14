@@ -15,6 +15,7 @@
  function setMode(value){
   if(busy)return;mode=value==='register'?'register':'login';const isNew=mode==='register',password=el('password');
   el('authTitle').textContent=isNew?'Dein Einstieg.':'Willkommen zurück.';
+  if(el('trialProfileField'))el('trialProfileField').style.display=isNew?'grid':'none';
   el('name').required=isNew;el('nameField').style.display=isNew?'grid':'none';
   el('loginTab').classList.toggle('active',!isNew);el('registerTab').classList.toggle('active',isNew);
   password.autocomplete=isNew?'new-password':'current-password';
@@ -49,7 +50,7 @@
   event.preventDefault();if(busy)return;
   setBusy(true);message('Verbindung wird hergestellt…');
   try{
-   const result=await request(mode,{name:el('name').value,email:el('email').value.trim(),password:el('password').value});
+   const result=await request(mode,{name:el('name').value,email:el('email').value.trim(),password:el('password').value,...(mode==='register'&&el('trialProfile')?{trialProfile:el('trialProfile').value}:{})});
    if(typeof result.token!=='string'||!result.token.trim())throw fault('Die Anmeldebestätigung fehlt. Bitte erneut versuchen.','RESPONSE');
    const waiter=result.user?.role==='waiter';let stored=false;
    try{localStorage.setItem(waiter?'bringness-waiter-token':'bringness-pos-token',result.token);stored=true;}catch{/* The active register can keep this session in memory. */}

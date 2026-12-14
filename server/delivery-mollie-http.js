@@ -52,6 +52,10 @@ export async function handleDeliveryMollie(req,res,db,connections,publicOrigin){
    res.setHeader('Set-Cookie',cookieName+'='+result.browserNonce+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600');
    return send(res,200,{authorizationUrl:result.authorizationUrl});
   }
+  if(body.action==='live-payment-readiness'){
+   try{return send(res,200,await connections.livePaymentReadiness({token}));}
+   catch{return send(res,400,{error:'Die Live-Zahlungsbereitschaft konnte nicht bestätigt werden.'});}
+  }
   if(body.action==='live-card-availability'){
    try {
     return send(res,200,await connections.liveCardAvailability({token}));

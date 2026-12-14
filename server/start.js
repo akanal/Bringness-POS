@@ -75,6 +75,7 @@ import { handleBillingAccess, migrateBillingAccess } from "./billing-access.js";
 import { handleBillingStatus } from "./billing-status.js";
 import { handleDeviceLicense, migrateDeviceLicense } from "./device-license.js";
 import {createPlatformAiGateway} from "./platform-ai-gateway.js";
+import {createMerchantTrialHandler,migrateMerchantTrial} from './merchant-trial.js';
 import { handlePlatformControl } from "./platform-control.js";
 import { handlePosDeliveryCatalog, migratePosDeliveryCatalog } from "./pos-delivery-catalog.js";
 import { createPosAdminOverview } from "./pos-admin-overview.js";
@@ -129,6 +130,7 @@ if(appMode!=='ai'&&!isolatedPreview())try{imageStore=await configuredIdriveDocum
 const imageRuntime=createMarketplaceImagesRuntime(platformGatewayPool,{enabled:marketplaceEnabled(process.env,appMode)&&!isolatedPreview(),store:imageStore});
 const handlePlatformAiGateway=createPlatformAiGateway(platformGatewayPool);
 const handlePosAdminOverview=createPosAdminOverview(platformGatewayPool);
+const handleMerchantTrial=createMerchantTrialHandler(platformGatewayPool,{saveTasteModeForRestaurant:saveTasteTestPayments?.modeForRestaurant});
 const handleProductPhotos=createProductPhotos(platformGatewayPool);
 const handleRemoteSupport=createRemoteSupport(platformGatewayPool);
 const handleOnlineRegisters=createOnlineRegisters(platformGatewayPool);
@@ -230,6 +232,7 @@ http.createServer = function patchedCreateServer(listener) {
           }
         });
       }
+      if (appMode!=='ai' && await handleMerchantTrial(req,res)) return;
       if (await handlePlatformControl(req,res)) return;
       if (await handleBillingAccess(req,res)) return;
       if (await handleBillingStatus(req,res)) return;
@@ -335,6 +338,7 @@ async function migrateWithRetry(){
       await migrateFiskalyTest(platformGatewayPool);
       await migrateFiskalySandbox(platformGatewayPool);
       await migrateBillingAccess();
+      if (appMode!=='ai') await migrateMerchantTrial(platformGatewayPool);
       await migrateDeviceLicense();
       await migrateRemoteSupport(platformGatewayPool);
       await migrateOnlineRegisters(platformGatewayPool);

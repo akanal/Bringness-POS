@@ -38,7 +38,7 @@ for(const system of ['ai','pos']){
  assert.equal(w.localStorage.getItem('bringness-'+system+'-language'),'en');
  if(system==='pos'){
   const section=w.document.createElement('section');section.className='license-overview';
-  const heading=w.document.createElement('h3');heading.textContent='Grundkasse';section.append(heading);w.document.getElementById('moduleBody').append(section);
+  const heading=w.document.createElement('h3');heading.textContent='Grundkasse';section.append(heading);const moduleView=w.document.getElementById('moduleView');assert(moduleView);const moduleBody=w.document.createElement('div');moduleBody.id='moduleBody';moduleView.append(moduleBody);moduleBody.append(section);
   selector.value='tr';selector.dispatchEvent(new w.Event('change'));assert.equal(heading.textContent,'Temel kasa');
   selector.value='de';selector.dispatchEvent(new w.Event('change'));assert.equal(heading.textContent,'Grundkasse');
  }
