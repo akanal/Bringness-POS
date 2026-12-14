@@ -83,6 +83,9 @@ import { handleAdminPasswordReset, requireAdminPasswordChange } from "./admin-pa
 import { handleSupport, migrateSupport } from "./support-center.js";
 import { handleAdminTeam } from "./admin-team.js";
 import { handleStaffInvitations, migrateStaffInvitations } from "./staff-invitations.js";
+import { migrateDriverDispatch } from "./driver-dispatch.js";
+import { migrateDriverAccess } from "./driver-access.js";
+import { createDriverHttp } from "./driver-http.js";
 import { handleAdminAuditExport } from "./admin-audit-export.js";
 import { handleBillingTerms, migrateBillingTerms } from "./billing-terms.js";
 
@@ -97,6 +100,8 @@ pg.Pool.prototype.query = function patchedPoolQuery(text, ...args) {
 
 const platformGatewayPool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==="production"?{rejectUnauthorized:false}:false});
 const handleOwnerMfa=createOwnerMfa(platformGatewayPool);
+const driverAccessEnabled=appMode!=='ai' && process.env.BRINGNESS_DRIVER_ACCESS_ENABLED==='true';
+const handleDriverHttp=createDriverHttp(platformGatewayPool,{enabled:driverAccessEnabled});
 const shopLegalRuntime=createShopLegalRuntime(platformGatewayPool,{enabled:appMode!=='ai'});
 let shopRegistrationRuntime={migrate:async()=>{},handle:async()=>false};
 if(appMode!=='ai'&&process.env.SHOP_REGISTRATION_ENABLED!=='false'){
@@ -210,6 +215,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handleAdminPasswordReset(req,res)) return;
       if (await handleAdminTeam(req,res)) return;
       if (await handleStaffInvitations(req,res)) return;
+      if (await handleDriverHttp(req,res)) return;
       if (await handleAdminAuditExport(req,res)) return;
       if (await handleBillingTerms(req,res)) return;
       if (await handlePlatformAiGateway(req,res)) return;
@@ -356,6 +362,7 @@ async function migrateWithRetry(){
       await migrateBillingMail(platformGatewayPool);
       await migrateMerchantCustomerNumbers(platformGatewayPool);
       await migrateStaffInvitations();
+      if(driverAccessEnabled) {await migrateDriverAccess(platformGatewayPool);await migrateDriverDispatch(platformGatewayPool);}
       try{await customerAccountRuntime.migrate();}catch{console.error('Shop customer accounts unavailable.');}
       try{await documentsRuntime.migrate();}catch{console.error('Private document migrations unavailable; uploads remain closed.');}
       try{await shopLegalRuntime.migrate();await shopRuntime.migrate();}catch{console.error('Shop migrations unavailable; shop routes remain closed.');}

@@ -468,6 +468,25 @@
       status.textContent = error.message;
     }
   }
+  async function openDriverDispatch() {
+    const restaurantId=restaurant?.value, session=token();
+    if(!restaurantId||!session)return;
+    if(window.ensurePersonnelAccess&&!await window.ensurePersonnelAccess())return;
+    const dialog=document.createElement('dialog');dialog.className='pos-delivery-dialog';
+    const heading=document.createElement('h2');heading.textContent='Fahrer · Testbetrieb';
+    const status=document.createElement('p');status.setAttribute('role','status');
+    const close=document.createElement('button');close.type='button';close.textContent='Schließen';close.onclick=()=>dialog.close();
+    const form=document.createElement('form'),name=document.createElement('input'),email=document.createElement('input'),invite=document.createElement('button');
+    name.required=true;name.placeholder='Name des Fahrers';name.setAttribute('aria-label','Name des Fahrers');name.maxLength=100;
+    email.required=true;email.type='email';email.placeholder='E-Mail des Fahrers';email.setAttribute('aria-label','E-Mail des Fahrers');
+    invite.textContent='Einladung senden';form.append(name,email,invite);
+    const list=document.createElement('div'),reload=document.createElement('button');reload.type='button';reload.textContent='Aktualisieren';
+    const current=()=>dialog.isConnected&&restaurant.value===restaurantId&&token()===session;
+    async function request(action,body={}){if(!current())throw Error('Betrieb hat sich geändert.');const response=await fetch('/api/v1/driver/'+action,{method:'POST',headers:{authorization:'Bearer '+session,'content-type':'application/json'},body:JSON.stringify({restaurantId,...body})});const result=await response.json();if(!response.ok)throw Error(result.error);if(!current())throw Error('Betrieb hat sich geändert.');return result;}
+    async function refresh(){list.replaceChildren();try{const data=await request('overview');for(const order of data.orders){const row=document.createElement('div'),label=document.createElement('strong');label.textContent='Testbestellung '+(order.number??order.id);row.append(label);if(order.driver_id){const info=document.createElement('p');info.textContent=(data.drivers.find(d=>d.id===order.driver_id)?.display_name||'Fahrer nicht aktiv')+' · '+({assigned:'Zugewiesen',accepted:'Angenommen',dispatched:'Unterwegs',delivered:'Zugestellt'}[order.state]||'');row.append(info);}else{const select=document.createElement('select');select.setAttribute('aria-label','Fahrer auswählen');select.add(new Option('Fahrer auswählen',''));for(const d of data.drivers)select.add(new Option(d.display_name,d.id));const b=document.createElement('button');b.type='button';b.textContent='Zuweisen';b.onclick=async()=>{if(!select.value)return;b.disabled=true;try{await request('assign',{orderId:order.id,driverId:select.value});await refresh();}catch(e){status.textContent=e.message;b.disabled=false;}};row.append(select,b);}list.append(row);}if(!data.orders.length)list.textContent='Keine offenen Testlieferungen.';}catch(e){status.textContent=e.message;}}
+    form.onsubmit=async e=>{e.preventDefault();if(invite.disabled)return;invite.disabled=true;try{await request('invite',{name:name.value,email:email.value});status.textContent='Einladung zur Mail-Warteschlange hinzugefügt.';form.reset();}catch(e){status.textContent=e.message;}finally{invite.disabled=false;}};
+    reload.onclick=refresh;dialog.append(heading,form,reload,list,status,close);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();await refresh();
+  }
   window.bnRenderPosDeliveryCatalog = area => {
     if (!area || area.querySelector('[data-pos-delivery-catalog]')) return;
     const card = document.createElement('div');
@@ -479,6 +498,7 @@
     button.textContent = 'Lieferdienst';
     button.onclick = open;
     card.append(button);
+    fetch("/api/v1/driver/availability",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(data=>{if(data?.enabled&&card.isConnected){const driver=document.createElement("button");driver.type="button";driver.textContent="Fahrer · Testbetrieb";driver.onclick=openDriverDispatch;card.append(driver);}}).catch(()=>{});
     area.prepend(card);
     window.bnRenderSaveTaste?.(area);
   };
