@@ -1969,7 +1969,7 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=hero-search-20261212';
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=complete-product-photos-20261214';
   if (unifiedStorefront || category === 'mode') document.body.classList.add('unified-storefront');
   if (category === 'mode') document.body.classList.add('fashion-storefront'); document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
