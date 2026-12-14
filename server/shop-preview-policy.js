@@ -7,7 +7,7 @@ export function validateShopCart(cart){
  for(const [id,n]of entries)if(!Object.hasOwn(shopPlans,id)||!Number.isInteger(n)||n<1||n>99)throw Error('INVALID_CART');
  return Object.fromEntries(entries.sort(([a],[b])=>a.localeCompare(b)));
 }
-export function shopPreview({cart,plans,entitlements=[],features=[],profile={},now=new Date()}){
+export function shopPreview({cart,plans,entitlements=[],features=[],profile={},now=new Date(),merchantTrialActive=false}){
  cart=validateShopCart(cart);const at=new Date(now).getTime();if(!Number.isFinite(at))throw Error('INVALID_CLOCK');
  const issues=[];const lines=[];
  const active=entitlements.some(e=>['pos_base_monthly','download_license','restaurant_monthly'].includes(e.code)&&(e.status==='active'||(e.status==='canceled'&&(!e.current_period_end||new Date(e.current_period_end).getTime()>at))));
@@ -24,12 +24,12 @@ export function shopPreview({cart,plans,entitlements=[],features=[],profile={},n
   if(quantity!==1)issues.push('quantity_not_supported');
  }
  if(Object.keys(cart).length>1)issues.push('base_license_conflict');
- if(active||granted)issues.push('already_active');
+ if(active||granted||merchantTrialActive===true)issues.push('already_active');
  const profileComplete=['company_name','street','postal_code','city','country'].every(k=>typeof profile[k]==='string'&&profile[k].trim()&&profile[k].length<=500&&!/[\u0000-\u001f\u007f]/.test(profile[k]));
  if(!profileComplete)issues.push('billing_profile_incomplete');
  if(Object.hasOwn(cart,'pos-download')){
   if(profileComplete&&!supportedDownloadBuyer(profile))issues.push('download_buyer_unsupported');
   if(!supportedDownloadInvoiceDate(downloadInvoiceDate(at)))issues.push('download_invoice_format_not_ready');
  }
- return {version:1,currency:'EUR',vatRate:19,checkedAt:new Date(at).toISOString(),expiresAt:new Date(at+300000).toISOString(),lines,issues:[...new Set(issues)],account:{profileComplete:Boolean(profileComplete),hasBaseLicense:active||granted},canPay:false,canActivate:false,checkoutConnected:false};
+ return {version:1,currency:'EUR',vatRate:19,checkedAt:new Date(at).toISOString(),expiresAt:new Date(at+300000).toISOString(),lines,issues:[...new Set(issues)],account:{profileComplete:Boolean(profileComplete),hasBaseLicense:active||granted||merchantTrialActive===true},canPay:false,canActivate:false,checkoutConnected:false};
 }
