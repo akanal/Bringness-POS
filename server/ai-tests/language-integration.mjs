@@ -35,7 +35,14 @@ for(const system of ['ai','pos']){
  if(system==='ai'){assert.equal(w.document.querySelector('[data-no-i18n] button').textContent,'Anmelden');assert.equal(w.document.querySelector('input').value,'Anmelden');assert.equal(w.document.querySelector('td').textContent,'Anmelden')}
  selector.value='tr';selector.dispatchEvent(new w.Event('change'));assert.equal(button.textContent.trim(),'Giriş yap');selector.value='de';selector.dispatchEvent(new w.Event('change'));assert.equal(button.textContent.trim(),'Anmelden');
  const dynamic=w.document.createElement('button');dynamic.setAttribute('data-i18n','');dynamic.textContent='Anmelden';w.document.body.append(dynamic);selector.value='en';selector.dispatchEvent(new w.Event('change'));assert.equal(dynamic.textContent,'Sign in');
- assert.equal(w.localStorage.getItem('bringness-'+system+'-language'),'en');w.close();
+ assert.equal(w.localStorage.getItem('bringness-'+system+'-language'),'en');
+ if(system==='pos'){
+  const section=w.document.createElement('section');section.className='license-overview';
+  const heading=w.document.createElement('h3');heading.textContent='Grundkasse';section.append(heading);w.document.getElementById('moduleBody').append(section);
+  selector.value='tr';selector.dispatchEvent(new w.Event('change'));assert.equal(heading.textContent,'Temel kasa');
+  selector.value='de';selector.dispatchEvent(new w.Event('change'));assert.equal(heading.textContent,'Grundkasse');
+ }
+ w.close();
 }
 const online=new JSDOM('<header></header><button data-i18n>Anmelden</button>',{url:'https://example.org/',runScripts:'outside-only'}),w=online.window;
 w.localStorage.setItem('bringness-ai-language','en');w.fetch=async url=>{assert.equal(url,'/api/languages/catalog?system=ai');return {ok:true,json:async()=>({...ai,dictionary:{...ai.dictionary,Anmelden:{de:'Anmelden',en:'Central sign in',tr:'Giriş yap'}}})}};
