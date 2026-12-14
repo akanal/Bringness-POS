@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import {reserveCheckout} from '../billing-checkout-guard.js';
-import {grantMerchantTrial,migrateMerchantTrial,trialFeatures,createMerchantTrialHandler,readMerchantTrialPaymentReadiness} from '../merchant-trial.js';
+import {grantMerchantTrial,migrateMerchantTrial,trialFeatures,createMerchantTrialHandler,readMerchantTrialPaymentReadiness,endMerchantTrial} from '../merchant-trial.js';
 const admin='10000000-0000-0000-0000-000000000001', tenant='10000000-0000-0000-0000-000000000002', paid='10000000-0000-0000-0000-000000000003';
 test('profiles preserve incompatible QR choices',()=>{
  assert.deepEqual(trialFeatures('retail'),['pos_base','personnel','ean_scanner','display_control']);
@@ -72,6 +72,23 @@ test('real SQL trial grant, replay, declined authorization, paid tenant unchange
  await assert.rejects(readMerchantTrialPaymentReadiness(pool,{companyId:tenant,token:'wrong'}),/trial_forbidden/);
  const otherReady=await readMerchantTrialPaymentReadiness(pool,{companyId:paid,token:'synthetic'});
  assert.equal(otherReady.trial,null);assert.equal(otherReady.locations[0].name,'Foreign');assert.equal(otherReady.merchantConnectionStatus,'not_connected');
+ // An independently acquired/manual feature is preserved; revenue records are untouched.
+ await pg.query("UPDATE company_features SET payment_status='manual',ends_at=NULL WHERE company_id=$1 AND feature_code='display_control'",[tenant]);
+ await pg.query("INSERT INTO billing_transactions VALUES($1,'paid')",[tenant]);
+ await assert.rejects(endMerchantTrial(pool,{companyId:tenant,token:'wrong'}),/trial_forbidden/);
+ assert.equal((await request('synthetic',{companyId:tenant,action:'end'})).status,400);
+ assert.equal((await request('synthetic',{companyId:paid,action:'end',confirmed:true})).status,404);
+ const ended=await request('synthetic',{companyId:tenant,action:'end',confirmed:true});
+ assert.equal(ended.status,200);assert.equal(ended.payload.trial.active,false);assert(ended.payload.trial.revoked_at);
+ const rows=(await pg.query('SELECT feature_code,status,payment_status,ends_at FROM company_features WHERE company_id=$1',[tenant])).rows;
+ assert.equal(rows.filter(r=>r.status==='inactive'&&r.payment_status==='trial').length,3);
+ assert.equal(rows.find(r=>r.feature_code==='display_control').status,'active');
+ assert.equal((await pg.query("SELECT * FROM billing_transactions WHERE company_id=$1 AND status='paid'",[tenant])).rows.length,1);
+ const repeat=await endMerchantTrial(pool,{companyId:tenant,token:'synthetic'});
+ assert.equal(repeat.replayed,true);assert.equal(+new Date(repeat.revoked_at),+new Date(ended.payload.trial.revoked_at));
+ await assert.rejects(grantMerchantTrial(pool,{companyId:tenant,profile:'retail',token:'synthetic'}),/trial_already_ended/);
+ assert.equal((await readMerchantTrialPaymentReadiness(pool,{companyId:tenant,token:'synthetic'})).trial.active,false);
+
 
  }finally{await pg.close();}
 });

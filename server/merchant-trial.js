@@ -23,6 +23,8 @@ export async function migrateMerchantTrial(db){
  ends_at timestamptz NOT NULL,
  CHECK(ends_at>starts_at)
  )`);
+ await db.query('ALTER TABLE merchant_trials ADD COLUMN IF NOT EXISTS revoked_at timestamptz');
+ await db.query('ALTER TABLE merchant_trials ADD COLUMN IF NOT EXISTS revoked_by uuid REFERENCES users(id)');
 }
 // Invoked behind the platform-admin route. No provider onboarding, charge, payout,
 // password or subscription is created. Only a previously unlicensed tenant qualifies.
@@ -39,8 +41,9 @@ export async function grantMerchantTrial(pool,{companyId,profile,token}){
    FOR SHARE OF s,u,pa`,[crypto.createHash('sha256').update(token).digest('hex')])).rows[0];
   if(!actor)throw new Error('trial_forbidden');
   if(!(await db.query('SELECT id FROM companies WHERE id=$1 FOR UPDATE',[companyId])).rowCount)throw new Error('trial_company_missing');
-  const prior=(await db.query('SELECT profile,starts_at,ends_at FROM merchant_trials WHERE company_id=$1',[companyId])).rows[0];
+  const prior=(await db.query('SELECT profile,starts_at,ends_at,revoked_at FROM merchant_trials WHERE company_id=$1',[companyId])).rows[0];
   if(prior){
+   if(prior.revoked_at)throw new Error('trial_already_ended');
    if(prior.profile!==profile)throw new Error('trial_already_granted');
    await db.query('COMMIT');
    return {...prior,replayed:true};
@@ -65,6 +68,30 @@ export async function grantMerchantTrial(pool,{companyId,profile,token}){
   await db.query('COMMIT');return {...trial,replayed:false};
  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
 }
+// Terminate only this grant. Never cancel provider payments, delete records or touch paid/manual entitlements.
+export async function endMerchantTrial(pool,{companyId,token}){
+ if(!validUuid(companyId)||typeof token!=='string'||!token)throw new Error('invalid_trial_request');
+ const db=await pool.connect();
+ try{
+  await db.query('BEGIN');
+  const actor=(await db.query(`SELECT u.id FROM sessions s JOIN users u ON u.id=s.user_id
+   JOIN platform_admins pa ON pa.user_id=u.id AND pa.active=true
+   WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp()
+   AND u.status='active' AND NOT coalesce(u.must_change_password,false)
+   FOR SHARE OF s,u,pa`,[crypto.createHash('sha256').update(token).digest('hex')])).rows[0];
+  if(!actor)throw new Error('trial_forbidden');
+  if(!(await db.query('SELECT id FROM companies WHERE id=$1 FOR UPDATE',[companyId])).rowCount)throw new Error('trial_company_missing');
+  const prior=(await db.query('SELECT profile,starts_at,ends_at,revoked_at,ends_at>clock_timestamp() AS running FROM merchant_trials WHERE company_id=$1 FOR UPDATE',[companyId])).rows[0];
+  if(!prior)throw new Error('trial_missing');
+  if(prior.revoked_at||!prior.running){await db.query('COMMIT');return {...prior,active:false,replayed:true};}
+  const trial=(await db.query('UPDATE merchant_trials SET revoked_at=clock_timestamp(),revoked_by=$2 WHERE company_id=$1 RETURNING profile,starts_at,ends_at,revoked_at',[companyId,actor.id])).rows[0];
+  await db.query(`UPDATE company_features SET status='inactive',ends_at=least(ends_at,(SELECT revoked_at FROM merchant_trials WHERE company_id=$1)),grace_until=NULL
+   WHERE company_id=$1 AND payment_status='trial' AND feature_code=ANY($2::text[])
+   AND starts_at=(SELECT starts_at FROM merchant_trials WHERE company_id=$1)
+   AND ends_at=(SELECT ends_at FROM merchant_trials WHERE company_id=$1)`,[companyId,trialFeatures(trial.profile)]);
+  await db.query('COMMIT');return {...trial,active:false,replayed:false};
+ }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+}
 function validUuid(v){return typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)}
 
 // Read-only, tenant-bound platform diagnostic; no provider requests or secrets.
@@ -81,7 +108,7 @@ export async function readMerchantTrialPaymentReadiness(pool,{companyId,token,sa
    [crypto.createHash('sha256').update(token).digest('hex')])).rows[0];
   if(!actor)throw new Error('trial_forbidden');
   if(!(await db.query('SELECT id FROM companies WHERE id=$1 FOR SHARE',[companyId])).rowCount)throw new Error('trial_company_missing');
-  const trial=(await db.query('SELECT profile,starts_at,ends_at,ends_at>clock_timestamp() AS active FROM merchant_trials WHERE company_id=$1',[companyId])).rows[0]||null;
+  const trial=(await db.query('SELECT profile,starts_at,ends_at,revoked_at,(revoked_at IS NULL AND ends_at>clock_timestamp()) AS active FROM merchant_trials WHERE company_id=$1',[companyId])).rows[0]||null;
   const merchant=(await db.query('SELECT status FROM delivery_mollie_connections WHERE seller_company_id=$1',[companyId])).rows[0];
   const restaurants=(await db.query('SELECT id,name FROM restaurants WHERE company_id=$1 ORDER BY name,id',[companyId])).rows;
   const locations=restaurants.map(r=>({id:r.id,name:r.name,saveTasteMode:typeof saveTasteModeForRestaurant==='function'?(saveTasteModeForRestaurant(r.id)==='live'?'live_configured':'test'):'unavailable'}));
@@ -108,10 +135,12 @@ export function createMerchantTrialHandler(pool,{saveTasteModeForRestaurant}={})
    for await(const chunk of req){length+=Buffer.byteLength(chunk);if(length>4096)return send(413,{error:'Anfrage zu groß'});raw+=chunk.toString();}
    let b;try{b=JSON.parse(raw);}catch{return send(400,{error:'Ungültige Anfrage'});}
    if(!b||b.confirmed!==true)return send(400,{error:'Ausdrückliche Bestätigung erforderlich'});
+   if(b.action==='end'){const trial=await endMerchantTrial(pool,{companyId:b.companyId,token});return send(200,{trial});}
+   if(b.action!==undefined&&b.action!=='grant')return send(400,{error:'Ungültige Aktion'});
    const trial=await grantMerchantTrial(pool,{companyId:b.companyId,profile:b.profile,token});
    return send(trial.replayed?200:201,{trial});
   }catch(e){
-   const codes={invalid_trial_profile:400,invalid_trial_request:400,trial_forbidden:403,trial_company_missing:404,trial_existing_license:409,trial_existing_features:409,trial_existing_checkout:409,trial_already_granted:409,trial_feature_conflict:409};
+   const codes={invalid_trial_profile:400,invalid_trial_request:400,trial_forbidden:403,trial_company_missing:404,trial_existing_license:409,trial_existing_features:409,trial_existing_checkout:409,trial_already_granted:409,trial_already_ended:409,trial_missing:404,trial_feature_conflict:409};
    return send(codes[e.message]||500,{error:codes[e.message]?e.message:'Testzugang konnte nicht eingerichtet werden'});
   }
  };
