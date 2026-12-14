@@ -15,6 +15,10 @@ export async function reserveCheckout(pool,user,plan,approve){
  try{
   await c.query('BEGIN');
   await c.query('SELECT id FROM companies WHERE id=$1 FOR UPDATE',[user.company_id]);
+  const trialInstalled=(await c.query("SELECT to_regclass('merchant_trials') IS NOT NULL AS installed")).rows[0]?.installed;
+  if(trialInstalled&&(await c.query("SELECT 1 FROM merchant_trials WHERE company_id=$1 AND ends_at>clock_timestamp()",[user.company_id])).rows.length){
+   await c.query('ROLLBACK');return conflict('Während des kostenlosen Testzeitraums wird kein Bringness-Abo gebucht.','TRIAL_ACTIVE');
+  }
   const slot=base(plan.code)?'base':plan.code;
   if(base(plan.code)){
    const installed=(await c.query("SELECT to_regclass('shop_order_drafts') IS NOT NULL AS installed")).rows[0]?.installed;
