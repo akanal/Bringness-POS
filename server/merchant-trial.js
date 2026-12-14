@@ -46,6 +46,7 @@ export async function grantMerchantTrial(pool,{companyId,profile,token}){
    return {...prior,replayed:true};
   }
   if((await db.query('SELECT 1 FROM company_entitlements WHERE company_id=$1 LIMIT 1',[companyId])).rowCount)throw new Error('trial_existing_license');
+  if((await db.query("SELECT 1 FROM billing_checkout_guards WHERE company_id=$1 AND status<>'resolved' LIMIT 1",[companyId])).rowCount || (await db.query("SELECT 1 FROM billing_transactions WHERE company_id=$1 AND status IN ('open','pending','authorized','paid') LIMIT 1",[companyId])).rowCount)throw new Error('trial_existing_checkout');
   const existing=(await db.query('SELECT feature_code,status,payment_status,ends_at,grace_until FROM company_features WHERE company_id=$1 FOR UPDATE',[companyId])).rows;
   // Legacy auto-created base row is not a paid or manual entitlement.
   if(existing.some(f=>f.feature_code!=='pos_base'||f.status!=='active'||f.payment_status!=='ok'||f.ends_at!==null||f.grace_until!==null))throw new Error('trial_existing_features');
@@ -79,7 +80,7 @@ export function createMerchantTrialHandler(pool){
    const trial=await grantMerchantTrial(pool,{companyId:b.companyId,profile:b.profile,token});
    return send(trial.replayed?200:201,{trial});
   }catch(e){
-   const codes={invalid_trial_profile:400,invalid_trial_request:400,trial_forbidden:403,trial_company_missing:404,trial_existing_license:409,trial_existing_features:409,trial_already_granted:409,trial_feature_conflict:409};
+   const codes={invalid_trial_profile:400,invalid_trial_request:400,trial_forbidden:403,trial_company_missing:404,trial_existing_license:409,trial_existing_features:409,trial_existing_checkout:409,trial_already_granted:409,trial_feature_conflict:409};
    return send(codes[e.message]||500,{error:codes[e.message]?e.message:'Testzugang konnte nicht eingerichtet werden'});
   }
  };
