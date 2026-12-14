@@ -68,9 +68,9 @@ function validUuid(v){return typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9
 export function createMerchantTrialHandler(pool){
  return async(req,res)=>{
   if(new URL(req.url,'http://local').pathname!=='/api/v1/platform/merchant-trials')return false;
-  const send=(status,payload)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(payload));return true};
+  const send=(status,payload)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(payload));return true};
   if(req.method!=='POST')return send(405,{error:'Methode nicht erlaubt'});
-  const token=/^Bearer (\S+)$/i.exec(String(req.headers.authorization||''))?.[1];
+  const token=/^Bearer ([^\s]{1,512})$/i.exec(String(req.headers.authorization||''))?.[1];
   if(!token)return send(401,{error:'Nicht angemeldet'});
   try{
    let raw='',length=0;
