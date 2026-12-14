@@ -15,6 +15,9 @@
   let chosen;
   const deliveryPointKey = 'bringness-delivery-point';
 
+  const searchParams = new URLSearchParams(location.search);
+  const fromSearch = isPostcode(searchParams.get('postcode') || '') && (['delivery','pickup'].includes(searchParams.get('mode') || '') || searchParams.get('category') === 'save-taste');
+  if (!fromSearch) postcode.value = '';
   input.value = postcode.value;
   postcode.required = false;
   document.getElementById('postcodeField').hidden = true;

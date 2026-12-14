@@ -77,7 +77,7 @@
    return blob;
   }catch(error){if(initial===null||context()!==initial)throw error;throw decorate(error,scope);}
  }
- window.bnPosDiagnostics={report,decorate,clear,jsonRequest,pdfRequest};
+ window.bnPosDiagnostics={report,decorate,clear,clearConnection(){if(last?.code.startsWith('POS-CONNECTION-'))clear();},jsonRequest,pdfRequest};
  window.addEventListener('pagehide',clear);
  window.addEventListener('storage',event=>{if(event.key===null||event.key==='bringness-pos-token')clear();});
  document.getElementById('restaurant')?.addEventListener('change',clear);
