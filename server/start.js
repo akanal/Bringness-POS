@@ -130,7 +130,7 @@ if(appMode!=='ai'&&!isolatedPreview())try{imageStore=await configuredIdriveDocum
 const imageRuntime=createMarketplaceImagesRuntime(platformGatewayPool,{enabled:marketplaceEnabled(process.env,appMode)&&!isolatedPreview(),store:imageStore});
 const handlePlatformAiGateway=createPlatformAiGateway(platformGatewayPool);
 const handlePosAdminOverview=createPosAdminOverview(platformGatewayPool);
-const handleMerchantTrial=createMerchantTrialHandler(platformGatewayPool);
+const handleMerchantTrial=createMerchantTrialHandler(platformGatewayPool,{saveTasteModeForRestaurant:saveTasteTestPayments?.modeForRestaurant});
 const handleProductPhotos=createProductPhotos(platformGatewayPool);
 const handleRemoteSupport=createRemoteSupport(platformGatewayPool);
 const handleOnlineRegisters=createOnlineRegisters(platformGatewayPool);
