@@ -63,3 +63,24 @@ export async function grantMerchantTrial(pool,{companyId,profile,token}){
  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
 }
 function validUuid(v){return typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)}
+
+export function createMerchantTrialHandler(pool){
+ return async(req,res)=>{
+  if(new URL(req.url,'http://local').pathname!=='/api/v1/platform/merchant-trials')return false;
+  const send=(status,payload)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(payload));return true};
+  if(req.method!=='POST')return send(405,{error:'Methode nicht erlaubt'});
+  const token=/^Bearer (\S+)$/i.exec(String(req.headers.authorization||''))?.[1];
+  if(!token)return send(401,{error:'Nicht angemeldet'});
+  try{
+   let raw='',length=0;
+   for await(const chunk of req){length+=Buffer.byteLength(chunk);if(length>4096)return send(413,{error:'Anfrage zu groß'});raw+=chunk.toString();}
+   let b;try{b=JSON.parse(raw);}catch{return send(400,{error:'Ungültige Anfrage'});}
+   if(!b||b.confirmed!==true)return send(400,{error:'Ausdrückliche Bestätigung erforderlich'});
+   const trial=await grantMerchantTrial(pool,{companyId:b.companyId,profile:b.profile,token});
+   return send(trial.replayed?200:201,{trial});
+  }catch(e){
+   const codes={invalid_trial_profile:400,invalid_trial_request:400,trial_forbidden:403,trial_company_missing:404,trial_existing_license:409,trial_existing_features:409,trial_already_granted:409,trial_feature_conflict:409};
+   return send(codes[e.message]||500,{error:codes[e.message]?e.message:'Testzugang konnte nicht eingerichtet werden'});
+  }
+ };
+}
