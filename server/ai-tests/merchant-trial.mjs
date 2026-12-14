@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import {reserveCheckout} from '../billing-checkout-guard.js';
-import {grantMerchantTrial,migrateMerchantTrial,trialFeatures,createMerchantTrialHandler} from '../merchant-trial.js';
+import {grantMerchantTrial,migrateMerchantTrial,trialFeatures,createMerchantTrialHandler,readMerchantTrialPaymentReadiness} from '../merchant-trial.js';
 const admin='10000000-0000-0000-0000-000000000001', tenant='10000000-0000-0000-0000-000000000002', paid='10000000-0000-0000-0000-000000000003';
 test('profiles preserve incompatible QR choices',()=>{
  assert.deepEqual(trialFeatures('retail'),['pos_base','personnel','ean_scanner','display_control']);
@@ -25,6 +25,8 @@ test('real SQL trial grant, replay, declined authorization, paid tenant unchange
  CREATE TABLE company_entitlements(company_id uuid);
  CREATE TABLE billing_checkout_guards(company_id uuid,status text);
  CREATE TABLE billing_transactions(company_id uuid,status text);
+ CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text);
+ CREATE TABLE delivery_mollie_connections(seller_company_id uuid,status text);
  INSERT INTO companies VALUES('${tenant}'),('${paid}');
  INSERT INTO users VALUES('${admin}','active',false);
  INSERT INTO platform_admins VALUES('${admin}',true);
@@ -59,5 +61,17 @@ test('real SQL trial grant, replay, declined authorization, paid tenant unchange
  const f=await pg.query('SELECT feature_code,payment_status,ends_at FROM company_features WHERE company_id=$1',[tenant]);
  assert.equal(f.rows.length,4);assert(f.rows.every(r=>r.payment_status==='trial'&&+new Date(r.ends_at)===+new Date(t.ends_at)));
  assert.equal((await pg.query('SELECT * FROM company_features WHERE company_id=$1',[paid])).rows.length,0);
+ const restaurant='10000000-0000-0000-0000-000000000005';
+ await pg.query("INSERT INTO restaurants VALUES($1,$2,'Mode Test')",[restaurant,tenant]);
+ await pg.query("INSERT INTO restaurants VALUES('10000000-0000-0000-0000-000000000006',$1,'Foreign')",[paid]);
+ await pg.query("INSERT INTO delivery_mollie_connections VALUES($1,'verified')",[tenant]);
+ const ready=await readMerchantTrialPaymentReadiness(pool,{companyId:tenant,token:'synthetic',saveTasteModeForRestaurant:id=>id===restaurant?'live':'test'});
+ assert.equal(ready.trial.active,true);assert.equal(ready.locations.length,1);
+ assert.equal(ready.locations[0].saveTasteMode,'live_configured');assert.equal(ready.merchantConnectionStatus,'verified');assert.equal(ready.payoutVerified,false);
+ assert.equal(ready.marketplaceOnline,'production_acceptance_required');
+ await assert.rejects(readMerchantTrialPaymentReadiness(pool,{companyId:tenant,token:'wrong'}),/trial_forbidden/);
+ const otherReady=await readMerchantTrialPaymentReadiness(pool,{companyId:paid,token:'synthetic'});
+ assert.equal(otherReady.trial,null);assert.equal(otherReady.locations[0].name,'Foreign');assert.equal(otherReady.merchantConnectionStatus,'not_connected');
+
  }finally{await pg.close();}
 });
