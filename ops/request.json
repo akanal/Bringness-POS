@@ -1,5 +1,5 @@
 {
-  "operation": "status",
-  "target": "all",
-  "requestId": "connectivity-status-20261214-1797256035232"
+  "operation": "backup",
+  "target": "pos",
+  "requestId": "merchant-trial-pre-deploy-20261215-1797290207042"
 }
