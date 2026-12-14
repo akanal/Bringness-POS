@@ -1,5 +1,5 @@
 {
-  "operation": "deploy",
-  "target": "ai",
-  "requestId": "ai-kitchen-shift-feedback-20261121"
+  "operation": "status",
+  "target": "all",
+  "requestId": "connectivity-status-20261214-1797256035232"
 }
