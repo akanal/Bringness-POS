@@ -1,5 +1,5 @@
 {
-  "operation": "backup",
-  "target": "pos",
-  "requestId": "merchant-trial-pre-deploy-20261215-1797290207042"
+  "operation": "status",
+  "target": "all",
+  "requestId": "post-merchant-trial-deploy-20261215-1797290901525"
 }
