@@ -1,5 +1,15 @@
 import {createCashReversal,migrateCashReversal} from './cash-reversal.js';
 import {createPartialSettlement} from './partial-settlement.js';
+import {createGiftPreviewHttp} from './restaurant-gift-preview-http.js';
+import {migrateGiftCustomers} from './restaurant-gift-customers.js';
+import {createRestaurantGiftHttp} from './restaurant-gift-http.js';
+import {migrateRestaurantGiftSales} from './restaurant-gift-sales.js';
+import {migrateGiftReminders} from './restaurant-gift-reminders.js';
+import {migrateGiftPosAllocations} from './restaurant-gift-pos-allocation.js';
+import {migrateGiftPreviewMail,createGiftPreviewMail} from './restaurant-gift-preview-mail.js';
+import {readGiftStats} from './restaurant-gift-stats.js';
+import {migrateGiftMedia} from './restaurant-gift-media.js';
+import {migrateGiftOffers} from './restaurant-gift-offers.js';
 import {createPosSetup,migratePosSetup} from './pos-setup.js';
 import {createPosDiagnosticReports,migratePosDiagnosticReports,cleanupPosDiagnosticReports} from './pos-diagnostic-reports.js';
 import {createPlaceTerminology,migratePlaceTerminology} from './place-terminology.js';
@@ -133,6 +143,9 @@ const handleProductPhotos=createProductPhotos(platformGatewayPool);
 const handleRemoteSupport=createRemoteSupport(platformGatewayPool);
 const handleOnlineRegisters=createOnlineRegisters(platformGatewayPool);
 const handlePosDiagnosticReports=createPosDiagnosticReports(platformGatewayPool,{publicOrigin:process.env.PUBLIC_BASE_URL||'https://bringness.de'});
+const giftPreviewEnabled=appMode!=='ai'&&isolatedPreview()&&process.env.RESTAURANT_GIFTS_PREVIEW==='true';
+const handleGiftPreview=createGiftPreviewHttp(platformGatewayPool,{enabled:giftPreviewEnabled,isolated:isolatedPreview(),key:giftPreviewEnabled?Buffer.from(process.env.PREVIEW_SESSION_SECRET||'','utf8'):undefined});
+const handleRestaurantGifts=createRestaurantGiftHttp(platformGatewayPool,{enabled:giftPreviewEnabled,enqueueMail,readStats:readGiftStats});
 const handlePosSetup=createPosSetup(platformGatewayPool,{fiscalStatus:readFiscalSetupStatus});
 const handlePlaceTerminology=createPlaceTerminology(platformGatewayPool);
 const handleMenuImport=createMenuImport(platformGatewayPool);
@@ -213,6 +226,8 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handleAdminAuditExport(req,res)) return;
       if (await handleBillingTerms(req,res)) return;
       if (await handlePlatformAiGateway(req,res)) return;
+      if (await handleGiftPreview(req,res)) return;
+      if (await handleRestaurantGifts(req,res)) return;
       if (await handlePosSetup(req,res)) return;
       if (await handlePlaceTerminology(req,res)) return;
       if (await handleMenuImport(req,res)) return;
@@ -340,6 +355,7 @@ async function migrateWithRetry(){
       await migrateOnlineRegisters(platformGatewayPool);
       await migrateMenuImport(platformGatewayPool);
       await migratePosSetup(platformGatewayPool);
+      if(giftPreviewEnabled){await migrateGiftOffers(platformGatewayPool);await migrateRestaurantGiftSales(platformGatewayPool);await migrateGiftReminders(platformGatewayPool);await migrateGiftCustomers(platformGatewayPool);await migrateGiftPreviewMail(platformGatewayPool);await migrateGiftPosAllocations(platformGatewayPool);const tickGiftMail=createGiftPreviewMail(platformGatewayPool,{isolated:isolatedPreview(),enabled:true});const runGiftMail=()=>tickGiftMail().catch(()=>console.error('Gift TEST reminder worker unavailable'));runGiftMail();setInterval(runGiftMail,60000).unref();}
       await migratePlaceTerminology(platformGatewayPool);
       await migratePosDiagnosticReports(platformGatewayPool);
       if (appMode !== 'ai') await migratePosDeliveryCatalog(platformGatewayPool);
@@ -365,6 +381,7 @@ async function migrateWithRetry(){
       try{await shopRegistrationRuntime.migrate();}catch{console.error('Shop registration migrations unavailable; registration remains closed.');}
       if(appMode!=='ai'&&!isolatedPreview()){const billing=createBillingMail(platformGatewayPool);const deliver=createMailWorker(platformGatewayPool,{renderReceipt:renderMailReceipt,resolveBilling:billing.resolve});const compose=createMailWorker(platformGatewayPool,{queue:'composed_mail'});setInterval(()=>compose().catch(()=>console.error('Composed mail worker unavailable')),15000).unref();setInterval(()=>billing.tick().catch(()=>console.error('Billing mail check unavailable')).then(()=>deliver()).catch(()=>console.error('Transactional mail worker unavailable')),15000).unref();}
       await migrateSupport();
+      if(giftPreviewEnabled)await migrateGiftMedia(platformGatewayPool);
       if (aiFeatures) await aiFeatures.migrateAiPlatform();
       const pricingPool = new pg.Pool({
         connectionString: process.env.DATABASE_URL,

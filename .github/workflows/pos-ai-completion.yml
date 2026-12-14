@@ -48,6 +48,15 @@ jobs:
       - run: node server/ai-tests/pos-ean.mjs
       - run: node server/ai-tests/pos-delivery-catalog.mjs
       - run: node server/ai-tests/save-taste.mjs
+      - name: Isolated restaurant gift voucher tests
+        run: |
+          node --test server/restaurant-gift-policy.test.js server/restaurant-gift-offers.test.js
+          node server/ai-tests/restaurant-gift-offers.mjs
+          node server/ai-tests/restaurant-gift-sales.mjs
+          node server/ai-tests/restaurant-gift-reminders.mjs
+          node server/ai-tests/restaurant-gift-preview.mjs
+          node server/ai-tests/restaurant-gift-pos-ui.mjs
+          node server/ai-tests/restaurant-gift-customer-ui.mjs
       - run: node server/ai-tests/pos-ean-offline.mjs
       - run: node server/ai-tests/pos-ean-licensing.mjs
       - run: node server/ai-tests/transactional-mail.mjs
