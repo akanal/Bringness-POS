@@ -6,6 +6,7 @@
  const kinds=new Set(['NETWORK','TIMEOUT','RESPONSE','AUTH','ACCESS','LIMIT','SERVER','REQUEST','STORAGE','FAILED']);
  let last=null,panel=null,copy=null,output=null,status=null;
  function clear(){last=null;panel?.remove();panel=null;copy=output=status=null;}
+ function clearConnection(){if(last?.code.startsWith('POS-CONNECTION-'))clear();}
  function mount(){
   if(panel?.isConnected)return;
   panel=document.createElement('section');panel.id='posDiagnostic';panel.className='pos-diagnostic';panel.setAttribute('aria-label','Fehlerdiagnose');
@@ -77,7 +78,7 @@
    return blob;
   }catch(error){if(initial===null||context()!==initial)throw error;throw decorate(error,scope);}
  }
- window.bnPosDiagnostics={report,decorate,clear,jsonRequest,pdfRequest};
+ window.bnPosDiagnostics={report,decorate,clear,clearConnection,jsonRequest,pdfRequest};
  window.addEventListener('pagehide',clear);
  window.addEventListener('storage',event=>{if(event.key===null||event.key==='bringness-pos-token')clear();});
  document.getElementById('restaurant')?.addEventListener('change',clear);
