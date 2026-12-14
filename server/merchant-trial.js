@@ -65,14 +65,43 @@ export async function grantMerchantTrial(pool,{companyId,profile,token}){
 }
 function validUuid(v){return typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)}
 
-export function createMerchantTrialHandler(pool){
+// Read-only, tenant-bound platform diagnostic; no provider requests or secrets.
+// A configured/verified connection is not evidence of a received payment.
+export async function readMerchantTrialPaymentReadiness(pool,{companyId,token,saveTasteModeForRestaurant}){
+ if(!validUuid(companyId)||typeof token!=='string'||!token)throw new Error('invalid_trial_request');
+ const db=await pool.connect();
+ try{
+  await db.query('BEGIN');
+  const actor=(await db.query(`SELECT u.id FROM sessions s JOIN users u ON u.id=s.user_id
+   JOIN platform_admins pa ON pa.user_id=u.id AND pa.active=true
+   WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp()
+   AND u.status='active' AND NOT coalesce(u.must_change_password,false) FOR SHARE OF s,u,pa`,
+   [crypto.createHash('sha256').update(token).digest('hex')])).rows[0];
+  if(!actor)throw new Error('trial_forbidden');
+  if(!(await db.query('SELECT id FROM companies WHERE id=$1 FOR SHARE',[companyId])).rowCount)throw new Error('trial_company_missing');
+  const trial=(await db.query('SELECT profile,starts_at,ends_at,ends_at>clock_timestamp() AS active FROM merchant_trials WHERE company_id=$1',[companyId])).rows[0]||null;
+  const merchant=(await db.query('SELECT status FROM delivery_mollie_connections WHERE seller_company_id=$1',[companyId])).rows[0];
+  const restaurants=(await db.query('SELECT id,name FROM restaurants WHERE company_id=$1 ORDER BY name,id',[companyId])).rows;
+  const locations=restaurants.map(r=>({id:r.id,name:r.name,saveTasteMode:typeof saveTasteModeForRestaurant==='function'?(saveTasteModeForRestaurant(r.id)==='live'?'live_configured':'test'):'unavailable'}));
+  const result={trial,merchantConnectionStatus:merchant?.status||'not_connected',locations,
+   // Existing limits, not blanket grants. Cash acceptance uses the existing POS checkout;
+   // terminal card settlement and regular marketplace production payment are not enabled by this feature.
+   posCash:'existing_checkout',posTerminalCard:'provider_verification_required',
+   marketplaceOnline:'production_acceptance_required',generalDeliveryOnline:'production_acceptance_required',
+   payoutVerified:false};
+  await db.query('COMMIT');return result;
+ }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+}
+export function createMerchantTrialHandler(pool,{saveTasteModeForRestaurant}={}){
  return async(req,res)=>{
-  if(new URL(req.url,'http://local').pathname!=='/api/v1/platform/merchant-trials')return false;
+  const url=new URL(req.url,'http://local');
+  if(url.pathname!=='/api/v1/platform/merchant-trials')return false;
   const send=(status,payload)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(payload));return true};
-  if(req.method!=='POST')return send(405,{error:'Methode nicht erlaubt'});
+  if(!['GET','POST'].includes(req.method))return send(405,{error:'Methode nicht erlaubt'});
   const token=/^Bearer ([^\s]{1,512})$/i.exec(String(req.headers.authorization||''))?.[1];
   if(!token)return send(401,{error:'Nicht angemeldet'});
   try{
+   if(req.method==='GET')return send(200,await readMerchantTrialPaymentReadiness(pool,{companyId:url.searchParams.get('companyId'),token,saveTasteModeForRestaurant}));
    let raw='',length=0;
    for await(const chunk of req){length+=Buffer.byteLength(chunk);if(length>4096)return send(413,{error:'Anfrage zu groß'});raw+=chunk.toString();}
    let b;try{b=JSON.parse(raw);}catch{return send(400,{error:'Ungültige Anfrage'});}
