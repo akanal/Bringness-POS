@@ -18,7 +18,9 @@ export async function loadShopPreview(db,companyId,cart,options={}){
  const features=(await db.query('SELECT feature_code,status,payment_status,ends_at,grace_until FROM company_features WHERE company_id=$1',[companyId])).rows;
  const profile=(await db.query('SELECT company_name,street,postal_code,city,country FROM company_billing_profiles WHERE company_id=$1',[companyId])).rows[0]||{};
  const now=(await db.query('SELECT clock_timestamp() AS now')).rows[0].now;
- return shopPreview({cart,plans,entitlements,features,profile,now});
+ const trialInstalled=(await db.query("SELECT to_regclass('merchant_trials') IS NOT NULL AS installed")).rows[0]?.installed;
+ const merchantTrialActive=trialInstalled&&Boolean((await db.query('SELECT 1 FROM merchant_trials WHERE company_id=$1 AND ends_at>$2',[companyId,now])).rows.length);
+ return shopPreview({cart,plans,entitlements,features,profile,now,merchantTrialActive});
 }
 export async function readShopPreview(pool,{token,cart}){
  const hash=sessionHash(token),db=await pool.connect();try{await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');await db.query("SET LOCAL statement_timeout='5s'");const actor=await shopActor(db,hash);const result=await loadShopPreview(db,actor.company_id,cart);await db.query('COMMIT');return result;}catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
