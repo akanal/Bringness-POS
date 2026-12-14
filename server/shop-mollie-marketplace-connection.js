@@ -122,12 +122,33 @@ export function createMarketplaceConnections(pool,{clientId,clientSecret,tokenKe
     return {liveCardAvailable:methods.some(method=>method?.id === 'creditcard')};
    });
   },
+  async livePaymentReadiness({token}) {
+   requireConfig();
+   if (!delivery) fail('INVALID_CONNECT_PURPOSE');
+   const seller=await tx(sessionHash(token),async(_db,companyId)=>companyId);
+   const binding=await loadConnection(seller);
+   if(binding?.status!=='verified'||!profilePattern.test(binding.profileId||''))fail('MARKET_MERCHANT_NOT_CONNECTED');
+   return withAccessToken(seller,binding.connectionId,async access=>{
+    const organization=await api(access,'organizations/me');
+    if(organization?.id!==binding.merchantId)fail('MARKET_MERCHANT_CHANGED');
+    const params=new URLSearchParams({profileId:binding.profileId,testmode:'false'});
+    const methods=(await api(access,'methods?'+params))?._embedded?.methods;
+    if(!Array.isArray(methods))fail('MARKET_CONNECT_FAILED');
+    let onboarding=null;
+    try{onboarding=await api(access,'onboarding/me');}catch{/* Existing accounts may not have onboarding.read. Unknown is never ready. */}
+    const canReceivePayments=onboarding?.resource==='onboarding'&&typeof onboarding.canReceivePayments==='boolean'?onboarding.canReceivePayments:null;
+    const onboardingStatus=['needs-data','in-review','completed'].includes(onboarding?.status)?onboarding.status:'unknown';
+    const liveCardAvailable=methods.some(method=>method?.id==='creditcard');
+    return {liveCardAvailable,canReceivePayments,onboardingStatus,
+     providerPaymentReadiness:canReceivePayments===true&&liveCardAvailable?'provider_ready':'not_confirmed',payoutVerified:false};
+   });
+  },
   async begin({token}){requireConfig();const session=sessionHash(token),state=randomBytes(32).toString('hex'),browserNonce=randomBytes(32).toString('hex');
    await tx(session,async(db,seller)=>{
     // Do not silently replace a binding while it owns unresolved/paid test intents.
     const active=(await db.query(activeSql,[seller])).rows[0];if(active)fail('MARKET_CONNECTION_IN_USE');
     await db.query(`INSERT INTO ${states}(state_hash,seller_company_id,session_hash,browser_hash,expires_at) VALUES($1,$2,$3,$4,clock_timestamp()+interval '10 minutes') ON CONFLICT(seller_company_id) DO UPDATE SET state_hash=excluded.state_hash,session_hash=excluded.session_hash,browser_hash=excluded.browser_hash,expires_at=excluded.expires_at,claimed_at=NULL`,[hash(state),seller,session,hash(browserNonce)]);
-   });const u=new URL('https://my.mollie.com/oauth2/authorize');for(const [k,v]of Object.entries({client_id:clientId,redirect_uri:callback,response_type:'code',scope:scopes,state,locale:'de_DE'}))u.searchParams.set(k,v);
+   });const u=new URL('https://my.mollie.com/oauth2/authorize');for(const [k,v]of Object.entries({client_id:clientId,redirect_uri:callback,response_type:'code',scope:delivery?scopes+' onboarding.read':scopes,state,locale:'de_DE'}))u.searchParams.set(k,v);
    return {authorizationUrl:u.href,browserNonce};
   },
   async complete({state,code,error,browserNonce}){requireConfig();if(!cookiePattern.test(state||'')||!cookiePattern.test(browserNonce||''))fail('MARKET_CONNECT_STATE');
