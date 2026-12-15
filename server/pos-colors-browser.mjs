@@ -55,6 +55,7 @@ assert.equal(await sheet.evaluate(e=>getComputedStyle(e).fontSize),'13px');asser
   const path=new URL(route.request().url()).pathname;
   if(path.endsWith('/personnel/access'))return route.fulfill({json:{canManage:true,configured:true}});
   if(path.endsWith('/personnel/unlock')){const body=route.request().postDataJSON();return route.fulfill(body.pin==='1234'?{json:{unlockToken:'fixture-only-unlock'}}:{status:403,json:{error:'PIN falsch'}});}
+  if(path.endsWith('/pos/terminal-ready'))return route.fulfill({json:{ready:false}});
   if(path.endsWith('/orders/checkout')){const body=route.request().postDataJSON();checkoutCalls++;checkoutAmount=body.payments[0].amountCents;return route.fulfill({json:{id:'fixture-order',requestKey:body.requestKey,restaurantId:body.restaurantId,status:'paid',receiptNumber:'BN-FIXTURE',totalCents:checkoutAmount}});}
   if(path.endsWith('/deposit/rules')){
    if(route.request().method()==='PUT'){savedRule=route.request().postDataJSON();depositWrites++;return route.fulfill({json:{ok:true}});}
@@ -116,7 +117,9 @@ assert.equal(await sheet.evaluate(e=>getComputedStyle(e).fontSize),'13px');asser
  await key('1');await key('3');await key(',');await key('0');await key('2');assert.equal(await page.locator('[data-change-label]').textContent(),'Rückgeld');assert.match(await page.locator('[data-change]').textContent(),/0,00/);for(let i=0;i<5;i++)await key('back');
  await page.locator('#cart .basketline').first().click();await key('1');assert.equal(await page.evaluate(()=>cart[0].qty),1);await key('2');assert.equal(await page.evaluate(()=>cart[0].qty),12);await key('back');assert.equal(await page.evaluate(()=>cart[0].qty),1);await key('back');assert.equal(await page.evaluate(()=>cart.length),1);assert.equal(await page.evaluate(()=>cart[0].id),'p1');assert.equal(await page.evaluate(()=>cart[0].qty),2);assert.match(await page.locator('#total').textContent(),/3,30/);assert.match(await page.locator('[data-deposit-count]').textContent(),/2 × 0,15/);
  await page.evaluate(()=>{cart.unshift({...data.products[0],qty:3,price:2.99});renderCart();});assert.match(await page.locator('#total').textContent(),/13,02/);
- await page.locator('#paymentMethod').selectOption('card');await page.locator('#pay').click();assert.equal(checkoutCalls,0);assert.match(await page.locator('#saleMsg').textContent(),/Terminalanbindung/);
+ await page.locator('#paymentMethod').selectOption('card');await page.locator('#pay').click();
+ await page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('Terminalanbindung'));
+ assert.equal(checkoutCalls,0);assert.match(await page.locator('#saleMsg').textContent(),/Terminalanbindung/);
  await page.locator('#paymentMethod').selectOption('cash');await page.locator('#pay').click();await page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('Verkauf gespeichert'));assert.equal(checkoutCalls,1);assert.equal(checkoutAmount,1302);assert.equal(await page.evaluate(()=>cart.length),0);assert.equal(await page.locator('[data-deposit-breakdown] .bn-deposit-line').count(),0);
  console.log('Direct keypad and payment passed: aggregate mixed deposit, immediate tender/quantity, deletion clears stored values, no apply button, card guard and one cash checkout for 13.02.');
   console.log('Basket passed: 8.97 merchandise + .75 separately itemised deposit = 9.72, no duplicate charge, sales tools available in More, initial keypad text removed.');
