@@ -621,21 +621,26 @@ assert.equal(historyDialog.open,false);
 assert.match(testDeliveryDocument.getElementById('orderTrackingHeading').textContent,/Danke/);
 testDeliveryWindow.close();
 
-for (const status of ['open','failed','paid']) {
+for (const status of ['open','failed','paid','review','signedout']) {
   const {window} = new JSDOM(storefront('index.html'),{
     url:'https://bringness.de/bestellen/#onlinezahlung='+restaurantId,
     runScripts:'outside-only'
   });
   window.fetch = async path => {
     assert.equal(path,'/api/v1/delivery-portal/payment-status');
-    return {ok:true,json:async()=>({status,orderId:first,orderNumber:'B-42',fulfillmentStatus:'delivered'})};
+    return {ok:status!=='signedout',status:status==='signedout'?401:200,json:async()=>({status,orderId:first,orderNumber:'B-42',fulfillmentStatus:'delivered'})};
   };
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   window.eval(storefront('preview.js'));
   await new Promise(resolve=>setTimeout(resolve,0));
   const document = window.document;
   assert.equal(document.getElementById('orderTrackingNumber').hidden,status !== 'paid');
   assert.equal(document.getElementById('orderTrackingHeading').textContent,
-    {open:'Zahlung wird geprüft',failed:'Zahlung nicht bestätigt',paid:'Danke für deine Bestellung!'}[status]);
+    {open:'Zahlung wird geprüft',failed:'Zahlung nicht bestätigt',paid:'Danke für deine Bestellung!',review:'Zahlung wird abgeglichen',signedout:'Zahlung wird geprüft'}[status]);
+  if(status==='signedout'){
+    const login=document.querySelector('#testTrackingStatus button');assert.equal(login.textContent,'Anmelden');login.click();
+    assert.equal(document.getElementById('customerLogin').open,true);
+  }
   if (status === 'paid') {
     assert.match(document.getElementById('orderTrackingNumber').textContent,/B-42/);
     assert.match(document.getElementById('testTrackingStatus').textContent,/Zugestellt/);

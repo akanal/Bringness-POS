@@ -104,7 +104,8 @@ async function renderStorefront(restaurant, mode, postcode) {
     const menu = restaurant.menu;
     const testOrder = !demo && foodShop && restaurant.id === orderingTestShopId;
     const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
-    const checkout = {basketPreview: needsAddress || (!demo && !testOrder)};
+    const online = !demo && restaurant.onlineCheckout === true;
+    const checkout = {onlinePickup:online, basketPreview: needsAddress || (!demo && !testOrder && !online)};
     const offer = document.getElementById('shopOffer');
     if (offer) {
       offer.hidden = !restaurant.offer;
@@ -114,7 +115,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     updateStorefrontAvailability(restaurant.openingStatus,restaurant.openingHoursToday);
     form.dataset.requireDeliveryAddress = String(needsAddress);
     if (needsAddress) form.querySelector('.search-row > button').textContent = 'Lieferadresse prüfen';
-    document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? 'Online-Abholung: Zahlung über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
+    document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? 'Online-Bestellung: Zahlung direkt über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
     const cover = document.getElementById('storefrontCover');
@@ -950,6 +951,12 @@ if (paymentReturn) {
         headers:{authorization:'Bearer '+paymentRequest}
       });
       if (tracked !== paymentTracking) return;
+      if (live && response.status===401) {
+        const login=document.createElement('button');login.type='button';login.textContent='Anmelden';
+        login.onclick=()=>openCustomerLogin(()=>{clearTimeout(trackingTimer);void refreshPayment();});
+        trackingText.replaceChildren(document.createTextNode('Bitte anmelden, um den Zahlungsstatus zu sehen. '),login);
+        trackingTimer=setTimeout(refreshPayment,5000);return;
+      }
       if (response.status===404) {
         trackingText.textContent = 'Zahlung derzeit nicht abrufbar.';
         return;
@@ -972,9 +979,14 @@ if (paymentReturn) {
         trackingTimer = setTimeout(refreshPayment,5000);
         return;
       }
+      if (live && payment.checkoutUrl) {
+        const link=document.createElement('a');link.textContent='Zahlung bei Mollie fortsetzen';link.href=payment.checkoutUrl;
+        trackingText.replaceChildren(document.createTextNode('Zahlung ist noch offen. '),link);
+        trackingTimer=setTimeout(refreshPayment,5000);return;
+      }
       if (['canceled','expired','failed','review'].includes(payment.status)) {
-        trackingHeading.textContent = 'Zahlung nicht bestätigt';
-        trackingText.textContent = paymentLabel+' konnte nicht freigegeben werden.';
+        trackingHeading.textContent = payment.status==='review'?'Zahlung wird abgeglichen':'Zahlung nicht bestätigt';
+        trackingText.textContent = payment.status==='review'?'Der Shop prüft den Zahlungsstatus dieser Bestellung.':paymentLabel+' konnte nicht freigegeben werden.';
         return;
       }
     } catch {}
@@ -1001,7 +1013,7 @@ function renderBasket() {
   }
   if (basket.hidden) return;
   const {restaurant, delivery} = selection;
-  addressFields.hidden = !delivery || !selection.mollieTestCheckout;
+  addressFields.hidden = !delivery || !(selection.mollieTestCheckout || selection.onlinePickup);
   addressFields.disabled = addressFields.hidden || Boolean(pendingOrder);
   document.getElementById('basketRestaurant').textContent = restaurant.name + (delivery ? ' · Lieferung' : ' · Abholung');
   let subtotal = 0;
@@ -1147,7 +1159,7 @@ function openOrderReview({navigate=true}={}) {
   set('orderReviewAddressLabel',delivery?'Lieferadresse':'Abholadresse');
   const testAddress=Object.values(addressInputs).map(n=>n.value.trim()).filter(Boolean).join(', ');
   const addressText=document.getElementById('addressSearch').value.trim();
-  set('orderReviewAddress',delivery? (selection.mollieTestCheckout&&testAddress?testAddress+', '+postcode:savedDeliveryPoint(postcode)&&addressText&&!/^\d{0,5}$/.test(addressText)?addressText:'PLZ '+postcode+' · vollständige Adresse nicht angezeigt'):(restaurant.shopProfile?.address||'Abhol-PLZ '+postcode));
+  set('orderReviewAddress',delivery? ((selection.mollieTestCheckout||selection.onlinePickup)&&testAddress?testAddress+', '+postcode:savedDeliveryPoint(postcode)&&addressText&&!/^\d{0,5}$/.test(addressText)?addressText:'PLZ '+postcode+' · vollständige Adresse nicht angezeigt'):(restaurant.shopProfile?.address||'Abhol-PLZ '+postcode));
   document.getElementById('orderReviewAddressEdit').hidden=!delivery;
   set('orderReviewModeLabel',delivery?'Lieferung':'Abholung');set('orderReviewMode',restaurant.minutes?'ca. '+restaurant.minutes+' Min.':'Zeit nicht hinterlegt');
   set('orderReviewPayment',selection.basketPreview?'Nicht verfügbar':selection.onlinePickup?'Online-Zahlung beim Zahlungsanbieter':selection.mollieTestCheckout?'Mollie-Testzahlung':'Keine Zahlung (Testbetrieb)');
@@ -1244,7 +1256,7 @@ async function finishOrder(event, reviewed = false) {
   }
   const {restaurant, delivery, postcode, onlinePickup} = selection;
   let address;
-  if (delivery && selection.mollieTestCheckout && !pendingOrder) {
+  if (delivery && (selection.mollieTestCheckout || onlinePickup) && !pendingOrder) {
     for (const field of Object.values(addressInputs)) {
       if (!field.value.trim()) {
         basketMessage.textContent = 'Bitte die Lieferadresse vollständig eingeben.';
@@ -1273,6 +1285,11 @@ async function finishOrder(event, reviewed = false) {
     });
     const result = await response.json();
     if (!response.ok) {
+      if (onlinePickup && result.resumeIntentId) {
+        const link=document.createElement('a');link.textContent='Offene Zahlung anzeigen';link.href=location.pathname+location.search+'#onlinezahlung='+encodeURIComponent(result.resumeIntentId);
+        link.onclick=event=>{event.preventDefault();location.assign(link.href);location.reload();};
+        basketMessage.replaceChildren(document.createTextNode(result.error+' '),link);return;
+      }
       if ([400,401,403,404,409,415,429].includes(response.status)) pendingOrder = null;
       if (response.status === 401 && (onlinePickup || selection.mollieTestCheckout)) {
         setCustomerSignedIn(false);
@@ -1283,7 +1300,10 @@ async function finishOrder(event, reviewed = false) {
     }
     if (onlinePickup || selection.mollieTestCheckout) {
       if (result.checkoutUrl) location.assign(result.checkoutUrl);
-      else basketMessage.textContent = 'Mollie hat den Start noch nicht bestätigt. Erneut klicken, um denselben Vorgang abzurufen.';
+      else if (onlinePickup && result.intentId) {
+        const link=document.createElement('a');link.textContent='Zahlungsstatus öffnen';link.href=location.pathname+location.search+'#onlinezahlung='+encodeURIComponent(result.intentId);link.onclick=event=>{event.preventDefault();location.assign(link.href);location.reload();};
+        basketMessage.replaceChildren(document.createTextNode('Diesen Bestellvorgang weiter prüfen: '),link);
+      } else basketMessage.textContent = 'Mollie hat den Start noch nicht bestätigt. Erneut klicken, um denselben Vorgang abzurufen.';
       return;
     }
     if (typeof result.number !== 'string' || !result.number.trim()) throw Error();

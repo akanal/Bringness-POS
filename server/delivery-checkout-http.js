@@ -1,0 +1,124 @@
+import {createMerchantLivePaymentAdapter} from './merchant-live-payment-adapter.js';
+import {createDeliveryCheckoutStore} from './delivery-checkout-store.js';
+import {storefrontCustomer} from './storefront-customer.js';
+import {resolveDeliveryAddress} from './delivery-address-proof.js';
+import {deliveryUuid,deliveryError} from './delivery-online-release.js';
+import {readJsonObject,readRequestBytes} from './http-body.js';
+import {paymentId} from './shop-provider-proof.js';
+import {sessionHash} from './shop-account.js';
+import {createShopRegistrationLimiter} from './shop-registration-limiter.js';
+
+export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='https://bringness.de',fetcher=globalThis.fetch,verifyAddress,adapter:providedAdapter}={}){
+ const store=createDeliveryCheckoutStore(pool,{verifyAddress:verifyAddress??((address,postcode)=>resolveDeliveryAddress(address,postcode,{fetcher}))});
+ const configured=connections?.configured===true;
+ const adapter=providedAdapter??(configured?createMerchantLivePaymentAdapter({loadApprovedOrder:store.loadApprovedOrder,
+  loadConnection:connections.loadConnection,withAccessToken:connections.withAccessToken,publicOrigin,fetcher,delivery:true}):null);
+ const limiter=createShopRegistrationLimiter({limit:15,windowMs:60000,globalLimit:1200});
+ let ticking=false;
+ async function reconcile(id,{fresh=false}={}){
+  let row=await store.load(id);if(!row)return;
+  if(row.state==='paid'&&!adapter){await store.commission(row);return;}
+  if(!adapter||['failed','expired','canceled','review'].includes(row.state))return;
+  const claimed=await pool.query(`UPDATE delivery_checkout_intents SET next_check_at=clock_timestamp()+interval '30 seconds'
+   WHERE id=$1 AND (next_check_at<=clock_timestamp() OR $2) RETURNING id`,[id,fresh]);
+  if(!claimed.rows.length)return;
+  try{
+   const proof=fresh?await adapter.createPayment(id):row.provider_payment_id?await adapter.readPayment(id):await adapter.recoverPayment(id);
+   if(proof)row=await store.applyProof(id,proof);
+   else await store.uncertain(id);
+   await store.commission(row);
+   if(row.state==='paid')await pool.query("UPDATE delivery_checkout_intents SET next_check_at=clock_timestamp()+interval '15 minutes' WHERE id=$1 AND state='paid'",[id]);
+  }catch(error){
+   await store.uncertain(id);
+   if(fresh&&['LIVE_PROVIDER_NOT_READY','LIVE_ORDER_NOT_APPROVED','LIVE_CREATION_NOT_RESERVED'].includes(error.message))await pool.query("UPDATE delivery_checkout_intents SET state='failed' WHERE id=$1 AND provider_payment_id IS NULL AND state='uncertain'",[id]);
+   if(/LIVE_(PAYMENT_MISMATCH|MULTIPLE_PAYMENTS|PAID_TIME_MISSING)/.test(error.message)||error.code==='DELIVERY_PAYMENT_CONFLICT'){
+    const db=await pool.connect();try{await db.query('BEGIN');
+     await db.query("UPDATE delivery_checkout_intents SET state='review' WHERE id=$1",[id]);
+     await db.query("UPDATE orders SET status='payment_review' WHERE id=$1 AND source='shop_delivery_live' AND status='paid'",[id]);
+     await db.query('COMMIT');
+    }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+   }
+   // The durable intent remains recoverable. No second creation POST.
+  }
+ }
+ async function tick(){
+  if(ticking||!adapter)return; ticking=true;
+  try{
+   const rows=(await pool.query(`SELECT id FROM delivery_checkout_intents WHERE next_check_at<=clock_timestamp()
+    AND created_at<clock_timestamp()-interval '1 minute'
+    AND (state IN ('creating','uncertain','open','pending','authorized') OR
+      (state='paid' AND (NOT commission_recorded OR created_at>clock_timestamp()-interval '14 days')))
+    ORDER BY next_check_at,id LIMIT 10`)).rows;
+   for(const row of rows)await reconcile(row.id);
+  }finally{ticking=false;}
+ }
+ async function handle(req,res){
+  const url=new URL(req.url,'http://local'),path=url.pathname;
+  const base='/api/v1/delivery-portal/';
+  const fulfillment=/^\/api\/v1\/pos\/delivery-orders\/([a-f0-9-]{36})\/fulfillment$/.exec(path);
+  const details=/^\/api\/v1\/pos\/delivery-orders\/([a-f0-9-]{36})$/.exec(path);
+  if(![base+'checkout',base+'payment-status',base+'payment-notification'].includes(path)&&!fulfillment&&!details)return false;
+  const send=(status,data)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(data));return true;};
+  try{
+   if(fulfillment||details){
+    if(req.method!==(details?'GET':'POST'))return send(405,{error:'Methode nicht erlaubt.'});
+    const token=/^Bearer (\S{1,512})$/.exec(req.headers.authorization??'')?.[1];
+    if(!token)throw deliveryError(401,'Bitte anmelden.');
+    if(!details&&![publicOrigin,'https://bringness-pos.de'].includes(req.headers.origin))throw deliveryError(403,'Ungültiger Ursprung.');
+    const input=details?{status:'details'}:await readJsonObject(req,{maxBytes:2048});
+    if(!details&&!['ready','complete'].includes(input.status))throw deliveryError(400,'Status ist ungültig.');
+    const db=await pool.connect();try{await db.query('BEGIN');
+     const actor=(await db.query(`SELECT u.company_id,u.role FROM sessions s JOIN users u ON u.id=s.user_id
+      WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND u.status='active'
+      AND NOT coalesce(u.must_change_password,false) FOR SHARE OF s,u`,[sessionHash(token)])).rows[0];
+     if(!actor||!['owner','admin','manager'].includes(actor.role))throw deliveryError(403,'Kein Zugriff auf Lieferbestellungen.');
+     if(details){
+      const intent=(await db.query(`SELECT i.quote,i.state FROM delivery_checkout_intents i
+       JOIN restaurants r ON r.id=i.restaurant_id AND r.company_id=i.company_id WHERE i.pos_order_id=$1 AND i.company_id=$2`,[details[1],actor.company_id])).rows[0];
+      if(!intent)throw deliveryError(404,'Bestellung nicht gefunden.');
+      await db.query('COMMIT');return send(200,{address:intent.quote.address,postcode:intent.quote.postcode,mode:intent.quote.mode,paymentStatus:intent.state});
+     }
+     const row=(await db.query(`SELECT o.id,o.qr_ready_at,o.pickup_collected_at FROM orders o
+      JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=$2
+      JOIN restaurants r ON r.id=o.restaurant_id AND r.company_id=i.company_id
+      WHERE o.id=$1 AND o.source='shop_delivery_live' AND o.status='paid' AND i.state='paid' FOR UPDATE OF o`,[fulfillment[1],actor.company_id])).rows[0];
+     if(!row)throw deliveryError(409,'Bestellung oder Zahlungsstatus muss geprüft werden.');
+     if(input.status==='complete'&&!row.qr_ready_at)throw deliveryError(409,'Bestellung zuerst als bereit markieren.');
+     if(input.status==='ready')await db.query('UPDATE orders SET qr_ready_at=coalesce(qr_ready_at,clock_timestamp()) WHERE id=$1',[row.id]);
+     else await db.query('UPDATE orders SET pickup_collected_at=coalesce(pickup_collected_at,clock_timestamp()) WHERE id=$1',[row.id]);
+     await db.query('COMMIT');return send(200,{status:input.status});
+    }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
+   }
+   if(path===base+'payment-notification'){
+    if(req.method!=='POST')return send(405,{error:'Methode nicht erlaubt.'});
+    if(!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(req.headers['content-type']??''))return send(415,{error:'Ungültiges Anfrageformat.'});
+    const input=new URLSearchParams((await readRequestBytes(req,{maxBytes:512})).toString());
+    if(input.getAll('id').length!==1||!paymentId(input.get('id')))throw deliveryError(400,'Zahlungskennung ist ungültig.');
+    // Notification is an untrusted wake-up only. The worker fetches and verifies
+    // the payment against the frozen connected merchant, metadata and amount.
+    await pool.query(`UPDATE delivery_checkout_intents SET next_check_at=LEAST(next_check_at,clock_timestamp())
+     WHERE provider_payment_id=$1 AND state NOT IN ('failed','expired','canceled','review')`,[input.get('id')]);
+    return send(200,{received:true});
+   }
+   const customer=await storefrontCustomer(pool,req);
+   if(!customer)throw deliveryError(401,'Bitte als Kunde anmelden.');
+   if(!limiter.admit(customer.email).allowed)throw deliveryError(429,'Bitte kurz warten und erneut versuchen.');
+   if(path===base+'payment-status'){
+    if(req.method!=='GET')return send(405,{error:'Methode nicht erlaubt.'});
+    const id=/^Bearer ([a-f0-9-]{36})$/.exec(req.headers.authorization??'')?.[1];
+    if(!deliveryUuid(id))throw deliveryError(400,'Bestellkennung ist ungültig.');
+    await store.status(id,customer.email);await reconcile(id);
+    return send(200,await store.status(id,customer.email));
+   }
+   if(req.method!=='POST')return send(405,{error:'Methode nicht erlaubt.'});
+   if(req.headers.origin!==publicOrigin)throw deliveryError(403,'Ungültiger Ursprung.');
+   if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??''))return send(415,{error:'Ungültiges Anfrageformat.'});
+   if(!adapter)throw deliveryError(503,'Online-Zahlung für diesen Shop noch nicht verfügbar.');
+   const result=await store.reserve(customer.email,await readJsonObject(req,{maxBytes:16000}));
+   await reconcile(result.row.id,{fresh:result.fresh});
+   return send(200,await store.status(result.row.id,customer.email));
+  }catch(error){return send(error.status??(error.code==='UNAUTHORIZED'?401:error.code==='FORBIDDEN'?403:503),
+    {error:error.status?error.message:'Bestellstatus ist gerade nicht eindeutig. Bitte denselben Vorgang erneut abrufen.',...(deliveryUuid(error.resumeIntentId)?{resumeIntentId:error.resumeIntentId}:{})});}
+ }
+ return {handle,tick,store,reconcile};
+}

@@ -5,19 +5,20 @@ const id=n=>'10000000-0000-0000-0000-'+String(n).padStart(12,'0');
 function setup(){
  const order={id:id(1),companyId:id(2),intentId:id(3),connectionId:id(4),merchantId:'org_fixture',profileId:'pfl_fixture',mode:'live',liveApproved:true,state:'creating',currency:'EUR',amountCents:4990};
  const binding={kind:'mollie-oauth',status:'verified',sellerCompanyId:order.companyId,connectionId:order.connectionId,merchantId:order.merchantId,profileId:order.profileId};
- let onboarding=true,rawMode='live',amount='49.90',org='org_fixture',status='open';
+ let onboarding=true,rawMode='live',amount='49.90',org='org_fixture',status='open',multiple=false,next=null;
  const calls=[];
- const raw=()=>({resource:'payment',id:'tr_fixture',mode:rawMode,profileId:order.profileId,sequenceType:'oneoff',status,amount:{currency:'EUR',value:amount},metadata:{bringnessOrderId:order.id,bringnessIntentId:order.intentId,bringnessMerchantCompanyId:order.companyId},_links:{checkout:{href:'https://checkout.mollie.com/fixture'}}});
+ const raw=()=>({resource:'payment',id:'tr_fixture',mode:rawMode,profileId:order.profileId,sequenceType:'oneoff',status,...(status==='paid'?{paidAt:'2026-12-15T12:00:00Z'}:{}),amount:{currency:'EUR',value:amount},metadata:{bringnessOrderId:order.id,bringnessIntentId:order.intentId,bringnessMerchantCompanyId:order.companyId},_links:{checkout:{href:'https://checkout.mollie.com/fixture'}}});
  const adapter=createMerchantLivePaymentAdapter({publicOrigin:'https://bringness.example',loadApprovedOrder:async()=>order,loadConnection:async()=>binding,withAccessToken:async(seller,connection,fn)=>{assert.equal(seller,order.companyId);assert.equal(connection,order.connectionId);return fn('oauth_fixture_only')},fetcher:async(url,opts)=>{
   const u=new URL(url);calls.push({path:u.pathname,query:u.search,method:opts.method,body:opts.body&&JSON.parse(opts.body),key:opts.headers['Idempotency-Key']});
   assert.equal(opts.headers.Authorization,'Bearer oauth_fixture_only');
   if(u.pathname==='/v2/organizations/me')return Response.json({id:org});
   if(u.pathname==='/v2/profiles/pfl_fixture')return Response.json({id:'pfl_fixture',status:'verified'});
   if(u.pathname==='/v2/onboarding/me')return Response.json({resource:'onboarding',canReceivePayments:onboarding});
+  if(u.pathname==='/v2/payments'&&opts.method==='GET')return Response.json({_embedded:{payments:[raw(),...(multiple?[{...raw(),id:'tr_other'}]:[])]},_links:{next:next?{href:next}:null}});
   if(u.pathname==='/v2/payments'||u.pathname==='/v2/payments/tr_fixture')return Response.json(raw());
   throw Error('unexpected call');
  }});
- return {adapter,order,binding,calls,change:(values)=>{if('onboarding'in values)onboarding=values.onboarding;if('rawMode'in values)rawMode=values.rawMode;if('amount'in values)amount=values.amount;if('org'in values)org=values.org;if('status'in values)status=values.status}};
+ return {adapter,order,binding,calls,change:(values)=>{if('onboarding'in values)onboarding=values.onboarding;if('rawMode'in values)rawMode=values.rawMode;if('amount'in values)amount=values.amount;if('org'in values)org=values.org;if('status'in values)status=values.status;if('multiple'in values)multiple=values.multiple;if('next'in values)next=values.next}};
 }
 test('live command uses exclusively the connected merchant and exact amount, no Bringness subscription, fees, or payout claim',async()=>{
  const f=setup();const p=await f.adapter.createPayment(f.order.id);
@@ -27,6 +28,14 @@ test('live command uses exclusively the connected merchant and exact amount, no 
  assert.equal(p.paidVerified,false);assert.equal(p.payoutVerified,false);
  f.order.providerPaymentId=p.paymentId;f.order.state='open';f.change({status:'paid'});const proof=await f.adapter.readPayment(f.order.id);assert.equal(proof.paidVerified,true);assert.equal(proof.payoutVerified,false);assert.equal(f.calls.at(-1).query,'?testmode=false');
  await assert.rejects(f.adapter.createPayment(f.order.id),/LIVE_CREATION_NOT_RESERVED/);
+});
+test('uncertain creation is recovered by merchant-scoped reads without another POST',async()=>{
+ const f=setup();f.order.state='uncertain';f.change({status:'paid'});
+ const proof=await f.adapter.recoverPayment(f.order.id);assert.equal(proof.paidVerified,true);assert.equal(proof.paidAt,'2026-12-15T12:00:00.000Z');
+ const list=f.calls.find(c=>c.path==='/v2/payments');assert.equal(list.method,'GET');assert.match(list.query,/profileId=pfl_fixture/);assert.match(list.query,/testmode=false/);
+ assert.equal(f.calls.filter(c=>c.method==='POST').length,0);
+ f.change({multiple:true});await assert.rejects(f.adapter.recoverPayment(f.order.id),/LIVE_MULTIPLE_PAYMENTS/);
+ f.change({multiple:false,next:'https://evil.example/payments?from=tr_next'});await assert.rejects(f.adapter.recoverPayment(f.order.id),/LIVE_RECOVERY_UNCERTAIN/);
 });
 test('no creation before explicit server approval, provider readiness and matching account',async()=>{
  for(const kind of ['approval','onboarding','organization','connection','uncertain']){

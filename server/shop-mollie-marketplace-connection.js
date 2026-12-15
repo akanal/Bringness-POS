@@ -56,6 +56,7 @@ export function createMarketplaceConnections(pool,{clientId,clientSecret,tokenKe
   // from checkout inserts that already hold a seller SHARE lock.
   await db.query('SELECT id FROM companies WHERE id=$1 FOR NO KEY UPDATE',[first.company_id]);
   const actor=await shopActor(db,session,true);if(actor.company_id!==first.company_id)fail('ACCOUNT_CHANGED');
+  if(delivery)await db.query(`SELECT seller_company_id FROM ${connections} WHERE seller_company_id=$1 FOR UPDATE`,[actor.company_id]);
   if(!delivery){const seller=(await db.query("SELECT 1 FROM shop_market_sellers WHERE company_id=$1 AND status='approved' FOR UPDATE",[actor.company_id])).rows[0];
   if(!seller)fail('SELLER_NOT_APPROVED');}const r=await fn(db,actor.company_id);await db.query('COMMIT');return r;
  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}}
@@ -75,6 +76,15 @@ export function createMarketplaceConnections(pool,{clientId,clientSecret,tokenKe
   const r=await mollieFetch('https://api.mollie.com/v2/'+path,{headers:{Authorization:'Bearer '+token,Accept:'application/json'}},fetcher);
   if(!r.ok||!/^application\/(?:json|hal\+json)(?:\s*;|\s*$)/i.test(r.headers.get('content-type')||''))throw Error();return await r.json();
  }catch{fail('MARKET_CONNECT_FAILED');}}
+ async function hasActiveCheckout(db,seller){
+  if((await db.query(activeSql,[seller])).rows[0])return true;
+  if(!delivery)return false;
+  const installed=(await db.query("SELECT to_regclass('delivery_checkout_intents') IS NOT NULL AS installed")).rows[0]?.installed;
+  if(!installed)return false;
+  return Boolean((await db.query(`SELECT 1 FROM delivery_checkout_intents WHERE company_id=$1 AND
+   (state IN ('creating','uncertain','open','pending','authorized','review') OR
+    state='paid' AND created_at>clock_timestamp()-interval '14 days') LIMIT 1`,[seller])).rows[0]);
+ }
  async function loadConnection(seller){requireConfig();if(!uuid(seller))fail('INVALID_MARKET_INPUT');
   const r=(await pool.query(`SELECT c.* FROM ${connections} c ${delivery?'':'JOIN shop_market_sellers s ON s.company_id=c.seller_company_id'} WHERE c.seller_company_id=$1 ${delivery?'':"AND s.status='approved'"}`,[seller])).rows[0];
   return r?{kind:'mollie-oauth',mode:'test',status:r.status,sellerCompanyId:seller,connectionId:r.connection_id,merchantId:r.merchant_id,profileId:r.profile_id}:null;
@@ -146,7 +156,7 @@ export function createMarketplaceConnections(pool,{clientId,clientSecret,tokenKe
   async begin({token}){requireConfig();const session=sessionHash(token),state=randomBytes(32).toString('hex'),browserNonce=randomBytes(32).toString('hex');
    await tx(session,async(db,seller)=>{
     // Do not silently replace a binding while it owns unresolved/paid test intents.
-    const active=(await db.query(activeSql,[seller])).rows[0];if(active)fail('MARKET_CONNECTION_IN_USE');
+    const active=await hasActiveCheckout(db,seller);if(active)fail('MARKET_CONNECTION_IN_USE');
     await db.query(`INSERT INTO ${states}(state_hash,seller_company_id,session_hash,browser_hash,expires_at) VALUES($1,$2,$3,$4,clock_timestamp()+interval '10 minutes') ON CONFLICT(seller_company_id) DO UPDATE SET state_hash=excluded.state_hash,session_hash=excluded.session_hash,browser_hash=excluded.browser_hash,expires_at=excluded.expires_at,claimed_at=NULL`,[hash(state),seller,session,hash(browserNonce)]);
    });const u=new URL('https://my.mollie.com/oauth2/authorize');for(const [k,v]of Object.entries({client_id:clientId,redirect_uri:callback,response_type:'code',scope:delivery?scopes+' onboarding.read':scopes,state,locale:'de_DE'}))u.searchParams.set(k,v);
    return {authorizationUrl:u.href,browserNonce};
@@ -166,7 +176,7 @@ export function createMarketplaceConnections(pool,{clientId,clientSecret,tokenKe
     // a newer attempt or resurrect a disconnected/replaced/expired one.
     const attempt=(await db.query(`DELETE FROM ${states} WHERE state_hash=$1 AND seller_company_id=$2 AND session_hash=$3 AND browser_hash=$4 AND claimed_at IS NOT NULL AND expires_at>clock_timestamp() RETURNING state_hash`,[hash(state),seller,saved.session_hash,hash(browserNonce)])).rows[0];
     if(!attempt)fail('MARKET_CONNECT_STATE');
-    const active=(await db.query(activeSql,[seller])).rows[0];if(active)fail('MARKET_CONNECTION_IN_USE');
+    const active=await hasActiveCheckout(db,seller);if(active)fail('MARKET_CONNECTION_IN_USE');
     await db.query(`INSERT INTO ${connections}(seller_company_id,connection_id,status,token_envelope,expires_at) VALUES($1,$2,'pending',$3,clock_timestamp()+($4 * interval '1 second')) ON CONFLICT(seller_company_id) DO UPDATE SET connection_id=excluded.connection_id,status='pending',merchant_id=NULL,profile_id=NULL,token_envelope=excluded.token_envelope,expires_at=excluded.expires_at,updated_at=clock_timestamp()`,[seller,id,seal({access_token:t.access_token,refresh_token:t.refresh_token},seller,id),t.expires_in]);
    });return {connected:true,paymentsEnabled:false};
   },

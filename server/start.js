@@ -1,3 +1,6 @@
+import {createDeliveryOnlineRelease} from './delivery-online-release.js';
+import {createDeliveryCheckoutRuntime} from './delivery-checkout-http.js';
+import {migrateDeliveryCheckout} from './delivery-checkout-store.js';
 import {createCashReversal,migrateCashReversal} from './cash-reversal.js';
 import {createPartialSettlement} from './partial-settlement.js';
 import {createPosSetup,migratePosSetup} from './pos-setup.js';
@@ -112,15 +115,17 @@ try{shopAssistant=createShopAssistant(platformGatewayPool,{enabled:appMode!=='ai
 const sellerRuntime=createSellerRuntime(platformGatewayPool,{enabled:appMode!=='ai'&&process.env.SHOP_SELLER_DRAFTS_ENABLED!=='false'});
 const marketHost=composeMarketplaceTestHost(platformGatewayPool,{env:process.env,appMode,isolated:isolatedPreview(),marketplaceEnabled:marketplaceEnabled(process.env,appMode),createIntegration:createMarketplaceTestIntegration});
 const deliveryOrigin='https://bringness.de';
-const deliveryMollie=appMode!=='ai'&&!isolatedPreview()&&process.env.SAVE_TASTE_MOLLIE_TEST==='true'
+const deliveryMollie=appMode!=='ai'&&!isolatedPreview()
   ? createMarketplaceConnections(platformGatewayPool,{purpose:'delivery',publicOrigin:deliveryOrigin,
     clientId:process.env.DELIVERY_MOLLIE_CLIENT_ID,clientSecret:process.env.DELIVERY_MOLLIE_CLIENT_SECRET,
     tokenKey:process.env.DELIVERY_MOLLIE_TOKEN_KEY}) : null;
-const saveTasteTestPayments=deliveryMollie?.configured
+const saveTasteTestPayments=process.env.SAVE_TASTE_MOLLIE_TEST==='true'&&deliveryMollie?.configured
   ? {...createSaveTasteTestPayments({...deliveryMollie,publicOrigin:deliveryOrigin,
       liveRestaurantId:process.env.SAVE_TASTE_LIVE_RESTAURANT_ID,
       liveRestaurantIds:process.env.SAVE_TASTE_LIVE_RESTAURANT_IDS}),
     loadConnection:deliveryMollie.loadConnection} : null;
+const handleDeliveryOnlineRelease=createDeliveryOnlineRelease(platformGatewayPool,{connections:deliveryMollie,publicOrigin:deliveryOrigin});
+const deliveryCheckout=createDeliveryCheckoutRuntime(platformGatewayPool,{connections:deliveryMollie,publicOrigin:deliveryOrigin});
 const marketplaceRuntime=createMarketplaceRuntime(platformGatewayPool,{enabled:marketplaceEnabled(process.env,appMode),checkoutProviderResolver:marketHost.checkoutProviderResolver,merchantConnections:marketHost.merchantConnections,checkoutReadiness:marketHost.report,storefrontStore:()=>imageStore});
 let marketScheduler=null;
 
@@ -254,6 +259,8 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handlePaymentCheckout(req,res)) return;
       if (await handlePaymentReceipt(req,res)) return;
       if (await handlePublicReceipt(req,res)) return;
+      if (appMode!=='ai' && await handleDeliveryOnlineRelease(req,res)) return;
+      if (appMode!=='ai' && await deliveryCheckout.handle(req,res)) return;
       if (appMode!=='ai' && await handleDeliveryMollie(req,res,platformGatewayPool,deliveryMollie,deliveryOrigin)) return;
       if (await handleRestaurantOwnerFeature(req,res,{saveTasteTestPayments})) return;
     } catch (error) {
@@ -281,6 +288,7 @@ fs.createReadStream = function patchedCreateReadStream(filePath, options) {
       if (!normalized.includes('/ai') && !normalized.includes('/apps/web/public/shop/') && !normalized.includes('/apps/web/public/superadmin/') && !/\/apps\/web\/public\/(impressum|datenschutz)\/index\.html$/.test(normalized) && !html.includes('/brand-logo.js')) html = html.replace("</head>", '<script src="/brand-logo.js"></script></head>');
       if (normalized.endsWith("/apps/web/public/pos/index.html")) {
         if (!html.includes('/pos/numpad.js')) html = html.replace("</body>", '<script src="/pos/numpad.js"></script></body>');
+        if (!html.includes('/pos/delivery-online-settings.js')) html = html.replace("</body>", '<script src="/pos/delivery-online-settings.js?v=delivery-checkout-20261215"></script></body>');
         if (!html.includes('/pos/settlement-flow.js')) html = html.replace("</body>", '<script src="/pos/settlement-flow.js?v=partial-payments-20261113"></script></body>');
         if (!html.includes('/pos/payment-flow.js')) html = html.replace("</body>", '<script src="/pos/payment-flow.js?v=checkout-recovery-20261017"></script></body>');
         if (!html.includes('/pos/tax-export.js')) html = html.replace("</body>", '<script src="/pos/accounting-export.js?v=20261118"></script><script src="/pos/tax-export.js?v=20261118"></script></body>');
@@ -349,7 +357,7 @@ async function migrateWithRetry(){
       await migratePosSetup(platformGatewayPool);
       await migratePlaceTerminology(platformGatewayPool);
       await migratePosDiagnosticReports(platformGatewayPool);
-      if (appMode !== 'ai') { await migratePosDeliveryCatalog(platformGatewayPool); await migrateDeliveryCommission(platformGatewayPool); await migrateDeliveryCommissionLedger(platformGatewayPool); }
+      if (appMode !== 'ai') { await migratePosDeliveryCatalog(platformGatewayPool); await migrateDeliveryCommission(platformGatewayPool); await migrateDeliveryCommissionLedger(platformGatewayPool); await migrateDeliveryCheckout(platformGatewayPool); }
       await cleanupPosDiagnosticReports(platformGatewayPool);
       setInterval(()=>cleanupPosDiagnosticReports(platformGatewayPool).catch(()=>{}),3600000).unref();
       setInterval(()=>cleanupRemoteSupport(platformGatewayPool).catch(()=>{}),30000).unref();
@@ -382,6 +390,7 @@ async function migrateWithRetry(){
       } finally {
         await pricingPool.end();
       }
+      if(appMode!=='ai'&&!isolatedPreview())setInterval(()=>deliveryCheckout.tick().catch(()=>console.error('Delivery payment reconciliation unavailable')),15000).unref();
       console.log("Restaurant-owner, TSE, billing access, device-license schema and download pricing ready.");
       return;
     }

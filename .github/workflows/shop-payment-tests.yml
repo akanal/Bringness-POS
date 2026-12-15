@@ -2,7 +2,7 @@ name: Shop payment safety tests
 on:
   pull_request:
     paths:
-      - 'server/delivery-commission*.js'
+      - 'server/delivery-*.js'
       - 'server/merchant-customer-numbers*.js'
       - 'server/billing-mail.js'
       - 'ops/sql/verify-merchant-customer-numbers.sql'
@@ -46,8 +46,14 @@ jobs:
         run: node --test server/merchant-customer-numbers.test.js server/shop-payment-*.test.js server/shop-mollie-*.test.js server/shop-document-*.test.js server/shop-credit-note-*.test.js server/shop-invoice-*.test.js
 
       - name: Delivery commission persistence (embedded PostgreSQL)
-        run: node --test server/delivery-commission*.test.js
+        run: node --test server/delivery-commission*.test.js server/delivery-checkout-pg.test.js
       - name: Delivery commission persistence and concurrency (PostgreSQL 16)
-        run: node --test server/delivery-commission-ledger-pg.test.js
+        run: node --test server/delivery-commission-ledger-pg.test.js server/delivery-checkout-pg.test.js
         env:
           DELIVERY_COMMISSION_TEST_DATABASE_URL: postgres://checkout_test:checkout_test@127.0.0.1:5432/bringness_checkout_test
+
+      - name: Delivery online activation and kitchen UI
+        run: |
+          npm install --prefix server/ai-tests --ignore-scripts --no-audit --no-fund
+          node server/ai-tests/delivery-online-ui.mjs
+          node server/ai-tests/pos-delivery-catalog.mjs

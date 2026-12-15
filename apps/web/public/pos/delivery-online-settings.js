@@ -1,0 +1,63 @@
+(()=>{
+ window.bnDeliveryOnlineSettings=async(host,restaurantId)=>{
+  if(!host)return;
+  const session=localStorage.getItem('bringness-pos-token');
+  const valid=()=>host.isConnected&&localStorage.getItem('bringness-pos-token')===session&&document.getElementById('restaurant')?.value===restaurantId;
+  const endpoint='/api/v1/pos/delivery/online?restaurantId='+encodeURIComponent(restaurantId);
+  const title=document.createElement('h3');title.textContent='Online-Zahlung';
+  const state=document.createElement('p'),notice=document.createElement('p');notice.setAttribute('role','status');
+  const check=document.createElement('input');check.type='checkbox';
+  const label=document.createElement('label');label.append(check,' Online-Bestellungen mit echter Zahlung über unser Mollie-Händlerkonto freischalten.');
+  const save=document.createElement('button');save.type='button';save.textContent='Online-Zahlung speichern';
+  host.replaceChildren(title,state,label,save,notice);save.disabled=true;
+  let current,busy=false,merchantReady=false;
+  async function request(body){
+   const response=await fetch(endpoint,{headers:{Authorization:'Bearer '+session,...(body?{'Content-Type':'application/json'}:{})},
+    ...(body?{method:'PUT',body:JSON.stringify(body)}:{})});
+   const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error),{status:response.status});return result;
+  }
+  function show(){check.checked=current.active;state.textContent=current.active?'Online-Zahlung ist für diesen Betrieb freigeschaltet.':'Online-Zahlung ist nicht freigeschaltet.';
+   save.disabled=!current.active&&(!current.configured||!merchantReady);notice.textContent=current.configured?'Zahlungen gehen direkt an das verbundene Händlerkonto. Bringness-Provision derzeit 0 %.':'Mollie ist serverseitig noch nicht eingerichtet.';}
+  async function connectionRequest(body){
+   const response=await fetch('/api/v1/pos/delivery/mollie?restaurantId='+encodeURIComponent(restaurantId),{
+    headers:{Authorization:'Bearer '+session,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});
+   const result=await response.json();if(!response.ok)throw Error(result.error||'Mollie-Verbindung nicht erreichbar.');return result;
+  }
+  try{
+   current=await request();if(!valid())return;show();
+   if(current.configured){
+    const connection=await connectionRequest();if(!valid())return;merchantReady=connection.status==='verified';show();
+    const info=document.createElement('p');info.textContent=merchantReady?'Mollie-Händlerkonto verbunden.':'Mollie-Händlerkonto noch nicht verifiziert.';host.insertBefore(info,label);
+    if(!merchantReady){
+     const action=document.createElement('button');action.type='button';
+     let profile;
+     if(connection.status==='pending'){profile=document.createElement('input');profile.placeholder='pfl_…';profile.setAttribute('aria-label','Mollie-Profil-ID');host.insertBefore(profile,label);}
+     action.textContent=profile?'Mollie-Profil prüfen':'Mollie-Händlerkonto verbinden';
+     action.onclick=async()=>{
+      if(action.disabled||!valid())return;
+      if(location.origin!=='https://bringness.de'){
+       const link=document.createElement('a');link.href='https://bringness.de/pos/?view=einstellungen';link.textContent='Mollie-Verbindung auf Bringness.de öffnen';notice.replaceChildren(link);return;
+      }
+      action.disabled=true;
+      try{
+       const result=await connectionRequest(profile?{action:'verify',profileId:profile.value.trim()}:{action:'connect'});if(!valid())return;
+       if(profile){await window.bnDeliveryOnlineSettings(host,restaurantId);return;}
+       const url=new URL(result.authorizationUrl);if(url.origin!=='https://my.mollie.com'||url.pathname!=='/oauth2/authorize'||url.username||url.password)throw Error('Mollie-Verbindung konnte nicht gestartet werden.');
+       location.assign(url.href);
+      }catch(error){if(valid())notice.textContent=error.message;}finally{if(valid())action.disabled=false;}
+     };
+     host.insertBefore(action,label);
+    }
+   }
+  }catch(error){if(valid())notice.textContent=error.message;return;}
+  save.onclick=async()=>{
+   if(busy||!valid())return;busy=true;save.disabled=check.disabled=true;
+   try{
+    if(window.ensurePersonnelAccess&&!await window.ensurePersonnelAccess()){notice.textContent='Zum Speichern ist die Verwaltungs-PIN erforderlich.';return;}
+    current=await request({active:check.checked,revision:current.revision,confirm:true});if(!valid())return;show();notice.textContent='Einstellung gespeichert.';
+   }catch(error){if(!valid())return;notice.textContent=error.message;
+    if(error.status===409){try{current=await request();if(valid()){const message=notice.textContent;show();notice.textContent=message;}}catch{}}
+   }finally{busy=false;if(valid()){save.disabled=!current.active&&(!current.configured||!merchantReady);check.disabled=false;}}
+  };
+ };
+})();

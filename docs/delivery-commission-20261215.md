@@ -70,25 +70,20 @@ Die gespeicherten Abrechnungen sind interne Nettoprovisionsaufstellungen,
 keine steuerlichen Rechnungen. Für 0 % werden weder Forderungsbewegungen
 noch Onlineeinzugsaufträge erzeugt.
 
-## Konkrete Integrationsgrenze
+## Anschluss an den normalen Onlinecheckout
 
-Main bietet für normale Lieferbestellungen derzeit nur
-`/api/v1/delivery-portal/test-order` in `server/pos-delivery-catalog.js` an.
-Dieser legt `shop_pickup_test`-Bestellungen ohne Onlinezahlung an. Der vorhandene
-Mollie-Adapter `save-taste-test-payments.js` gehört ausschließlich Save & Taste.
-Er ist keine Zahlungsanbindung für den normalen Lieferdienst und wird nicht
-umgewidmet. Es existiert hier kein produktiver Lieferdienst-Payment-Lifecycle,
-an den ein vertrauenswürdiger Einzug angeschlossen werden könnte.
+Der anschließend ergänzte produktive Lieferdienst-Checkout verbindet normale
+Online-Lieferaufträge mit der hier beschriebenen Persistenz. Er verlangt eine
+explizite Freigabe des Betriebs, verifizierte Händlerbindung und einen
+serverseitigen Zahlungsnachweis. Details, Wiederherstellung und verbleibende
+Grenzen stehen in [delivery-checkout-20261215.md](delivery-checkout-20261215.md).
+Die bestehenden Testbestellungen bleiben getrennt. Es werden keine historischen
+POS-/Testumsätze nachberechnet. Die aktive Provision bleibt 0 %.
 
-Die neue Berechnung und Persistenz bieten noch keine Rechnungsstellung und
-keinen ausführenden Einzugsdienst. Für die Vollintegration fehlen der
-Produktionscheckout, dessen tatsächliche Anbindung an die neue Persistenz,
-authentifizierte Providerereignisse, Erstattungszuordnungen und ein ausführender
-Anbieteradapter. Die Einstellung und die Tabellen allein aktivieren keinen Einzug.
-Unklare Providerantworten müssen vor einem weiteren Einzug abgeglichen werden.
-Spätere Stornos abgeschlossener Monatsabrechnungen benötigen eine neue
-Gutschrift mit Referenz auf die ursprüngliche Abrechnung, keine Änderung des
-abgeschlossenen Dokuments. Keine historischen POS-/Testumsätze nachberechnen.
+Ein ausführender Dienst für positive Provisionsbeträge sowie automatische
+Anbietererstattungen und steuerliche Provisionsrechnungen sind dadurch nicht
+aktiviert. Vertragliche Nettowarenbasis und Steuerangaben sind weiterhin vor
+positiver kommerzieller Aktivierung abzugleichen.
 
 ## Prüfung
 
