@@ -31,7 +31,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
   }catch(error){
    await store.uncertain(id);
    if(fresh&&['LIVE_PROVIDER_NOT_READY','LIVE_ORDER_NOT_APPROVED','LIVE_CREATION_NOT_RESERVED'].includes(error.message))await pool.query("UPDATE delivery_checkout_intents SET state='failed' WHERE id=$1 AND provider_payment_id IS NULL AND state='uncertain'",[id]);
-   if(/LIVE_(PAYMENT_MISMATCH|MULTIPLE_PAYMENTS|PAID_TIME_MISSING)/.test(error.message)){
+   if(/LIVE_(PAYMENT_MISMATCH|MULTIPLE_PAYMENTS|PAID_TIME_MISSING)/.test(error.message)||error.code==='DELIVERY_PAYMENT_CONFLICT'){
     const db=await pool.connect();try{await db.query('BEGIN');
      await db.query("UPDATE delivery_checkout_intents SET state='review' WHERE id=$1",[id]);
      await db.query("UPDATE orders SET status='payment_review' WHERE id=$1 AND source='shop_delivery_live' AND status='paid'",[id]);

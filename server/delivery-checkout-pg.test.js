@@ -11,6 +11,7 @@ import {migrateDeliveryCheckout} from './delivery-checkout-store.js';
 import {createDeliveryCheckoutRuntime} from './delivery-checkout-http.js';
 import {createDeliveryOnlineRelease} from './delivery-online-release.js';
 import {quoteDeliveryCheckout,deliveryCheckoutInput} from './delivery-checkout-quote.js';
+import {createMarketplaceConnections,migrateMarketplaceConnections} from './shop-mollie-marketplace-connection.js';
 
 async function fixture(){
  let pool,cleanup,exec;
@@ -132,6 +133,30 @@ test('lost creation response recovers the existing payment, including after its 
   await f.pool.query("UPDATE delivery_checkout_intents SET created_at=clock_timestamp()-interval '2 hours',next_check_at=clock_timestamp() WHERE id=$1",[id]);
   f.changes({status:'paid'});await f.runtime.reconcile(id);
   assert.equal((await f.runtime.store.status(id,f.email)).status,'paid');assert.equal(f.creates(),1);
+ }finally{await f.cleanup();}
+});
+
+test('duplicate request cannot recover or replace a reservation before its first creation claim',async()=>{
+ const f=await fixture();try{
+  await f.enable();
+  const reserved=await f.runtime.store.reserve(f.email,f.input);assert.equal(reserved.fresh,true);
+  const duplicate=await f.call('/api/v1/delivery-portal/checkout',{body:f.input});
+  assert.equal(duplicate.data.status,'creating');assert.equal(f.creates(),0);
+  await f.runtime.reconcile(reserved.row.id,{fresh:true});
+  assert.equal(f.creates(),1);assert.equal((await f.runtime.store.status(reserved.row.id,f.email)).status,'open');
+ }finally{await f.cleanup();}
+});
+
+test('unresolved production delivery intent blocks replacing its OAuth merchant connection',async()=>{
+ const f=await fixture();try{
+  await f.enable();await f.runtime.store.reserve(f.email,f.input);
+  await f.pool.query('CREATE TABLE save_taste_offers(id uuid,restaurant_id uuid,pickup_end timestamptz)');
+  await f.pool.query('CREATE TABLE save_taste_reservations(offer_id uuid,test_connection_id uuid,test_released_at timestamptz,test_captured_at timestamptz)');
+  await migrateMarketplaceConnections(f.pool,'delivery');
+  const connections=createMarketplaceConnections(f.pool,{purpose:'delivery',publicOrigin:'https://bringness.de',
+   clientId:'app_fixture',clientSecret:'fixture_client_secret',tokenKey:'a'.repeat(64),fetcher:async()=>{throw Error('Network must not be used by begin');}});
+  await assert.rejects(connections.begin({token:'owner-fixture'}),/MARKET_CONNECTION_IN_USE/);
+  assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM delivery_mollie_states')).rows[0].n,0);
  }finally{await f.cleanup();}
 });
 

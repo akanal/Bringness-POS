@@ -47,8 +47,8 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
    const quote=await quoteDeliveryCheckout(db,checked),id=randomUUID();
    if(quote.mode==='delivery')await freezeConfiguredDeliveryCommission(db,{order:{channel:'bringness-delivery',mode:'live',fulfilment:'delivery',
     orderId:id,restaurantId:input.restaurantId,goodsNetCents:quote.goodsNetCents},method:'online',paymentReference:'intent:'+id});
-   const row=(await db.query(`INSERT INTO delivery_checkout_intents(id,restaurant_id,company_id,customer_email,request_id,fingerprint,quote,state)
-    VALUES($1,$2,$3,$4,$5,$6,$7,'creating') RETURNING *`,[id,input.restaurantId,quote.companyId,email,input.requestId,hash,quote])).rows[0];
+   const row=(await db.query(`INSERT INTO delivery_checkout_intents(id,restaurant_id,company_id,customer_email,request_id,fingerprint,quote,state,next_check_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,'creating',clock_timestamp()+interval '1 minute') RETURNING *`,[id,input.restaurantId,quote.companyId,email,input.requestId,hash,quote])).rows[0];
    return {fresh:true,row};
   });
  }
@@ -76,7 +76,10 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
     (row.provider_payment_id&&proof.paymentId!==row.provider_payment_id)||
     (proof.checkoutUrl!==null&&!safeCheckoutUrl(proof.checkoutUrl)))throw deliveryError(409,'Zahlungsnachweis stimmt nicht mit der Bestellung überein.');
    if(row.state==='paid')return row;
-   if(['failed','expired','canceled','review'].includes(row.state))return row;
+   if(['failed','expired','canceled','review'].includes(row.state)){
+    if(row.state!=='review'&&proof.status==='paid')throw Object.assign(deliveryError(409,'Widersprüchliche Zahlungsbestätigung. Bitte abgleichen.'),{code:'DELIVERY_PAYMENT_CONFLICT'});
+    return row;
+   }
    if(proof.status==='paid'){
     if(!proof.paidVerified||typeof proof.paidAt!=='string'||!Number.isFinite(Date.parse(proof.paidAt)))throw deliveryError(409,'Zahlungsbestätigung ist unvollständig.');
     if(row.pos_order_id)throw deliveryError(409,'Bestellung muss abgeglichen werden.');
