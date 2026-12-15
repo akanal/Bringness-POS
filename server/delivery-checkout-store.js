@@ -23,7 +23,7 @@ export async function migrateDeliveryCheckout(db){
 
 const fingerprint=input=>createHash('sha256').update(JSON.stringify(input)).digest('hex');
 export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
- async function tx(fn){const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}}
+ async function tx(fn){const db=await pool.connect();try{await db.query('BEGIN');await db.query("SET LOCAL statement_timeout='10s'");const value=await fn(db);await db.query('COMMIT');return value;}catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}}
  async function load(id){if(!deliveryUuid(id))throw deliveryError(400,'Bestellkennung ist ungültig.');return (await pool.query('SELECT * FROM delivery_checkout_intents WHERE id=$1',[id])).rows[0];}
  function view(row){return {intentId:row.id,status:row.state,checkoutUrl:['open','pending','authorized'].includes(row.state)?row.checkout_url:null,orderId:row.pos_order_id,mode:row.quote.mode};}
  async function reserve(email,raw){

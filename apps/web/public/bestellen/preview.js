@@ -951,6 +951,12 @@ if (paymentReturn) {
         headers:{authorization:'Bearer '+paymentRequest}
       });
       if (tracked !== paymentTracking) return;
+      if (live && response.status===401) {
+        const login=document.createElement('button');login.type='button';login.textContent='Anmelden';
+        login.onclick=()=>openCustomerLogin(()=>{clearTimeout(trackingTimer);void refreshPayment();});
+        trackingText.replaceChildren(document.createTextNode('Bitte anmelden, um den Zahlungsstatus zu sehen. '),login);
+        trackingTimer=setTimeout(refreshPayment,5000);return;
+      }
       if (response.status===404) {
         trackingText.textContent = 'Zahlung derzeit nicht abrufbar.';
         return;
@@ -979,8 +985,8 @@ if (paymentReturn) {
         trackingTimer=setTimeout(refreshPayment,5000);return;
       }
       if (['canceled','expired','failed','review'].includes(payment.status)) {
-        trackingHeading.textContent = 'Zahlung nicht bestätigt';
-        trackingText.textContent = paymentLabel+' konnte nicht freigegeben werden.';
+        trackingHeading.textContent = payment.status==='review'?'Zahlung wird abgeglichen':'Zahlung nicht bestätigt';
+        trackingText.textContent = payment.status==='review'?'Der Shop prüft den Zahlungsstatus dieser Bestellung.':paymentLabel+' konnte nicht freigegeben werden.';
         return;
       }
     } catch {}
