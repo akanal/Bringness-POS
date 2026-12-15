@@ -83,7 +83,7 @@ export function createMarketplaceConnections(pool,{clientId,clientSecret,tokenKe
   if(!installed)return false;
   return Boolean((await db.query(`SELECT 1 FROM delivery_checkout_intents WHERE company_id=$1 AND
    (state IN ('creating','uncertain','open','pending','authorized','review') OR
-    state='paid' AND created_at>clock_timestamp()-interval '14 days') LIMIT 1`,[seller])).rows[0]);
+    state='paid' AND (notification_id IS NOT NULL OR created_at>clock_timestamp()-interval '14 days')) LIMIT 1`,[seller])).rows[0]);
  }
  async function loadConnection(seller){requireConfig();if(!uuid(seller))fail('INVALID_MARKET_INPUT');
   const r=(await pool.query(`SELECT c.* FROM ${connections} c ${delivery?'':'JOIN shop_market_sellers s ON s.company_id=c.seller_company_id'} WHERE c.seller_company_id=$1 ${delivery?'':"AND s.status='approved'"}`,[seller])).rows[0];

@@ -36,13 +36,20 @@ const handler=createPaymentCheckout(pool);let loseReply=false;
 const server=http.createServer(async(req,res)=>{try{if(loseReply){loseReply=false;await handler(req,{writeHead(){},end(){} });res.destroy();}else await handler(req,res);}catch{res.writeHead(503,{'content-type':'application/json'});res.end(JSON.stringify({error:'temporary fixture failure'}));}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const url='http://127.0.0.1:'+server.address().port+'/api/v1/orders/checkout';
-const pay=async(body,auth=token)=>{const response=await fetch(url,{method:'POST',headers:{authorization:'Bearer '+auth,'content-type':'application/json'},body:JSON.stringify(body)});return {status:response.status,body:await response.json()};};
+const pay=async(body,auth=token,suffix='')=>{const response=await fetch(url+suffix,{method:'POST',headers:{authorization:'Bearer '+auth,'content-type':'application/json'},body:JSON.stringify(body)});return {status:response.status,body:await response.json()};};
 const request={requestKey:uuid(),restaurantId:restaurant,items:[{productId:product,qty:1}],payments:[{method:'cash',amountCents:895}]};
 const count=async table=>Number((await query('SELECT count(*) n FROM '+table)).rows[0].n);
 try{
+ const lookup=body=>pay(body,token,'/status');
+ assert.equal((await lookup(request)).body.status,'unconfirmed');
+ assert.equal(await count('orders'),0);
  const missing={...request};delete missing.requestKey;assert.equal((await pay(missing)).status,400);assert.equal(await count('orders'),0);
  await query("UPDATE company_features SET status='inactive' WHERE company_id=$1",[company]);assert.equal((await pay(request)).status,402);assert.equal(await count('orders'),0);await query("UPDATE company_features SET status='active' WHERE company_id=$1",[company]);
  loseReply=true;await assert.rejects(pay(request));assert.equal(await count('orders'),1);assert.equal(await count('payments'),1);assert.equal(await count('receipts'),1);
+ const confirmed=await lookup(request);
+ assert.equal(confirmed.body.replayed,true);
+ assert.equal(confirmed.body.status,'paid');
+ assert.equal((await lookup({...request,payments:[{method:'cash',amountCents:900}]})).status,409);
  // Retrying a historical successful sale must not depend on a changed price/catalog.
  await query('UPDATE products SET price_cents=1200,active=false WHERE id=$1',[product]);
  const replay=await pay(request);assert.equal(replay.status,200);assert.equal(replay.body.replayed,true);assert.equal(replay.body.totalCents,895);assert.equal(await count('orders'),1);

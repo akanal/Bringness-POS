@@ -15,8 +15,11 @@ export async function migrateDeliveryCheckout(db){
  commission_recorded boolean NOT NULL DEFAULT false,
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),next_check_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  UNIQUE(customer_email,request_id))`);
- await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS delivery_checkout_one_pending ON delivery_checkout_intents(customer_email,restaurant_id)
-  WHERE state IN ('creating','uncertain','open','pending','authorized','review')`);
+ await db.query('ALTER TABLE delivery_checkout_intents ADD COLUMN IF NOT EXISTS notification_id uuid');
+ // A late dispute on an old sale must not conflict with a newer checkout.
+ await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS delivery_checkout_one_active ON delivery_checkout_intents(customer_email,restaurant_id)
+  WHERE state IN ('creating','uncertain','open','pending','authorized')`);
+ await db.query('DROP INDEX IF EXISTS delivery_checkout_one_pending');
  await db.query(`CREATE INDEX IF NOT EXISTS delivery_checkout_recovery ON delivery_checkout_intents(next_check_at,created_at)
   WHERE state IN ('creating','uncertain','open','pending','authorized') OR (state='paid' AND NOT commission_recorded)`);
 }
@@ -34,7 +37,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
    await db.query('SELECT key FROM delivery_checkout_customers WHERE key=$1 FOR UPDATE',[key]);
    const old=(await db.query('SELECT * FROM delivery_checkout_intents WHERE customer_email=$1 AND request_id=$2',[email,input.requestId])).rows[0];
    if(old){if(old.fingerprint!==hash)throw deliveryError(409,'Bestellkennung gehört bereits zu einem anderen Warenkorb.');return {fresh:false,row:old};}
-   const pending=(await db.query("SELECT id FROM delivery_checkout_intents WHERE customer_email=$1 AND restaurant_id=$2 AND state IN ('creating','uncertain','open','pending','authorized','review')",[email,input.restaurantId])).rows[0];
+   const pending=(await db.query("SELECT id FROM delivery_checkout_intents WHERE customer_email=$1 AND restaurant_id=$2 AND state IN ('creating','uncertain','open','pending','authorized','review') ORDER BY (state='review'),created_at DESC LIMIT 1",[email,input.restaurantId])).rows[0];
    if(pending)throw Object.assign(deliveryError(409,'Für diesen Shop besteht bereits eine offene Zahlung. Bitte diese Bestellung zuerst abgleichen.'),{resumeIntentId:pending.id});
    const count=(await db.query("SELECT count(*)::int AS n FROM delivery_checkout_intents WHERE customer_email=$1 AND created_at>clock_timestamp()-interval '15 minutes'",[email])).rows[0].n;
    if(count>=10)throw deliveryError(429,'Zu viele Bestellversuche. Bitte später erneut versuchen.');

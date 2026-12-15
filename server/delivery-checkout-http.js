@@ -20,14 +20,14 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
   if(row.state==='paid'&&!adapter){await store.commission(row);return;}
   if(!adapter||['failed','expired','canceled','review'].includes(row.state))return;
   const claimed=await pool.query(`UPDATE delivery_checkout_intents SET next_check_at=clock_timestamp()+interval '30 seconds'
-   WHERE id=$1 AND (next_check_at<=clock_timestamp() OR $2) RETURNING id`,[id,fresh]);
+   WHERE id=$1 AND (next_check_at<=clock_timestamp() OR $2) RETURNING notification_id`,[id,fresh]);
   if(!claimed.rows.length)return;
   try{
    const proof=fresh?await adapter.createPayment(id):row.provider_payment_id?await adapter.readPayment(id):await adapter.recoverPayment(id);
    if(proof)row=await store.applyProof(id,proof);
    else await store.uncertain(id);
    await store.commission(row);
-   if(row.state==='paid')await pool.query("UPDATE delivery_checkout_intents SET next_check_at=clock_timestamp()+interval '15 minutes' WHERE id=$1 AND state='paid'",[id]);
+   if(row.state==='paid')await pool.query("UPDATE delivery_checkout_intents SET notification_id=NULL,next_check_at=clock_timestamp()+interval '15 minutes' WHERE id=$1 AND state='paid' AND notification_id IS NOT DISTINCT FROM $2::uuid",[id,claimed.rows[0].notification_id]);
   }catch(error){
    await store.uncertain(id);
    if(fresh&&['LIVE_PROVIDER_NOT_READY','LIVE_ORDER_NOT_APPROVED','LIVE_CREATION_NOT_RESERVED'].includes(error.message))await pool.query("UPDATE delivery_checkout_intents SET state='failed' WHERE id=$1 AND provider_payment_id IS NULL AND state='uncertain'",[id]);
@@ -47,7 +47,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
    const rows=(await pool.query(`SELECT id FROM delivery_checkout_intents WHERE next_check_at<=clock_timestamp()
     AND created_at<clock_timestamp()-interval '1 minute'
     AND (state IN ('creating','uncertain','open','pending','authorized') OR
-      (state='paid' AND (NOT commission_recorded OR created_at>clock_timestamp()-interval '14 days')))
+      (state='paid' AND (notification_id IS NOT NULL OR NOT commission_recorded OR created_at>clock_timestamp()-interval '14 days')))
     ORDER BY next_check_at,id LIMIT 10`)).rows;
    for(const row of rows)await reconcile(row.id);
   }finally{ticking=false;}
@@ -96,7 +96,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
     if(input.getAll('id').length!==1||!paymentId(input.get('id')))throw deliveryError(400,'Zahlungskennung ist ungültig.');
     // Notification is an untrusted wake-up only. The worker fetches and verifies
     // the payment against the frozen connected merchant, metadata and amount.
-    await pool.query(`UPDATE delivery_checkout_intents SET next_check_at=LEAST(next_check_at,clock_timestamp())
+    await pool.query(`UPDATE delivery_checkout_intents SET notification_id=gen_random_uuid(),next_check_at=LEAST(next_check_at,clock_timestamp())
      WHERE provider_payment_id=$1 AND state NOT IN ('failed','expired','canceled','review')`,[input.get('id')]);
     return send(200,{received:true});
    }

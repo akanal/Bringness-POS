@@ -1057,3 +1057,42 @@ test('owner accounting cancels a pending export after changing restaurant withou
   let downloads=0;page.on('download',()=>downloads++);pending=true;await page.locator('#taxAuditJson').click();await arrived;await page.locator('#restaurant').selectOption(product);release();await page.waitForLoadState('networkidle');assert.equal(downloads,0);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+test('cash reconnect looks up the original receipt without another sale',async()=>{
+ const calls=[];
+ const f=await fixture(async route=>{
+  const body=route.request().postDataJSON();
+  calls.push({path:new URL(route.request().url()).pathname,body});
+  if(calls.length===1)return route.abort('failed');
+  return route.fulfill({json:{...cashResult(body),replayed:true}});
+ });
+ try{
+  await f.page.click('#pay');
+  await f.page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('ungeklärt'));
+  await f.page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await f.page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('Verkauf gespeichert'));
+  assert.deepEqual(calls.map(c=>c.path),['/api/v1/orders/checkout','/api/v1/orders/checkout/status']);
+  assert.deepEqual(calls[0].body,calls[1].body);
+  assert.equal(await f.page.evaluate(()=>cart.length),0);
+  assert.deepEqual(f.errors,[]);
+ }finally{await f.browser.close();}
+});
+
+test('unconfirmed reconnect keeps the original cash operation for manual retry',async()=>{
+ const calls=[];
+ const f=await fixture(async route=>{
+  calls.push(route.request().postDataJSON());
+  if(calls.length===1)return route.abort('failed');
+  return route.fulfill({json:calls.length===2?{status:'unconfirmed'}:cashResult(calls[0])});
+ });
+ try{
+  await f.page.click('#pay');
+  await f.page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('ungeklärt'));
+  await f.page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await f.page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('Noch kein bestätigter Beleg'));
+  assert.equal(await f.page.evaluate(()=>cart.length),1);
+  await f.page.click('#pay');
+  await f.page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('Verkauf gespeichert'));
+  assert.deepEqual(calls,[calls[0],calls[0],calls[0]]);
+ }finally{await f.browser.close();}
+});

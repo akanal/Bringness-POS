@@ -62,7 +62,8 @@ return async function handlePaymentCheckout(req, res) {
     const rows=await pool.query('SELECT pe.id,pe.product_id,pe.name,pe.price_cents FROM product_extras pe JOIN products p ON p.id=pe.product_id JOIN restaurants r ON r.id=p.restaurant_id WHERE r.id=$1 AND r.company_id=$2 AND p.active=true AND pe.active=true ORDER BY pe.sort_order,pe.name',[rid,actor.company_id]);
     send(res,200,{extras:rows.rows});return true;
   }
-  if (pathname !== "/api/v1/orders/checkout" || req.method !== "POST") return false;
+  const lookupOnly=pathname==='/api/v1/orders/checkout/status';
+  if (req.method !== "POST" || (!lookupOnly && pathname !== "/api/v1/orders/checkout")) return false;
 
   const user = await currentUser(req);
   if (!user) {
@@ -146,6 +147,12 @@ return async function handlePaymentCheckout(req, res) {
     if(previous){
       if(previous.fingerprint!==fingerprint)reject(409,'Zahlungskennung bereits für andere Daten verwendet. Ursprüngliche Zahlung abgleichen.');
       await client.query('COMMIT');send(res,200,{...previous.response,replayed:true});return true;
+    }
+    // Hold the same transaction lock as checkout, but never start a sale on reconnect.
+    if(lookupOnly){
+      await client.query('COMMIT');
+      send(res,200,{status:'unconfirmed',requestKey,restaurantId});
+      return true;
     }
     if(!await readPosBaseAccess(client,actor.company_id))reject(402,'Bitte zuerst eine gültige Grundkassenlizenz aktivieren.');
     let tradeMode='quantity';if(trade){const setting=(await client.query('SELECT pos_trade_enabled,pos_trade_discount_mode FROM restaurants WHERE id=$1 AND company_id=$2',[restaurantId,actor.company_id])).rows[0];if(!setting?.pos_trade_enabled)reject(409,'Händleroption ausgeschaltet. In den Einstellungen aktivieren; bei unklarem Zahlungsergebnis dieselbe Kennung abgleichen.');tradeMode=setting.pos_trade_discount_mode;if((body.tradeDiscountMode??'quantity')!==tradeMode)reject(400,'Rabattart wurde vom R.O. geändert. Händlerbetrag neu prüfen und erneut bestätigen.');if(discount&&(tradeMode!=='percent'||discount.kind!=='percent'))reject(400,'Die aktuelle Händlereinstellung erlaubt diesen zusätzlichen Rabatt nicht. Mengenrabatt und Prozentrabatt werden nicht kombiniert.');}

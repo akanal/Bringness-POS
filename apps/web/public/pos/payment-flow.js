@@ -21,7 +21,7 @@
     }catch(error){button.disabled=true;if(status)status.textContent=error.message;}
   };
 
-  async function completeSale(){
+  async function completeSale(lookupOnly=false){
     if(busy)return;
     const button=document.getElementById('pay'),status=document.getElementById('saleMsg');
     const restaurantId=document.getElementById('restaurant').value;
@@ -33,6 +33,7 @@
     }catch{
       status.textContent='Zahlungsspeicher nicht verfügbar oder ungültig. Keine neue Zahlung ausgelöst. Bitte vorhandene Belege prüfen und Speicherzugriff wiederherstellen.';return;
     }
+    if(lookupOnly&&(!pending||pending.correctable))return;
     if(!pending&&!cart.length)return;
     const resuming=!!pending;
     if(!pending||pending.correctable&&cart.length){
@@ -49,12 +50,17 @@
       pending={body:{requestKey:pending?.body.requestKey||crypto.randomUUID(),restaurantId,...(window.bnRetailSales?.extras()||{}),items:cart.map(item=>({productId:item.id,qty:item.qty,...(item.extraIds?.length?{extraIds:[...item.extraIds].sort()}:{})})),payments:[{method,amountCents:total}]},given,cartSignature:signature(cart,restaurantId),basketSnapshot:basketSnapshot(cart)};
     }
     // Persist the immutable key and payload before sending. No token or secret is stored here.
-    try{localStorage.setItem(storageKey(restaurantId),JSON.stringify(pending));}
+    try{if(!lookupOnly)localStorage.setItem(storageKey(restaurantId),JSON.stringify(pending));}
     catch{status.textContent='Zahlung kann nicht sicher gespeichert werden. Keine neue Zahlung ausgelöst.';return;}
     busy=true;button.disabled=true;window.bnRetailSales?.refresh();
     status.textContent=resuming?'Vorherige Zahlung wird mit derselben Kennung abgeglichen…':'Zahlung wird gespeichert…';
     try{
-      const result=await api('/orders/checkout',{method:'POST',body:JSON.stringify(pending.body)});
+      const result=await api(lookupOnly?'/orders/checkout/status':'/orders/checkout',{
+        method:'POST',body:JSON.stringify(pending.body),signal:window.AbortSignal?.timeout?.(20000)
+      });
+      if(lookupOnly&&result?.replayed!==true)throw Error('Noch kein bestätigter Beleg vorhanden.');
+      if(document.getElementById('restaurant').value!==restaurantId||
+         localStorage.getItem(storageKey(restaurantId))!==JSON.stringify(pending))return;
       if(!result||typeof result.id!=='string'||typeof result.receiptNumber!=='string'||!result.receiptNumber.trim()||result.status!=='paid'||result.restaurantId!==restaurantId||result.requestKey!==pending.body.requestKey||!Number.isSafeInteger(result.totalCents)||result.totalCents!==pending.body.payments.reduce((sum,p)=>sum+p.amountCents,0))throw Error('Unvollständige Zahlungsbestätigung');
       // Preserve any new basket edits made while the earlier request was uncertain.
       if(document.getElementById('restaurant').value===restaurantId&&signature(cart,restaurantId)===pending.cartSignature&&(!pending.basketSnapshot||basketSnapshot(cart)===pending.basketSnapshot)){cart=[];window.bnRetailSales?.reset();renderCart();if(window.bnResetTender)window.bnResetTender();}
@@ -63,8 +69,9 @@
       const total=pending.body.payments.reduce((sum,p)=>sum+p.amountCents,0);
       status.textContent='Verkauf gespeichert: '+result.receiptNumber+'. Rückgeld: '+euro(pending.given-total)+'. Beleg unter „Belege“.';
     }catch(error){
+      if(document.getElementById('restaurant').value!==restaurantId)return;
       // Validation fixes may change the payload, but must never replace the request key.
-      if(error.status===400){pending.correctable=true;try{localStorage.setItem(storageKey(restaurantId),JSON.stringify(pending));}catch{}}
+      if(!lookupOnly&&error.status===400){pending.correctable=true;try{localStorage.setItem(storageKey(restaurantId),JSON.stringify(pending));}catch{}}
       status.textContent='Zahlungsstatus ungeklärt oder abgelehnt: '+error.message+' Erneut mit derselben Kennung abgleichen; Bargeld nicht nochmals kassieren.';
     }finally{busy=false;window.bnRetailSales?.refresh();window.bnRefreshPaymentState();}
   }
@@ -74,7 +81,9 @@
     if(!button||!method)return;
     method.hidden=false;
     const basket=button.closest('.basket');if(basket)basket.hidden=false;
-    button.onclick=completeSale;method.addEventListener('change',window.bnRefreshPaymentState);window.bnRefreshPaymentState();
+    button.onclick=()=>completeSale();
+    window.addEventListener('online',()=>completeSale(true));
+    method.addEventListener('change',window.bnRefreshPaymentState);window.bnRefreshPaymentState();
   }
   document.readyState==='loading'?document.addEventListener('DOMContentLoaded',bind):bind();
 })();

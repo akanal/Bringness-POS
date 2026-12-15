@@ -156,6 +156,8 @@ test('unresolved production delivery intent blocks replacing its OAuth merchant 
   const connections=createMarketplaceConnections(f.pool,{purpose:'delivery',publicOrigin:'https://bringness.de',
    clientId:'app_fixture',clientSecret:'fixture_client_secret',tokenKey:'a'.repeat(64),fetcher:async()=>{throw Error('Network must not be used by begin');}});
   await assert.rejects(connections.begin({token:'owner-fixture'}),/MARKET_CONNECTION_IN_USE/);
+  await f.pool.query("UPDATE delivery_checkout_intents SET state='paid',notification_id=gen_random_uuid(),created_at=now()-interval '45 days'");
+  await assert.rejects(connections.begin({token:'owner-fixture'}),/MARKET_CONNECTION_IN_USE/);
   assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM delivery_mollie_states')).rows[0].n,0);
  }finally{await f.cleanup();}
 });
@@ -199,5 +201,31 @@ test('PostgreSQL duplicate checkout requests claim one creation',{skip:!process.
  const f=await fixture();try{
   await f.enable();const results=await Promise.all([f.call('/api/v1/delivery-portal/checkout',{body:f.input}),f.call('/api/v1/delivery-portal/checkout',{body:f.input})]);
   assert(results.every(r=>r.status===200));assert.equal(results[0].data.intentId,results[1].data.intentId);assert.equal(f.creates(),1);
+ }finally{await f.cleanup();}
+});
+
+test('late notification survives outage and flags only the disputed sale during a new checkout',async()=>{
+ const f=await fixture();try{
+  await f.enable();
+  f.changes({status:'paid'});
+  const checkout='/api/v1/delivery-portal/checkout';
+  const id=(await f.call(checkout,{body:f.input})).data.intentId;
+  await f.pool.query("UPDATE delivery_checkout_intents SET created_at=now()-interval '40 days' WHERE id=$1",[id]);
+  f.changes({status:'open'});
+  const next=(await f.call(checkout,{body:{...f.input,requestId:randomUUID()}})).data.intentId;
+  let reads=0;
+  const worker=createDeliveryCheckoutRuntime(f.pool,{adapter:{async readPayment(key){
+   assert.equal(key,id);
+   throw Error(++reads===1?'NETWORK_LOST':'LIVE_PAYMENT_MISMATCH');
+  }}});
+  await f.call('/api/v1/delivery-portal/payment-notification',{body:'id=tr_'+id.replaceAll('-',''),form:true,customer:false});
+  await worker.tick();
+  assert.equal((await worker.store.load(id)).state,'paid');
+  await f.wake(id);await worker.tick();
+  assert.equal(reads,2);
+  assert.equal((await worker.store.load(id)).state,'review');
+  assert.equal((await worker.store.load(next)).state,'open');
+  assert.deepEqual((await f.pool.query('SELECT status FROM orders')).rows,[{status:'payment_review'}]);
+  assert.equal(f.creates(),2);
  }finally{await f.cleanup();}
 });
