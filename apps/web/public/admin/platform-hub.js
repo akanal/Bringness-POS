@@ -67,6 +67,27 @@
   }
  }
 
+ async function renderDeliveryCommission(host){
+  const endpoint='/api/v1/platform/control/delivery-commission',session=token();
+  const valid=()=>host.isConnected&&token()===session;
+  const format=bps=>(bps/100).toLocaleString('de-DE',{minimumFractionDigits:0,maximumFractionDigits:2})+' %';
+  try{
+   let setting=await api(endpoint);if(!valid())return;
+   host.innerHTML='<p><b>Aktuell erhobene Provision: <span data-active-rate></span></b></p><form><label>Geplanter Provisionssatz (%) <input type="number" min="0" max="100" step="0.01" required></label> <button type="submit">Satz speichern</button></form><p class="muted">Nur für den normalen Bringness-Lieferdienst. Noch keine automatische Abrechnung; eine spätere Aktivierung erfordert eine separate Zahlungs- und Vertragsfreigabe. Keine rückwirkende Berechnung. Marktplatz, POS-Ladenverkäufe, Save &amp; Taste und Bringness AI bleiben unberührt.</p><p role="status" aria-live="polite"></p>';
+   const form=host.querySelector('form'),input=form.querySelector('input'),button=form.querySelector('button'),status=host.querySelector('[role="status"]');
+   const show=()=>{input.value=String(setting.rateBps/100);host.querySelector('[data-active-rate]').textContent=format(setting.activeRateBps)};
+   show();
+   form.onsubmit=async event=>{
+    event.preventDefault();if(button.disabled||!valid())return;
+    const raw=input.value.trim();if(!/^\d{1,3}(?:\.\d{1,2})?$/.test(raw)||Number(raw)>100){status.textContent='Bitte einen Satz von 0 bis 100 % mit höchstens zwei Nachkommastellen eingeben.';return;}
+    const rateBps=Math.round(Number(raw)*100);button.disabled=true;
+    try{setting=await api(endpoint,{method:'PUT',body:JSON.stringify({rateBps,revision:setting.revision})});if(!valid())return;show();status.textContent='Geplanter Satz gespeichert: '+format(setting.rateBps)+'. Aktuelle Abrechnung bleibt '+format(setting.activeRateBps)+'.';}
+    catch(error){if(!valid())return;status.textContent=error.message;if(error.status===409){try{setting=await api(endpoint);if(valid())show();}catch{}}}
+    finally{if(valid())button.disabled=false;}
+   };
+  }catch(error){if(valid())host.textContent=error.message;}
+ }
+
  async function renderDeliveryCategories(host) {
   const endpoint='/api/v1/platform/control/delivery-offer-categories';
   const labels={essen:'Restaurants',lebensmittel:'Lebensmittel',kiosk:'Kiosk & Presse',blumen:'Blumen',mode:'Mode'};
@@ -136,8 +157,9 @@
    deliveryTab.onclick=()=>{
     document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b===deliveryTab));
     document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p===delivery));
-    delivery.innerHTML='<div class="card"><h2>Lieferdienst · Angebotsrubriken</h2><div>Wird geladen…</div></div><div class="card"><h2>Save &amp; Taste</h2><p>Bis zu 200 aktuelle Angebote und Abholungen der letzten 30 Tage. Der angezeigte Anteil ist berechnet. Bei Mollie-Zahlungen wird der Betrag online vorgemerkt und beim Abholscan eingezogen. Der Zahlungsmodus hängt von der Freigabe des Betriebs ab.</p><div data-admin-save-taste>Wird geladen…</div></div>';
-    void renderDeliveryCategories(delivery.querySelector('.card > div'));
+    delivery.innerHTML='<div class="card"><h2>Lieferdienst · Bringness-Provision</h2><div data-admin-delivery-commission>Wird geladen…</div></div><div class="card"><h2>Lieferdienst · Angebotsrubriken</h2><div data-admin-delivery-categories>Wird geladen…</div></div><div class="card"><h2>Save &amp; Taste</h2><p>Bis zu 200 aktuelle Angebote und Abholungen der letzten 30 Tage. Der angezeigte Anteil ist berechnet. Bei Mollie-Zahlungen wird der Betrag online vorgemerkt und beim Abholscan eingezogen. Der Zahlungsmodus hängt von der Freigabe des Betriebs ab.</p><div data-admin-save-taste>Wird geladen…</div></div>';
+    void renderDeliveryCommission(delivery.querySelector('[data-admin-delivery-commission]'));
+    void renderDeliveryCategories(delivery.querySelector('[data-admin-delivery-categories]'));
     void renderSaveTaste(delivery.querySelector('[data-admin-save-taste]'));
    };
    button.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b===button));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p===panel));render()};
