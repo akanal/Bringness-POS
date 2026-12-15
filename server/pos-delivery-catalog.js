@@ -1,3 +1,4 @@
+import {migrateDeliveryOnlineRelease} from './delivery-online-release.js';
 import {redeemReward} from './storefront-rewards.js';
 import {distanceKm} from './ai-planning-core.js';
 import {createHash} from 'node:crypto';
@@ -23,6 +24,7 @@ const products = `FROM products p LEFT JOIN categories c ON c.id=p.category_id A
 
 export async function migratePosDeliveryCatalog(db) {
   await migrateStorefrontCustomers(db);
+  await migrateDeliveryOnlineRelease(db);
   await db.query(`CREATE TABLE IF NOT EXISTS pos_delivery_catalog (
     restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
     settings jsonb NOT NULL,
@@ -60,6 +62,10 @@ export function validateDeliveryCatalog(input) {
   }
   if (typeof input.postcode !== 'string' || (input.postcode && !postcode.test(input.postcode))) return null;
   if (!Array.isArray(input.zones) || input.zones.length > 500 || input.zones.some(zone => typeof zone !== 'string' || !postcode.test(zone))) return null;
+  if (input.deliveryTaxRate !== undefined) {
+    if (input.deliveryTaxRate !== null && ![0,7,19].includes(input.deliveryTaxRate)) return null;
+    settings.deliveryTaxRate = input.deliveryTaxRate;
+  }
   if (input.deliveryArea !== undefined) {
     const area = input.deliveryArea;
     if (area !== null && (!validPoint(area) || !Number.isFinite(area.radiusKm) || area.radiusKm < 0.1 ||
@@ -314,7 +320,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   const addressPreview = mode === 'delivery' && url.searchParams.get('addressPreview') === '1' &&
     (Boolean(restaurantId) || !validPoint(point));
   const {rows} = await db.query(`
-    SELECT r.id,r.name, s.settings->'deliveryArea' AS "deliveryArea",
+    SELECT r.id,r.name, EXISTS(SELECT 1 FROM delivery_online_release release WHERE release.restaurant_id=r.id AND release.company_id=r.company_id AND release.active) AS "onlineCheckout", s.settings->'deliveryArea' AS "deliveryArea",
       (s.settings->>'delivery'='true' AND menu.delivery) AS "deliveryEnabled", (s.settings->>'minutes')::int AS minutes,
       (s.settings->>'feeCents')::int AS "feeCents", (s.settings->>'minimumCents')::int AS "minimumCents",
       (s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1 AND menu.delivery) AS delivery,

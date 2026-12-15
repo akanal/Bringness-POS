@@ -74,6 +74,8 @@
         <label>Liefer-PLZ (durch Komma oder Leerzeichen getrennt) <textarea name="zones" rows="2" maxlength="4000"></textarea></label>
         <label>Voraussichtliche Dauer (Min.) <input name="minutes" type="number" min="1" max="1440" required></label>
         <label data-target="fee">Liefergebühr je Bestellung (€) <input name="feeCents" type="number" min="0" max="1000" step="0.01" required></label>
+        <label>Steuersatz der Liefergebühr <select name="deliveryTaxRate"><option value="">Bitte auswählen</option><option value="0">0 %</option><option value="7">7 %</option><option value="19">19 %</option></select></label>
+        <section data-online-payment-settings></section>
         <label>Mindestbestellwert für Lieferung (€) <input name="minimumCents" type="number" min="0" max="10000" step="0.01" required></label>
         <details data-target="images"><summary>Titelbild und Logo</summary><div data-shop-images></div></details>
         <details data-target="hours"><summary>Öffnungszeiten</summary>
@@ -182,6 +184,8 @@
       fields.loyaltyReward.value = settings.loyalty?.reward ?? '';
       for (const key of ['enabled','delivery','pickup']) fields[key].checked = settings[key];
       for (const key of ['category','postcode','minutes']) fields[key].value = settings[key];
+      fields.deliveryTaxRate.value = settings.deliveryTaxRate == null ? '' : String(settings.deliveryTaxRate);
+      window.bnDeliveryOnlineSettings?.(dialog.querySelector('[data-online-payment-settings]'),restaurantId);
       for (const key of ['feeCents','minimumCents']) fields[key].value = (settings[key]/100).toFixed(2);
       const weekdays = ['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
       const hours = weekdays.map((day,index) => {
@@ -425,6 +429,7 @@
         const openingHours = hours.map(input => input.value);
         draft.hours = openingHours.some(Boolean) ? openingHours : null;
         draft.minutes = fields.minutes.valueAsNumber;
+        draft.deliveryTaxRate = fields.deliveryTaxRate.value === '' ? null : Number(fields.deliveryTaxRate.value);
         for (const key of ['feeCents','minimumCents']) draft[key] = Math.round(fields[key].valueAsNumber*100);
         for (const key of ['items','groups']) draft[key] = Object.fromEntries(
           [...containers[key].querySelectorAll('select')].filter(select => select.value).map(select => [select.dataset.id,select.value])

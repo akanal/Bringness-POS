@@ -1,0 +1,178 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Readable} from 'node:stream';
+import {randomUUID,createHash} from 'node:crypto';
+import {PGlite} from '@electric-sql/pglite';
+import pg from 'pg';
+import {migratePosDeliveryCatalog,handlePosDeliveryCatalog} from './pos-delivery-catalog.js';
+import {migrateDeliveryCommission} from './delivery-commission.js';
+import {migrateDeliveryCommissionLedger} from './delivery-commission-ledger.js';
+import {migrateDeliveryCheckout} from './delivery-checkout-store.js';
+import {createDeliveryCheckoutRuntime} from './delivery-checkout-http.js';
+import {createDeliveryOnlineRelease} from './delivery-online-release.js';
+import {quoteDeliveryCheckout,deliveryCheckoutInput} from './delivery-checkout-quote.js';
+
+async function fixture(){
+ let pool,cleanup,exec;
+ if(process.env.DELIVERY_COMMISSION_TEST_DATABASE_URL){
+  const root=new pg.Pool({connectionString:process.env.DELIVERY_COMMISSION_TEST_DATABASE_URL}),schema='delivery_checkout_'+randomUUID().replaceAll('-','');
+  await root.query('CREATE SCHEMA '+schema);pool=new pg.Pool({connectionString:process.env.DELIVERY_COMMISSION_TEST_DATABASE_URL,options:'-c search_path='+schema});
+  exec=sql=>pool.query(sql);cleanup=async()=>{await pool.end();await root.query('DROP SCHEMA '+schema+' CASCADE');await root.end();};
+ }else{const db=new PGlite();pool={query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})};exec=sql=>db.exec(sql);cleanup=()=>db.close();}
+ await exec(`
+ CREATE TABLE companies(id uuid PRIMARY KEY,name text);
+ CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid REFERENCES companies(id),name text);
+ CREATE TABLE users(id uuid PRIMARY KEY,company_id uuid,role text,status text,must_change_password boolean);
+ CREATE TABLE sessions(user_id uuid,token_hash text,expires_at timestamptz);
+ CREATE TABLE categories(id uuid PRIMARY KEY,restaurant_id uuid,name text,active boolean,sort_order int);
+ CREATE TABLE products(id uuid PRIMARY KEY,restaurant_id uuid,category_id uuid,name text,description text,price_cents int,tax_rate numeric,active boolean,ai_stock_available boolean,image_url text);
+ CREATE TABLE pos_deposit_rules(product_id uuid PRIMARY KEY,amount_cents int,units int,label text,tax_rate numeric);
+ CREATE TABLE orders(id uuid PRIMARY KEY,restaurant_id uuid,source text,status text,total_cents int,guest_request_id uuid,qr_service_mode text,guest_email text,
+ created_at timestamptz DEFAULT now(),closed_at timestamptz,pickup_number bigint,qr_ready_at timestamptz,pickup_collected_at timestamptz);
+ CREATE TABLE order_items(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),order_id uuid,product_id uuid,product_name_snapshot text,unit_price_cents int,tax_rate_snapshot numeric,quantity int);
+ CREATE TABLE payments(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),order_id uuid,method text,amount_cents int);
+ CREATE TABLE receipts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),order_id uuid UNIQUE,receipt_number text,merchant_snapshot jsonb);
+ CREATE TABLE pos_deposit_lines(order_id uuid,product_id uuid,label text,unit_cents int,tax_rate numeric,quantity int);
+ CREATE TABLE company_billing_profiles(company_id uuid PRIMARY KEY,company_name text,street text,postal_code text,city text,vat_id text);
+ CREATE TABLE delivery_mollie_connections(seller_company_id uuid PRIMARY KEY,connection_id uuid,status text,merchant_id text,profile_id text);
+ CREATE SEQUENCE receipt_number_seq;
+ `);
+ await migratePosDeliveryCatalog(pool);await migrateDeliveryCommission(pool);await migrateDeliveryCommissionLedger(pool);await migrateDeliveryCheckout(pool);await migrateDeliveryCheckout(pool);
+ const [company,restaurant,group,product,second,owner,connection]=Array.from({length:7},randomUUID);
+ await pool.query("INSERT INTO companies VALUES($1,'Betrieb')",[company]);
+ await pool.query("INSERT INTO restaurants VALUES($1,$2,'Restaurant')",[restaurant,company]);
+ await pool.query("INSERT INTO categories VALUES($1,$2,'Speisen',true,1)",[group,restaurant]);
+ await pool.query("INSERT INTO products VALUES($1,$2,$3,'Artikel',NULL,1234,7,true,true,NULL),($4,$2,$3,'Zweiter Artikel',NULL,567,19,true,true,NULL)",[product,restaurant,group,second]);
+ await pool.query("INSERT INTO pos_deposit_rules VALUES($1,25,2,'Flasche',19)",[product]);
+ await pool.query("INSERT INTO users VALUES($1,$2,'owner','active',false)",[owner,company]);
+ await pool.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 day')",[owner,createHash('sha256').update('owner-fixture').digest('hex')]);
+ await pool.query("INSERT INTO delivery_mollie_connections VALUES($1,$2,'verified','org_fixture','pfl_fixture')",[company,connection]);
+ const settings={enabled:true,pickup:true,delivery:true,category:'essen',postcode:'10551',zones:['10551'],items:{},groups:{[group]:'both'},feeCents:100,deliveryTaxRate:19,minimumCents:1000,minutes:20};
+ await pool.query('INSERT INTO pos_delivery_catalog VALUES($1,$2,1)',[restaurant,settings]);
+ const cookie='ab'.repeat(32),email='buyer@example.test';
+ await pool.query("INSERT INTO storefront_customer_sessions VALUES($1,$2,now()+interval '1 day')",[createHash('sha256').update(cookie).digest('hex'),email]);
+ const input={requestId:randomUUID(),restaurantId:restaurant,mode:'delivery',postcode:'10551',items:[{id:product,qty:2}],expectedTotalCents:2668,
+  address:{recipient:'Käufer',street:'Stromstraße 56',city:'Berlin'},deliveryPoint:{latitude:0,longitude:0}};
+ const binding={kind:'mollie-oauth',status:'verified',sellerCompanyId:company,connectionId:connection,merchantId:'org_fixture',profileId:'pfl_fixture'};
+ let ready=true,status='open',createCount=0,lost=false,proofChange={};
+ const connections={configured:true,livePaymentReadiness:async()=>({providerPaymentReadiness:ready?'provider_ready':'not_confirmed'}),loadConnection:async()=>binding};
+ let runtime;
+ async function proof(id){const order=await runtime.store.loadApprovedOrder(id,'read');return {paymentId:'tr_'+id.replaceAll('-',''),status,mode:'live',merchantId:'org_fixture',amountCents:order.amountCents,currency:'EUR',
+  checkoutUrl:status==='paid'?null:'https://checkout.mollie.com/fixture',paidVerified:status==='paid',paidAt:'2026-12-15T12:00:00Z',...proofChange};}
+ const adapter={createPayment:async id=>{createCount++;if(lost)throw Error('NETWORK_LOST');return proof(id);},readPayment:proof,recoverPayment:proof};
+ runtime=createDeliveryCheckoutRuntime(pool,{connections,adapter,verifyAddress:async()=>({latitude:52.53,longitude:13.34})});
+ const release=createDeliveryOnlineRelease(pool,{connections,publicOrigin:'https://bringness.de'});
+ async function call(path,{body,method=body?'POST':'GET',headers={},customer=true,handler=runtime.handle,form=false}={}){
+  const req=Readable.from(body?[form?body:JSON.stringify(body)]:[]);Object.assign(req,{url:path,method,headers:{origin:'https://bringness.de',
+   ...(body?{'content-type':form?'application/x-www-form-urlencoded':'application/json'}:{}),...(customer?{cookie:'__Host-bringness-customer='+cookie}:{}),...headers}});
+  let result;const res={writeHead(status){result={status}},end(data){result.data=JSON.parse(data)}};
+  await handler(req,res);return result;
+ }
+ const ownerUrl='/api/v1/pos/delivery/online?restaurantId='+restaurant;
+ async function enable(){return call(ownerUrl,{method:'PUT',body:{active:true,revision:0,confirm:true},headers:{authorization:'Bearer owner-fixture'},handler:release});}
+ async function wake(id){await pool.query('UPDATE delivery_checkout_intents SET next_check_at=clock_timestamp() WHERE id=$1',[id]);}
+ return {pool,cleanup,input,runtime,release,call,enable,wake,ownerUrl,settings,restaurant,product,second,company,binding,cookie,email,
+  changes:value=>{if('ready'in value)ready=value.ready;if('status'in value)status=value.status;if('lost'in value)lost=value.lost;if('proof'in value)proofChange=value.proof;},creates:()=>createCount};
+}
+
+test('merchant activation is explicit, provider-gated, tenant-bound and revision checked',async()=>{
+ const f=await fixture();try{
+  assert.equal((await f.call(f.ownerUrl,{handler:f.release,customer:false})).status,401);
+  f.changes({ready:false});assert.equal((await f.enable()).status,409);
+  f.changes({ready:true});const active=await f.enable();assert.equal(active.status,200);assert.equal(active.data.active,true);
+  assert.equal((await f.enable()).status,409);
+  assert.equal((await f.call(f.ownerUrl,{handler:f.release,method:'PUT',body:{active:false,revision:1,confirm:true},headers:{authorization:'Bearer owner-fixture',origin:'https://evil.example'}})).status,403);
+  const disabled=await f.call(f.ownerUrl,{handler:f.release,method:'PUT',body:{active:false,revision:1,confirm:true},headers:{authorization:'Bearer owner-fixture'}});
+  assert.equal(disabled.data.active,false);assert.equal(disabled.data.revision,2);
+ }finally{await f.cleanup();}
+});
+
+test('real checkout creates one provider payment and atomically posts order, payment, receipt and zero commission',async()=>{
+ const f=await fixture();try{
+  assert.equal((await f.call('/api/v1/delivery-portal/checkout',{body:f.input})).status,409);
+  await f.enable();
+  assert.equal((await f.call('/api/v1/delivery-portal/checkout',{body:f.input,customer:false})).status,401);
+  const created=await f.call('/api/v1/delivery-portal/checkout',{body:f.input});
+  assert.equal(created.status,200);assert.equal(created.data.status,'open');assert.match(created.data.checkoutUrl,/checkout.mollie.com/);
+  const id=created.data.intentId;
+  const repeat=await f.call('/api/v1/delivery-portal/checkout',{body:f.input});assert.equal(repeat.data.intentId,id);assert.equal(f.creates(),1);
+  assert.equal((await f.call('/api/v1/delivery-portal/checkout',{body:{...f.input,expectedTotalCents:1}})).status,409);
+  const newKey=await f.call('/api/v1/delivery-portal/checkout',{body:{...f.input,requestId:randomUUID()}});
+  assert.equal(newKey.status,409);assert.equal(newKey.data.resumeIntentId,id);assert.equal(f.creates(),1);
+  const ledger=(await f.pool.query('SELECT snapshot FROM delivery_commission_orders WHERE order_id=$1',[id])).rows[0];
+  assert.equal(ledger.snapshot.rateBps,0);assert.equal(ledger.snapshot.goodsNetCents,2307);
+  f.changes({status:'paid'});
+  const notify=await f.call('/api/v1/delivery-portal/payment-notification',{body:'id=tr_'+id.replaceAll('-',''),form:true,customer:false});assert.equal(notify.status,200);
+  const paid=await f.call('/api/v1/delivery-portal/payment-status',{headers:{authorization:'Bearer '+id}});
+  assert.equal(paid.data.status,'paid');assert.equal(paid.data.orderId,id);
+  assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM orders')).rows[0].n,1);
+  assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM payments')).rows[0].n,1);
+  assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM receipts')).rows[0].n,1);
+  assert.equal((await f.pool.query('SELECT sum(unit_price_cents*quantity)::int AS n FROM order_items')).rows[0].n,2668);
+  assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM delivery_commission_entries')).rows[0].n,0);
+  assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM delivery_commission_collections')).rows[0].n,0);
+  await f.wake(id);await f.runtime.reconcile(id);
+  assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM receipts')).rows[0].n,1);
+  const path='/api/v1/pos/delivery-orders/'+id+'/fulfillment';
+  assert.equal((await f.call(path,{body:{status:'details'},headers:{authorization:'Bearer owner-fixture'}})).status,400);
+  const detail=await f.call(path.replace('/fulfillment',''),{headers:{authorization:'Bearer owner-fixture'}});assert.equal(detail.data.address.street,'Stromstraße 56');
+  assert.equal((await f.call(path,{body:{status:'complete'},headers:{authorization:'Bearer owner-fixture'}})).status,409);
+  assert.equal((await f.call(path,{body:{status:'ready'},headers:{authorization:'Bearer owner-fixture'}})).status,200);
+  assert.equal((await f.call(path,{body:{status:'complete'},headers:{authorization:'Bearer owner-fixture'}})).status,200);
+  assert.equal((await f.runtime.store.status(id,f.email)).fulfillmentStatus,'delivered');
+  await assert.rejects(f.runtime.store.status(id,'other@example.test'),/nicht gefunden/);
+ }finally{await f.cleanup();}
+});
+
+test('lost creation response recovers the existing payment, including after its idempotency window, without creating again',async()=>{
+ const f=await fixture();try{
+  await f.enable();f.changes({lost:true});
+  const first=await f.call('/api/v1/delivery-portal/checkout',{body:f.input});assert.equal(first.data.status,'uncertain');assert.equal(f.creates(),1);
+  const id=first.data.intentId;
+  await f.pool.query("UPDATE delivery_checkout_intents SET created_at=clock_timestamp()-interval '2 hours',next_check_at=clock_timestamp() WHERE id=$1",[id]);
+  f.changes({status:'paid'});await f.runtime.reconcile(id);
+  assert.equal((await f.runtime.store.status(id,f.email)).status,'paid');assert.equal(f.creates(),1);
+ }finally{await f.cleanup();}
+});
+
+test('failed finalization rolls back all sale rows and remains recoverable with the original provider payment',async()=>{
+ const f=await fixture();try{
+  await f.enable();f.changes({status:'paid'});
+  await f.pool.query('ALTER TABLE receipts ADD CONSTRAINT force_checkout_rollback CHECK(false) NOT VALID');
+  const first=await f.call('/api/v1/delivery-portal/checkout',{body:f.input});const id=first.data.intentId;
+  assert.equal(first.data.status,'uncertain');
+  for(const table of ['orders','order_items','payments','receipts'])assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM '+table)).rows[0].n,0);
+  await f.pool.query('ALTER TABLE receipts DROP CONSTRAINT force_checkout_rollback');await f.wake(id);await f.runtime.reconcile(id);
+  assert.equal((await f.runtime.store.status(id,f.email)).status,'paid');assert.equal(f.creates(),1);
+ }finally{await f.cleanup();}
+});
+
+test('server quote handles mixed VAT and deposits and rejects price, stock, radius and fee-tax mismatches',async()=>{
+ const f=await fixture();try{
+  await f.enable();const input=deliveryCheckoutInput({...f.input,items:[...f.input.items,{id:f.second,qty:1}],expectedTotalCents:3235});
+  const db=await f.pool.connect();try{await db.query('BEGIN');const quote=await quoteDeliveryCheckout(db,input);assert.equal(quote.goodsNetCents,2783);assert.equal(quote.totalCents,3235);await db.query('ROLLBACK');}finally{db.release();}
+  await f.pool.query("UPDATE products SET ai_stock_available=false WHERE id=$1",[f.product]);
+  assert.equal((await f.call('/api/v1/delivery-portal/checkout',{body:f.input})).status,409);
+  await f.pool.query("UPDATE products SET ai_stock_available=true WHERE id=$1",[f.product]);
+  await f.pool.query('UPDATE pos_delivery_catalog SET settings=$2 WHERE restaurant_id=$1',[f.restaurant,{...f.settings,deliveryTaxRate:null}]);
+  assert.equal((await f.call('/api/v1/delivery-portal/checkout',{body:f.input})).status,409);
+  await f.pool.query('UPDATE pos_delivery_catalog SET settings=$2 WHERE restaurant_id=$1',[f.restaurant,{...f.settings,deliveryArea:{latitude:50,longitude:10,radiusKm:1}}]);
+  assert.equal((await f.call('/api/v1/delivery-portal/checkout',{body:f.input})).status,409);
+  assert.equal(f.creates(),0);
+ }finally{await f.cleanup();}
+});
+
+test('mismatched provider proof cannot create a paid sale',async()=>{
+ const f=await fixture();try{
+  await f.enable();f.changes({status:'paid',proof:{amountCents:1}});
+  const result=await f.call('/api/v1/delivery-portal/checkout',{body:f.input});assert.equal(result.data.status,'uncertain');
+  assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM orders')).rows[0].n,0);
+ }finally{await f.cleanup();}
+});
+
+test('PostgreSQL duplicate checkout requests claim one creation',{skip:!process.env.DELIVERY_COMMISSION_TEST_DATABASE_URL},async()=>{
+ const f=await fixture();try{
+  await f.enable();const results=await Promise.all([f.call('/api/v1/delivery-portal/checkout',{body:f.input}),f.call('/api/v1/delivery-portal/checkout',{body:f.input})]);
+  assert(results.every(r=>r.status===200));assert.equal(results[0].data.intentId,results[1].data.intentId);assert.equal(f.creates(),1);
+ }finally{await f.cleanup();}
+});

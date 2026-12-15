@@ -9,7 +9,7 @@ const money=cents=>({currency:'EUR',value:`${BigInt(cents)/100n}.${String(BigInt
 // Server-only preparation. NOT mounted by the application. The caller must
 // durably reserve the order before create, record provider identity, and
 // reconcile an ambiguous result before retrying. No platform-key fallback.
-export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnection,withAccessToken,publicOrigin,fetcher=globalThis.fetch}={}){
+export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnection,withAccessToken,publicOrigin,fetcher=globalThis.fetch,delivery=false}={}){
  if([loadApprovedOrder,loadConnection,withAccessToken,fetcher].some(f=>typeof f!=='function'))fail('LIVE_CONFIG_REQUIRED');
  const origin=new URL(publicOrigin);
  if(origin.protocol!=='https:'||origin.origin!==publicOrigin||origin.username||origin.password)fail('LIVE_ORIGIN_INVALID');
@@ -33,7 +33,9 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
     providerEuroCents(raw.amount)!==o.amountCents||(raw.amountRefunded&&providerEuroCents(raw.amountRefunded)!==0)||(raw.amountChargedBack&&providerEuroCents(raw.amountChargedBack)!==0))fail('LIVE_PAYMENT_MISMATCH');
   const checkoutUrl=['open','pending','authorized'].includes(raw.status)?raw._links?.checkout?.href:null;
   if(checkoutUrl!==null&&!safeCheckoutUrl(checkoutUrl))fail('LIVE_CHECKOUT_INVALID');
+  if(raw.status==='paid'&&(typeof raw.paidAt!=='string'||!Number.isFinite(Date.parse(raw.paidAt))))fail('LIVE_PAID_TIME_MISSING');
   return {paymentId:raw.id,status:raw.status,mode:'live',merchantId:o.merchantId,amountCents:o.amountCents,currency:'EUR',checkoutUrl,
+   ...(raw.status==='paid'?{paidAt:new Date(raw.paidAt).toISOString()}:{}),
    paidVerified:raw.status==='paid',payoutVerified:false};
  }
  async function using(o,operation,fn){
@@ -63,8 +65,8 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    if(o.state!=='creating'||o.providerPaymentId)fail('LIVE_CREATION_NOT_RESERVED');
    return using(o,'create',async request=>proof(await request('payments',{
     amount:money(o.amountCents),description:'Bringness Bestellung '+o.id,profileId:o.profileId,testmode:false,sequenceType:'oneoff',
-    redirectUrl:origin.origin+'/shop/merchant-payment-return.html?orderId='+encodeURIComponent(o.id),
-    webhookUrl:origin.origin+'/api/v1/shop/merchant-live-payment-notification',
+    redirectUrl:delivery?origin.origin+'/bestellen/?'+new URLSearchParams({restaurant:o.restaurantId,postcode:o.postcode,mode:o.fulfilment,category:'essen'})+'#onlinezahlung='+o.intentId:origin.origin+'/shop/merchant-payment-return.html?orderId='+encodeURIComponent(o.id),
+    webhookUrl:origin.origin+(delivery?'/api/v1/delivery-portal/payment-notification':'/api/v1/shop/merchant-live-payment-notification'),
     metadata:{bringnessOrderId:o.id,bringnessIntentId:o.intentId,bringnessMerchantCompanyId:o.companyId}
    },'merchant-live:'+o.intentId),o));
   },
@@ -72,6 +74,29 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    const o=await orderFor(orderId,'read');
    if(!paymentId(o.providerPaymentId))fail('LIVE_PAYMENT_ID_REQUIRED');
    return using(o,'read',async request=>proof(await request('payments/'+o.providerPaymentId+'?testmode=false'),o,o.providerPaymentId));
+  },
+  async recoverPayment(orderId){
+   const o=await orderFor(orderId,'read');
+   if(o.providerPaymentId)return this.readPayment(orderId);
+   // Read-only, bounded recovery. Never repeat a creation POST after a lost
+   // response: provider idempotency keys expire and are not a durable lock.
+   return using(o,'read',async request=>{
+    let from;const matches=new Map();
+    for(let page=0;page<4;page++){
+     const params=new URLSearchParams({profileId:o.profileId,testmode:'false',limit:'250',...(from?{from}: {})});
+     const result=await request('payments?'+params),payments=result?._embedded?.payments;
+     if(!Array.isArray(payments))fail('LIVE_RECOVERY_UNCERTAIN');
+     for(const raw of payments)if(raw.metadata?.bringnessIntentId===o.intentId)matches.set(raw.id,proof(raw,o));
+     const next=result._links?.next?.href;
+     if(!next)break;
+     let url;try{url=new URL(next);}catch{fail('LIVE_RECOVERY_UNCERTAIN');}
+     const nextFrom=url.searchParams.get('from');
+     if(url.origin!=='https://api.mollie.com'||url.pathname!=='/v2/payments'||!paymentId(nextFrom)||nextFrom===from)fail('LIVE_RECOVERY_UNCERTAIN');
+     from=nextFrom;
+    }
+    if(matches.size>1)fail('LIVE_MULTIPLE_PAYMENTS');
+    return [...matches.values()][0]??null;
+   });
   }
  });
 }
