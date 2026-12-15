@@ -78,6 +78,7 @@ import {createPlatformAiGateway} from "./platform-ai-gateway.js";
 import {createMerchantTrialHandler,migrateMerchantTrial} from './merchant-trial.js';
 import { handlePlatformControl } from "./platform-control.js";
 import { handlePosDeliveryCatalog, migratePosDeliveryCatalog } from "./pos-delivery-catalog.js";
+import {migrateDeliveryCommissionLedger} from './delivery-commission-ledger.js';
 import {handleDeliveryCommission,migrateDeliveryCommission} from "./delivery-commission.js";
 import { createPosAdminOverview } from "./pos-admin-overview.js";
 import {createProductPhotos} from "./product-photos.js";
@@ -348,7 +349,7 @@ async function migrateWithRetry(){
       await migratePosSetup(platformGatewayPool);
       await migratePlaceTerminology(platformGatewayPool);
       await migratePosDiagnosticReports(platformGatewayPool);
-      if (appMode !== 'ai') { await migratePosDeliveryCatalog(platformGatewayPool); await migrateDeliveryCommission(platformGatewayPool); }
+      if (appMode !== 'ai') { await migratePosDeliveryCatalog(platformGatewayPool); await migrateDeliveryCommission(platformGatewayPool); await migrateDeliveryCommissionLedger(platformGatewayPool); }
       await cleanupPosDiagnosticReports(platformGatewayPool);
       setInterval(()=>cleanupPosDiagnosticReports(platformGatewayPool).catch(()=>{}),3600000).unref();
       setInterval(()=>cleanupRemoteSupport(platformGatewayPool).catch(()=>{}),30000).unref();
