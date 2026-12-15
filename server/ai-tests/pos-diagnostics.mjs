@@ -34,9 +34,11 @@ function fixture(){const w=new JSDOM(html,{url:'https://pos.test/pos/?token=neve
   w.fetch=async()=>({ok:false,status:403,json:async()=>({error:'Keine Freigabe',code:'business-rule',retryAfter:42})});
   await assert.rejects(w.api('/products/private-id'),e=>e.status===403&&e.code==='business-rule'&&e.retryAfter===42&&e.diagnosticCode==='POS-LOAD-ACCESS');
   w.fetch=async()=>({ok:true,status:200,json:async()=>null});await assert.rejects(w.api('/bootstrap'),/POS-LOAD-RESPONSE/);
+  let restored=0;w.addEventListener('bringness:pos-restored',()=>restored++);
   w.bnPosDiagnostics.clear();w.fetch=async()=>({ok:true,status:200,json:async()=>({status:'bad',database:'bad'})});await w.checkConnection();assert.match(el('posDiagnostic').textContent,/POS-CONNECTION-SERVER/);
   w.fetch=async()=>({ok:true,status:200,json:async()=>({status:'ok',database:'ok'})});await w.checkConnection();assert.equal(el('posDiagnostic'),null,'recovered connection no longer shows obsolete error');
   w.bnPosDiagnostics.report('LOAD','SERVER');await w.checkConnection();assert.match(el('posDiagnostic').textContent,/POS-LOAD-SERVER/,'health recovery preserves unrelated error');w.bnPosDiagnostics.clear();
+  assert.equal(restored,1,'only a transition to healthy triggers receipt recovery');
   let checks=0;w.fetch=async()=>{if(++checks===1)throw new w.DOMException('timeout','AbortError');return {ok:true,status:200,json:async()=>({status:'ok',database:'ok'})}};await w.checkConnection();assert.equal(checks,2);assert.equal(el('posDiagnostic'),null,'transient health timeout is retried');
   const error=new w.Error('Original');error.commandId='private-order';error.pending=true;const decorated=w.bnPosDiagnostics.decorate(error,'SAVE');assert.equal(decorated,error);assert.equal(decorated.commandId,'private-order');assert(decorated.pending);assert.equal(w.bnPosDiagnostics.decorate(error,'LOAD'),error);assert.equal(error.message.match(/POS-/g).length,1);
   w.bnPosDiagnostics.report('private-path','secret-token');assert.match(el('posDiagnostic').textContent,/POS-LOAD-FAILED/);assert(!el('posDiagnostic').textContent.includes('secret'));

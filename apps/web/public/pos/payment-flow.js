@@ -82,7 +82,10 @@
     method.hidden=false;
     const basket=button.closest('.basket');if(basket)basket.hidden=false;
     button.onclick=()=>completeSale();
-    window.addEventListener('online',()=>completeSale(true));
+    window.addEventListener('bringness:pos-restored',()=>completeSale(true));
+    window.addEventListener('online',()=>{
+      if(typeof window.checkConnection!=='function')void completeSale(true);
+    });
     method.addEventListener('change',window.bnRefreshPaymentState);window.bnRefreshPaymentState();
   }
   document.readyState==='loading'?document.addEventListener('DOMContentLoaded',bind):bind();

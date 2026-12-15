@@ -1069,7 +1069,7 @@ test('cash reconnect looks up the original receipt without another sale',async()
  try{
   await f.page.click('#pay');
   await f.page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('ungeklärt'));
-  await f.page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await f.page.evaluate(()=>window.dispatchEvent(new Event('bringness:pos-restored')));
   await f.page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('Verkauf gespeichert'));
   assert.deepEqual(calls.map(c=>c.path),['/api/v1/orders/checkout','/api/v1/orders/checkout/status']);
   assert.deepEqual(calls[0].body,calls[1].body);
