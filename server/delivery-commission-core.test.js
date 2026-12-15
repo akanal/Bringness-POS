@@ -58,6 +58,7 @@ test('cent rounding remains consistent across many refund increments',()=>{
 test('cash statements use Berlin payment month and isolate restaurants',()=>{
   assert.equal(month('2026-12-31T23:30:00Z'),'2027-01');
   assert.equal(month('2026-06-30T22:30:00Z'),'2026-07');
+  assert.throws(()=>month('2026-12-31T23:30:00'));
   const cash=balance(snapshot(input),{...payment,method:'cash'});
   const credit=balance(snapshot({...input,orderId:'20000000-0000-4000-8000-000000000002'}),
     {...payment,method:'cash',status:'cancelled',collectedNetCents:500});
