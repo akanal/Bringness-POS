@@ -49,7 +49,1053 @@
     'Shop suchen':['Find a shop','Mağaza ara','ابحث عن متجر','Szukaj sklepu','Найти магазин','Знайти магазин','Rechercher une boutique','Buscar tienda','Cerca negozio','جستجوی فروشگاه','Tìm cửa hàng'],
     'Shopname':['Shop name','Mağaza adı','اسم المتجر','Nazwa sklepu','Название магазина','Назва магазину','Nom de la boutique','Nombre de tienda','Nome negozio','نام فروشگاه','Tên cửa hàng']
   });
+  Object.assign(additions, {
+  "Davon MwSt. auf Artikel": [
+    "VAT on items included",
+    "Ürünlere dahil KDV",
+    "منها ضريبة المنتجات",
+    "W tym VAT od produktów",
+    "В том числе НДС на товары",
+    "У тому числі ПДВ на товари",
+    "Dont TVA sur articles",
+    "IVA de artículos incluido",
+    "Di cui IVA sugli articoli",
+    "شامل مالیات کالاها",
+    "Trong đó VAT sản phẩm"
+  ],
+  "Liefer-PLZ": [
+    "Delivery postcode",
+    "Teslimat posta kodu",
+    "الرمز البريدي للتوصيل",
+    "Kod pocztowy dostawy",
+    "Индекс доставки",
+    "Індекс доставки",
+    "Code postal de livraison",
+    "Código postal de entrega",
+    "CAP di consegna",
+    "کد پستی تحویل",
+    "Mã bưu chính giao hàng"
+  ],
+  "Abhol-PLZ": [
+    "Collection postcode",
+    "Teslim alma posta kodu",
+    "الرمز البريدي للاستلام",
+    "Kod pocztowy odbioru",
+    "Индекс самовывоза",
+    "Індекс самовивозу",
+    "Code postal de retrait",
+    "Código postal de recogida",
+    "CAP di ritiro",
+    "کد پستی دریافت",
+    "Mã bưu chính nhận hàng"
+  ],
+  "inkl. MwSt.": [
+    "incl. VAT",
+    "KDV dahil",
+    "شامل الضريبة",
+    "z VAT",
+    "с НДС",
+    "з ПДВ",
+    "TVA incluse",
+    "IVA incluido",
+    "IVA inclusa",
+    "با مالیات",
+    "gồm VAT"
+  ],
+  "Deine Testbestellung ist bestätigt!": [
+    "Your test order is confirmed!",
+    "Test siparişin onaylandı!",
+    "تم تأكيد طلبك التجريبي!",
+    "Twoje zamówienie testowe zostało potwierdzone!",
+    "Ваш тестовый заказ подтверждён!",
+    "Ваше тестове замовлення підтверджено!",
+    "Votre commande test est confirmée !",
+    "¡Tu pedido de prueba está confirmado!",
+    "Il tuo ordine di prova è confermato!",
+    "سفارش آزمایشی شما تأیید شد!",
+    "Đơn thử nghiệm của bạn đã được xác nhận!"
+  ],
+  "Testbestellung eingegangen": [
+    "Test order received",
+    "Test siparişi alındı",
+    "تم استلام الطلب التجريبي",
+    "Otrzymano zamówienie testowe",
+    "Тестовый заказ получен",
+    "Тестове замовлення отримано",
+    "Commande test reçue",
+    "Pedido de prueba recibido",
+    "Ordine di prova ricevuto",
+    "سفارش آزمایشی دریافت شد",
+    "Đã nhận đơn thử nghiệm"
+  ],
+  "Artikelübersicht nicht verfügbar.": [
+    "Item overview unavailable.",
+    "Ürün özeti mevcut değil.",
+    "ملخص المنتجات غير متاح.",
+    "Podsumowanie produktów niedostępne.",
+    "Список товаров недоступен.",
+    "Список товарів недоступний.",
+    "Récapitulatif des articles indisponible.",
+    "Resumen de artículos no disponible.",
+    "Riepilogo articoli non disponibile.",
+    "خلاصه کالاها در دسترس نیست.",
+    "Không có tổng quan sản phẩm."
+  ],
+  "Testbestellwert": [
+    "Test order total",
+    "Test siparişi toplamı",
+    "إجمالي الطلب التجريبي",
+    "Wartość zamówienia testowego",
+    "Сумма тестового заказа",
+    "Сума тестового замовлення",
+    "Total de la commande test",
+    "Total del pedido de prueba",
+    "Totale ordine di prova",
+    "مبلغ سفارش آزمایشی",
+    "Tổng đơn thử nghiệm"
+  ],
+  "Testbetrieb": [
+    "Test mode",
+    "Test modu",
+    "وضع تجريبي",
+    "Tryb testowy",
+    "Тестовый режим",
+    "Тестовий режим",
+    "Mode test",
+    "Modo de prueba",
+    "Modalità test",
+    "حالت آزمایشی",
+    "Chế độ thử nghiệm"
+  ],
+  "Zahlung derzeit nicht abrufbar.": [
+    "Payment status currently unavailable.",
+    "Ödeme durumu şu anda alınamıyor.",
+    "حالة الدفع غير متاحة حاليًا.",
+    "Status płatności obecnie niedostępny.",
+    "Статус оплаты пока недоступен.",
+    "Статус оплати наразі недоступний.",
+    "Statut du paiement actuellement indisponible.",
+    "Estado del pago no disponible actualmente.",
+    "Stato del pagamento al momento non disponibile.",
+    "وضعیت پرداخت در حال حاضر در دسترس نیست.",
+    "Hiện không lấy được trạng thái thanh toán."
+  ],
+  "Online bezahlt": [
+    "Paid online",
+    "Çevrimiçi ödendi",
+    "مدفوع عبر الإنترنت",
+    "Zapłacono online",
+    "Оплачено онлайн",
+    "Сплачено онлайн",
+    "Payé en ligne",
+    "Pagado en línea",
+    "Pagato online",
+    "پرداخت آنلاین شد",
+    "Đã thanh toán trực tuyến"
+  ],
+  "Bestellungen werden geladen …": [
+    "Loading orders …",
+    "Siparişler yükleniyor …",
+    "جارٍ تحميل الطلبات …",
+    "Ładowanie zamówień …",
+    "Загрузка заказов …",
+    "Завантаження замовлень …",
+    "Chargement des commandes …",
+    "Cargando pedidos …",
+    "Caricamento ordini …",
+    "در حال بارگذاری سفارش‌ها …",
+    "Đang tải đơn hàng …"
+  ],
+  "Hier gibt es noch keine Bestellungen.": [
+    "No orders yet.",
+    "Henüz sipariş yok.",
+    "لا توجد طلبات حتى الآن.",
+    "Nie ma jeszcze zamówień.",
+    "Заказов пока нет.",
+    "Замовлень поки немає.",
+    "Aucune commande pour le moment.",
+    "Todavía no hay pedidos.",
+    "Non ci sono ancora ordini.",
+    "هنوز سفارشی وجود ندارد.",
+    "Chưa có đơn hàng."
+  ],
+  "Keine passenden Artikel gefunden.": [
+    "No matching items found.",
+    "Uygun ürün bulunamadı.",
+    "لم يتم العثور على منتجات مطابقة.",
+    "Nie znaleziono pasujących produktów.",
+    "Подходящие товары не найдены.",
+    "Відповідні товари не знайдено.",
+    "Aucun article correspondant.",
+    "No se encontraron artículos coincidentes.",
+    "Nessun articolo corrispondente.",
+    "کالای مطابق یافت نشد.",
+    "Không tìm thấy sản phẩm phù hợp."
+  ]
+});
+  // Shared interface labels for storefront, checkout, confirmation and account dialogs.
+  Object.assign(additions, {
+  "Speisekarte": [
+    "Menu",
+    "Menü",
+    "قائمة الطعام",
+    "Menu",
+    "Меню",
+    "Меню",
+    "Menu",
+    "Menú",
+    "Menù",
+    "منو",
+    "Thực đơn"
+  ],
+  "Sortiment": [
+    "Product range",
+    "Ürün çeşitleri",
+    "المنتجات",
+    "Asortyment",
+    "Ассортимент",
+    "Асортимент",
+    "Assortiment",
+    "Catálogo",
+    "Assortimento",
+    "محصولات",
+    "Danh mục sản phẩm"
+  ],
+  "Shop als Favorit speichern": [
+    "Save shop as favourite",
+    "Mağazayı favorilere ekle",
+    "حفظ المتجر في المفضلة",
+    "Dodaj sklep do ulubionych",
+    "Добавить магазин в избранное",
+    "Додати магазин до обраного",
+    "Ajouter la boutique aux favoris",
+    "Guardar tienda en favoritos",
+    "Salva negozio nei preferiti",
+    "ذخیره فروشگاه در علاقه‌مندی‌ها",
+    "Lưu cửa hàng vào yêu thích"
+  ],
+  "Im Shop suchen": [
+    "Search this shop",
+    "Mağazada ara",
+    "ابحث في المتجر",
+    "Szukaj w sklepie",
+    "Поиск в магазине",
+    "Пошук у магазині",
+    "Rechercher dans la boutique",
+    "Buscar en la tienda",
+    "Cerca nel negozio",
+    "جستجو در فروشگاه",
+    "Tìm trong cửa hàng"
+  ],
+  "Im Sortiment suchen …": [
+    "Search products …",
+    "Ürünlerde ara …",
+    "ابحث في المنتجات …",
+    "Szukaj produktów …",
+    "Искать товары …",
+    "Шукати товари …",
+    "Rechercher des produits …",
+    "Buscar productos …",
+    "Cerca prodotti …",
+    "جستجوی محصولات …",
+    "Tìm sản phẩm …"
+  ],
+  "Gericht oder Artikel suchen": [
+    "Search dishes or items",
+    "Yemek veya ürün ara",
+    "ابحث عن طبق أو منتج",
+    "Szukaj dania lub produktu",
+    "Поиск блюда или товара",
+    "Пошук страви або товару",
+    "Rechercher un plat ou un article",
+    "Buscar plato o artículo",
+    "Cerca piatto o articolo",
+    "جستجوی غذا یا کالا",
+    "Tìm món ăn hoặc sản phẩm"
+  ],
+  "Liste": [
+    "List",
+    "Liste",
+    "قائمة",
+    "Lista",
+    "Список",
+    "Список",
+    "Liste",
+    "Lista",
+    "Elenco",
+    "فهرست",
+    "Danh sách"
+  ],
+  "Kacheln": [
+    "Grid",
+    "Izgara",
+    "شبكة",
+    "Siatka",
+    "Плитки",
+    "Плитки",
+    "Grille",
+    "Cuadrícula",
+    "Griglia",
+    "شبکه",
+    "Lưới"
+  ],
+  "Alle": [
+    "All",
+    "Tümü",
+    "الكل",
+    "Wszystkie",
+    "Все",
+    "Усі",
+    "Tous",
+    "Todos",
+    "Tutti",
+    "همه",
+    "Tất cả"
+  ],
+  "In den Warenkorb": [
+    "Add to basket",
+    "Sepete ekle",
+    "أضف إلى السلة",
+    "Dodaj do koszyka",
+    "В корзину",
+    "До кошика",
+    "Ajouter au panier",
+    "Añadir a la cesta",
+    "Aggiungi al carrello",
+    "افزودن به سبد",
+    "Thêm vào giỏ"
+  ],
+  "Dein Warenkorb ist noch leer.": [
+    "Your basket is empty.",
+    "Sepetin henüz boş.",
+    "سلتك فارغة.",
+    "Twój koszyk jest pusty.",
+    "Ваша корзина пуста.",
+    "Ваш кошик порожній.",
+    "Votre panier est vide.",
+    "Tu cesta está vacía.",
+    "Il tuo carrello è vuoto.",
+    "سبد خرید شما خالی است.",
+    "Giỏ hàng của bạn đang trống."
+  ],
+  "Lege Artikel aus unserem Sortiment in den Warenkorb.": [
+    "Add items from our range to your basket.",
+    "Ürünlerimizi sepetine ekle.",
+    "أضف منتجاتنا إلى سلتك.",
+    "Dodaj produkty z naszego asortymentu do koszyka.",
+    "Добавьте товары из нашего ассортимента в корзину.",
+    "Додайте товари з нашого асортименту до кошика.",
+    "Ajoutez nos articles à votre panier.",
+    "Añade artículos de nuestro catálogo a tu cesta.",
+    "Aggiungi articoli del nostro assortimento al carrello.",
+    "محصولات ما را به سبد خرید اضافه کنید.",
+    "Thêm sản phẩm của chúng tôi vào giỏ hàng."
+  ],
+  "Bestellübersicht": [
+    "Order overview",
+    "Sipariş özeti",
+    "ملخص الطلب",
+    "Podsumowanie zamówienia",
+    "Обзор заказа",
+    "Огляд замовлення",
+    "Récapitulatif de commande",
+    "Resumen del pedido",
+    "Riepilogo ordine",
+    "خلاصه سفارش",
+    "Tổng quan đơn hàng"
+  ],
+  "Deine Bestellung im Überblick": [
+    "Your order at a glance",
+    "Siparişine genel bakış",
+    "نظرة عامة على طلبك",
+    "Twoje zamówienie w skrócie",
+    "Ваш заказ",
+    "Ваше замовлення",
+    "Votre commande en un coup d’œil",
+    "Tu pedido de un vistazo",
+    "Il tuo ordine in breve",
+    "نمای کلی سفارش شما",
+    "Tóm tắt đơn hàng của bạn"
+  ],
+  "Deine Artikel": [
+    "Your items",
+    "Ürünlerin",
+    "منتجاتك",
+    "Twoje produkty",
+    "Ваши товары",
+    "Ваші товари",
+    "Vos articles",
+    "Tus artículos",
+    "I tuoi articoli",
+    "محصولات شما",
+    "Sản phẩm của bạn"
+  ],
+  "Warenkorb bearbeiten": [
+    "Edit basket",
+    "Sepeti düzenle",
+    "تعديل السلة",
+    "Edytuj koszyk",
+    "Изменить корзину",
+    "Редагувати кошик",
+    "Modifier le panier",
+    "Editar cesta",
+    "Modifica carrello",
+    "ویرایش سبد خرید",
+    "Sửa giỏ hàng"
+  ],
+  "Lieferadresse": [
+    "Delivery address",
+    "Teslimat adresi",
+    "عنوان التوصيل",
+    "Adres dostawy",
+    "Адрес доставки",
+    "Адреса доставки",
+    "Adresse de livraison",
+    "Dirección de entrega",
+    "Indirizzo di consegna",
+    "نشانی تحویل",
+    "Địa chỉ giao hàng"
+  ],
+  "Abholadresse": [
+    "Collection address",
+    "Teslim alma adresi",
+    "عنوان الاستلام",
+    "Adres odbioru",
+    "Адрес самовывоза",
+    "Адреса самовивозу",
+    "Adresse de retrait",
+    "Dirección de recogida",
+    "Indirizzo di ritiro",
+    "نشانی دریافت",
+    "Địa chỉ nhận hàng"
+  ],
+  "Ändern": [
+    "Change",
+    "Değiştir",
+    "تغيير",
+    "Zmień",
+    "Изменить",
+    "Змінити",
+    "Modifier",
+    "Cambiar",
+    "Modifica",
+    "تغییر",
+    "Thay đổi"
+  ],
+  "Zahlungsart": [
+    "Payment method",
+    "Ödeme yöntemi",
+    "طريقة الدفع",
+    "Metoda płatności",
+    "Способ оплаты",
+    "Спосіб оплати",
+    "Mode de paiement",
+    "Método de pago",
+    "Metodo di pagamento",
+    "روش پرداخت",
+    "Phương thức thanh toán"
+  ],
+  "Bestätigen": [
+    "Confirm",
+    "Onayla",
+    "تأكيد",
+    "Potwierdź",
+    "Подтвердить",
+    "Підтвердити",
+    "Confirmer",
+    "Confirmar",
+    "Conferma",
+    "تأیید",
+    "Xác nhận"
+  ],
+  "Bestätigung": [
+    "Confirmation",
+    "Onay",
+    "تأكيد",
+    "Potwierdzenie",
+    "Подтверждение",
+    "Підтвердження",
+    "Confirmation",
+    "Confirmación",
+    "Conferma",
+    "تأیید",
+    "Xác nhận"
+  ],
+  "Zwischensumme": [
+    "Subtotal",
+    "Ara toplam",
+    "المجموع الفرعي",
+    "Suma częściowa",
+    "Промежуточный итог",
+    "Проміжна сума",
+    "Sous-total",
+    "Subtotal",
+    "Subtotale",
+    "جمع جزء",
+    "Tạm tính"
+  ],
+  "Pfand": [
+    "Deposit",
+    "Depozito",
+    "وديعة",
+    "Kaucja",
+    "Залог",
+    "Застава",
+    "Consigne",
+    "Depósito",
+    "Deposito",
+    "ودیعه",
+    "Tiền đặt cọc"
+  ],
+  "Gesamtbetrag (inkl. MwSt.)": [
+    "Total (incl. VAT)",
+    "Toplam (KDV dahil)",
+    "الإجمالي (شامل الضريبة)",
+    "Łącznie (z VAT)",
+    "Итого (с НДС)",
+    "Разом (з ПДВ)",
+    "Total (TVA incluse)",
+    "Total (IVA incluido)",
+    "Totale (IVA inclusa)",
+    "مبلغ کل (با مالیات)",
+    "Tổng tiền (gồm VAT)"
+  ],
+  "Nicht verfügbar": [
+    "Unavailable",
+    "Mevcut değil",
+    "غير متاح",
+    "Niedostępne",
+    "Недоступно",
+    "Недоступно",
+    "Indisponible",
+    "No disponible",
+    "Non disponibile",
+    "در دسترس نیست",
+    "Không khả dụng"
+  ],
+  "Jetzt zahlungspflichtig bestellen": [
+    "Place order with obligation to pay",
+    "Ödeme yükümlülüğüyle sipariş ver",
+    "اطلب الآن مع الالتزام بالدفع",
+    "Zamów z obowiązkiem zapłaty",
+    "Заказать с обязательством оплаты",
+    "Замовити із зобов’язанням оплати",
+    "Commander avec obligation de paiement",
+    "Pedir con obligación de pago",
+    "Ordina con obbligo di pagamento",
+    "ثبت سفارش با تعهد پرداخت",
+    "Đặt hàng có nghĩa vụ thanh toán"
+  ],
+  "Testbestellung bestätigen": [
+    "Confirm test order",
+    "Test siparişini onayla",
+    "تأكيد الطلب التجريبي",
+    "Potwierdź zamówienie testowe",
+    "Подтвердить тестовый заказ",
+    "Підтвердити тестове замовлення",
+    "Confirmer la commande test",
+    "Confirmar pedido de prueba",
+    "Conferma ordine di prova",
+    "تأیید سفارش آزمایشی",
+    "Xác nhận đơn thử nghiệm"
+  ],
+  "Bestelldetails": [
+    "Order details",
+    "Sipariş ayrıntıları",
+    "تفاصيل الطلب",
+    "Szczegóły zamówienia",
+    "Детали заказа",
+    "Деталі замовлення",
+    "Détails de la commande",
+    "Detalles del pedido",
+    "Dettagli ordine",
+    "جزئیات سفارش",
+    "Chi tiết đơn hàng"
+  ],
+  "Bestellhistorie": [
+    "Order history",
+    "Sipariş geçmişi",
+    "سجل الطلبات",
+    "Historia zamówień",
+    "История заказов",
+    "Історія замовлень",
+    "Historique des commandes",
+    "Historial de pedidos",
+    "Cronologia ordini",
+    "تاریخچه سفارش‌ها",
+    "Lịch sử đơn hàng"
+  ],
+  "Zurück zum Shop": [
+    "Back to shop",
+    "Mağazaya dön",
+    "العودة إلى المتجر",
+    "Wróć do sklepu",
+    "Вернуться в магазин",
+    "Повернутися до магазину",
+    "Retour à la boutique",
+    "Volver a la tienda",
+    "Torna al negozio",
+    "بازگشت به فروشگاه",
+    "Quay lại cửa hàng"
+  ],
+  "Abholung bei": [
+    "Collect from",
+    "Teslim alma yeri",
+    "الاستلام من",
+    "Odbiór w",
+    "Самовывоз из",
+    "Самовивіз із",
+    "Retrait chez",
+    "Recogida en",
+    "Ritiro presso",
+    "دریافت از",
+    "Nhận tại"
+  ],
+  "Bei Abholung zu zahlen": [
+    "Pay on collection",
+    "Teslim alırken ödenecek",
+    "الدفع عند الاستلام",
+    "Płatne przy odbiorze",
+    "Оплата при самовывозе",
+    "Оплата при самовивозі",
+    "À payer au retrait",
+    "Pagar al recoger",
+    "Da pagare al ritiro",
+    "پرداخت هنگام دریافت",
+    "Thanh toán khi nhận"
+  ],
+  "Danke für deine Bestellung!": [
+    "Thank you for your order!",
+    "Siparişin için teşekkürler!",
+    "شكرًا لطلبك!",
+    "Dziękujemy za zamówienie!",
+    "Спасибо за заказ!",
+    "Дякуємо за замовлення!",
+    "Merci pour votre commande !",
+    "¡Gracias por tu pedido!",
+    "Grazie per il tuo ordine!",
+    "از سفارش شما سپاسگزاریم!",
+    "Cảm ơn bạn đã đặt hàng!"
+  ],
+  "Danke für Ihre Bestellung!": [
+    "Thank you for your order!",
+    "Siparişiniz için teşekkürler!",
+    "شكرًا لطلبك!",
+    "Dziękujemy za zamówienie!",
+    "Спасибо за заказ!",
+    "Дякуємо за замовлення!",
+    "Merci pour votre commande !",
+    "¡Gracias por su pedido!",
+    "Grazie per il suo ordine!",
+    "از سفارش شما سپاسگزاریم!",
+    "Cảm ơn quý khách đã đặt hàng!"
+  ],
+  "Bestellnummer": [
+    "Order number",
+    "Sipariş numarası",
+    "رقم الطلب",
+    "Numer zamówienia",
+    "Номер заказа",
+    "Номер замовлення",
+    "Numéro de commande",
+    "Número de pedido",
+    "Numero ordine",
+    "شماره سفارش",
+    "Mã đơn hàng"
+  ],
+  "Bestellfortschritt": [
+    "Order progress",
+    "Sipariş ilerlemesi",
+    "تقدم الطلب",
+    "Postęp zamówienia",
+    "Ход заказа",
+    "Перебіг замовлення",
+    "Suivi de commande",
+    "Progreso del pedido",
+    "Avanzamento ordine",
+    "پیشرفت سفارش",
+    "Tiến trình đơn hàng"
+  ],
+  "Zahlung wird geprüft": [
+    "Checking payment",
+    "Ödeme kontrol ediliyor",
+    "جارٍ التحقق من الدفع",
+    "Sprawdzanie płatności",
+    "Проверка оплаты",
+    "Перевірка оплати",
+    "Vérification du paiement",
+    "Verificando pago",
+    "Verifica pagamento",
+    "در حال بررسی پرداخت",
+    "Đang kiểm tra thanh toán"
+  ],
+  "Zahlung nicht bestätigt": [
+    "Payment not confirmed",
+    "Ödeme onaylanmadı",
+    "لم يتم تأكيد الدفع",
+    "Płatność niepotwierdzona",
+    "Оплата не подтверждена",
+    "Оплату не підтверджено",
+    "Paiement non confirmé",
+    "Pago no confirmado",
+    "Pagamento non confermato",
+    "پرداخت تأیید نشده",
+    "Thanh toán chưa được xác nhận"
+  ],
+  "Anmelden": [
+    "Sign in",
+    "Giriş yap",
+    "تسجيل الدخول",
+    "Zaloguj się",
+    "Войти",
+    "Увійти",
+    "Se connecter",
+    "Iniciar sesión",
+    "Accedi",
+    "ورود",
+    "Đăng nhập"
+  ],
+  "Schließen": [
+    "Close",
+    "Kapat",
+    "إغلاق",
+    "Zamknij",
+    "Закрыть",
+    "Закрити",
+    "Fermer",
+    "Cerrar",
+    "Chiudi",
+    "بستن",
+    "Đóng"
+  ],
+  "E-Mail-Adresse": [
+    "Email address",
+    "E-posta adresi",
+    "البريد الإلكتروني",
+    "Adres e-mail",
+    "Электронная почта",
+    "Електронна пошта",
+    "Adresse e-mail",
+    "Correo electrónico",
+    "Indirizzo e-mail",
+    "نشانی ایمیل",
+    "Địa chỉ email"
+  ],
+  "Code anfordern": [
+    "Request code",
+    "Kod iste",
+    "طلب الرمز",
+    "Poproś o kod",
+    "Запросить код",
+    "Запросити код",
+    "Demander un code",
+    "Solicitar código",
+    "Richiedi codice",
+    "درخواست کد",
+    "Yêu cầu mã"
+  ],
+  "Bei Bringness anmelden": [
+    "Sign in to Bringness",
+    "Bringness’e giriş yap",
+    "تسجيل الدخول إلى Bringness",
+    "Zaloguj się do Bringness",
+    "Войти в Bringness",
+    "Увійти в Bringness",
+    "Se connecter à Bringness",
+    "Iniciar sesión en Bringness",
+    "Accedi a Bringness",
+    "ورود به Bringness",
+    "Đăng nhập Bringness"
+  ],
+  "Anmelden oder registrieren": [
+    "Sign in or register",
+    "Giriş yap veya kaydol",
+    "تسجيل الدخول أو إنشاء حساب",
+    "Zaloguj się lub zarejestruj",
+    "Войти или зарегистрироваться",
+    "Увійти або зареєструватися",
+    "Se connecter ou s’inscrire",
+    "Iniciar sesión o registrarse",
+    "Accedi o registrati",
+    "ورود یا ثبت‌نام",
+    "Đăng nhập hoặc đăng ký"
+  ],
+  "Gespeicherte Adressen": [
+    "Saved addresses",
+    "Kayıtlı adresler",
+    "العناوين المحفوظة",
+    "Zapisane adresy",
+    "Сохранённые адреса",
+    "Збережені адреси",
+    "Adresses enregistrées",
+    "Direcciones guardadas",
+    "Indirizzi salvati",
+    "نشانی‌های ذخیره‌شده",
+    "Địa chỉ đã lưu"
+  ],
+  "Abmelden": [
+    "Sign out",
+    "Çıkış yap",
+    "تسجيل الخروج",
+    "Wyloguj się",
+    "Выйти",
+    "Вийти",
+    "Se déconnecter",
+    "Cerrar sesión",
+    "Esci",
+    "خروج",
+    "Đăng xuất"
+  ],
+  "Kundenkonto": [
+    "Customer account",
+    "Müşteri hesabı",
+    "حساب العميل",
+    "Konto klienta",
+    "Аккаунт клиента",
+    "Обліковий запис клієнта",
+    "Compte client",
+    "Cuenta de cliente",
+    "Account cliente",
+    "حساب مشتری",
+    "Tài khoản khách hàng"
+  ],
+  "Vorname": [
+    "First name",
+    "Ad",
+    "الاسم الأول",
+    "Imię",
+    "Имя",
+    "Ім’я",
+    "Prénom",
+    "Nombre",
+    "Nome",
+    "نام",
+    "Tên"
+  ],
+  "Nachname": [
+    "Last name",
+    "Soyad",
+    "اسم العائلة",
+    "Nazwisko",
+    "Фамилия",
+    "Прізвище",
+    "Nom",
+    "Apellidos",
+    "Cognome",
+    "نام خانوادگی",
+    "Họ"
+  ],
+  "Name": [
+    "Name",
+    "Ad",
+    "الاسم",
+    "Imię i nazwisko",
+    "Имя",
+    "Ім’я",
+    "Nom",
+    "Nombre",
+    "Nome",
+    "نام",
+    "Tên"
+  ],
+  "Straße und Hausnummer": [
+    "Street and house number",
+    "Sokak ve kapı numarası",
+    "الشارع ورقم المنزل",
+    "Ulica i numer domu",
+    "Улица и номер дома",
+    "Вулиця та номер будинку",
+    "Rue et numéro",
+    "Calle y número",
+    "Via e numero civico",
+    "خیابان و پلاک",
+    "Đường và số nhà"
+  ],
+  "PLZ": [
+    "Postcode",
+    "Posta kodu",
+    "الرمز البريدي",
+    "Kod pocztowy",
+    "Индекс",
+    "Поштовий індекс",
+    "Code postal",
+    "Código postal",
+    "CAP",
+    "کد پستی",
+    "Mã bưu chính"
+  ],
+  "Ort": [
+    "City",
+    "Şehir",
+    "المدينة",
+    "Miejscowość",
+    "Город",
+    "Місто",
+    "Ville",
+    "Ciudad",
+    "Città",
+    "شهر",
+    "Thành phố"
+  ],
+  "Telefon": [
+    "Phone",
+    "Telefon",
+    "الهاتف",
+    "Telefon",
+    "Телефон",
+    "Телефон",
+    "Téléphone",
+    "Teléfono",
+    "Telefono",
+    "تلفن",
+    "Điện thoại"
+  ],
+  "Hauptadresse speichern": [
+    "Save primary address",
+    "Ana adresi kaydet",
+    "حفظ العنوان الرئيسي",
+    "Zapisz adres główny",
+    "Сохранить основной адрес",
+    "Зберегти основну адресу",
+    "Enregistrer l’adresse principale",
+    "Guardar dirección principal",
+    "Salva indirizzo principale",
+    "ذخیره نشانی اصلی",
+    "Lưu địa chỉ chính"
+  ],
+  "Anmeldecode": [
+    "Sign-in code",
+    "Giriş kodu",
+    "رمز تسجيل الدخول",
+    "Kod logowania",
+    "Код входа",
+    "Код входу",
+    "Code de connexion",
+    "Código de acceso",
+    "Codice di accesso",
+    "کد ورود",
+    "Mã đăng nhập"
+  ],
+  "Neuen Code anfordern": [
+    "Request a new code",
+    "Yeni kod iste",
+    "طلب رمز جديد",
+    "Poproś o nowy kod",
+    "Запросить новый код",
+    "Запросити новий код",
+    "Demander un nouveau code",
+    "Solicitar nuevo código",
+    "Richiedi nuovo codice",
+    "درخواست کد جدید",
+    "Yêu cầu mã mới"
+  ],
+  "Testbestellung – keine echte Abbuchung.": [
+    "Test order – no actual charge.",
+    "Test siparişi – gerçek ödeme yok.",
+    "طلب تجريبي – لا خصم فعلي.",
+    "Zamówienie testowe – bez rzeczywistej opłaty.",
+    "Тестовый заказ — без списания.",
+    "Тестове замовлення — без списання.",
+    "Commande test – aucun débit réel.",
+    "Pedido de prueba – sin cargo real.",
+    "Ordine di prova – nessun addebito reale.",
+    "سفارش آزمایشی – بدون برداشت واقعی.",
+    "Đơn thử nghiệm – không thu tiền thật."
+  ],
+  "Keine Zahlung (Testbetrieb)": [
+    "No payment (test mode)",
+    "Ödeme yok (test modu)",
+    "لا دفع (وضع تجريبي)",
+    "Bez płatności (tryb testowy)",
+    "Без оплаты (тестовый режим)",
+    "Без оплати (тестовий режим)",
+    "Aucun paiement (mode test)",
+    "Sin pago (modo de prueba)",
+    "Nessun pagamento (modalità test)",
+    "بدون پرداخت (حالت آزمایشی)",
+    "Không thanh toán (chế độ thử nghiệm)"
+  ],
+  "Online-Zahlung beim Zahlungsanbieter": [
+    "Online payment via payment provider",
+    "Ödeme sağlayıcısıyla çevrimiçi ödeme",
+    "الدفع الإلكتروني عبر مزود الدفع",
+    "Płatność online przez operatora",
+    "Онлайн-оплата через провайдера",
+    "Онлайн-оплата через провайдера",
+    "Paiement en ligne via le prestataire",
+    "Pago en línea mediante el proveedor",
+    "Pagamento online tramite il fornitore",
+    "پرداخت آنلاین از طریق ارائه‌دهنده",
+    "Thanh toán trực tuyến qua nhà cung cấp"
+  ],
+  "Bestellung derzeit nicht verfügbar": [
+    "Ordering currently unavailable",
+    "Şu anda sipariş verilemiyor",
+    "الطلب غير متاح حاليًا",
+    "Zamawianie obecnie niedostępne",
+    "Заказ пока недоступен",
+    "Замовлення наразі недоступне",
+    "Commande actuellement indisponible",
+    "Pedidos no disponibles actualmente",
+    "Ordini al momento non disponibili",
+    "سفارش در حال حاضر در دسترس نیست",
+    "Hiện không thể đặt hàng"
+  ],
+  "Zeit nicht hinterlegt": [
+    "Time not specified",
+    "Süre belirtilmedi",
+    "الوقت غير محدد",
+    "Nie podano czasu",
+    "Время не указано",
+    "Час не вказано",
+    "Horaire non renseigné",
+    "Tiempo no indicado",
+    "Orario non indicato",
+    "زمان مشخص نشده",
+    "Chưa có thời gian"
+  ],
+  "Geöffnet": [
+    "Open",
+    "Açık",
+    "مفتوح",
+    "Otwarte",
+    "Открыто",
+    "Відчинено",
+    "Ouvert",
+    "Abierto",
+    "Aperto",
+    "باز",
+    "Đang mở"
+  ],
+  "Liefergebühr": [
+    "Delivery fee",
+    "Teslimat ücreti",
+    "رسوم التوصيل",
+    "Opłata za dostawę",
+    "Стоимость доставки",
+    "Вартість доставки",
+    "Frais de livraison",
+    "Gastos de entrega",
+    "Costo di consegna",
+    "هزینه ارسال",
+    "Phí giao hàng"
+  ],
+  "Abholen": [
+    "Collect",
+    "Gel al",
+    "استلام",
+    "Odbierz",
+    "Забрать",
+    "Забрати",
+    "Retirer",
+    "Recoger",
+    "Ritira",
+    "دریافت",
+    "Đến nhận"
+  ]
+});
   for (const [source,values] of Object.entries(additions)) {
+    if (sources.includes(source)) { const i = sources.indexOf(source); codes.slice(1).forEach((code,j)=>{rows[code][i]=values[j]}); continue; }
     sources.push(source);
     codes.slice(1).forEach((code,i)=>rows[code].push(values[i]));
   }
@@ -72,7 +1118,9 @@
   try { const saved = localStorage.getItem(key); if (codes.includes(saved)) language = saved; } catch {}
   const originals = new WeakMap();
   const dictionary = new Map(sources.map((s,i)=>[s,i]));
-  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount,.restaurant-closed-badge,#restaurants .restaurant-shop-link p';
+  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount,.restaurant-closed-badge,#restaurants .restaurant-shop-link p,#storefrontFavorite,#storefrontTerms,#shopOpeningNotice,#storefrontMenuHeading,.shop-search,.shop-menu-tools,#shopSearchEmpty,#demoBasket,#orderReview,#testTracking,#customerLogin,#customerProfile,#orderHistory,#customerTools,#storefrontOperator,#orderingCookieNotice,.fashion-availability,.fashion-details > button,.shop-product-tax';
+  // Never translate merchant/customer data via the UI dictionary.
+  const originalContent = '#storefrontName,#shopOffer,#storefrontCategories,#storefrontMenu .shop-product-description,#storefrontMenu .shop-product-name,#basketItems,#basketRestaurant,#orderReviewItems,#orderReviewShop,#pickupConfirmationShop,#confirmationItems,#orderHistoryList,#customerProfileList,#storefrontContact,#orderReviewAddress,.fashion-details h2,.fashion-details > p:not(.fashion-availability)';
   const resultLabels = {
     en:['restaurant','restaurants','shop','shops','min'], tr:['restoran','restoran','mağaza','mağaza','dk'],
     ar:['مطعم','مطاعم','متجر','متاجر','دقيقة'], pl:['restauracja','restauracje','sklep','sklepy','min'],
@@ -85,6 +1133,18 @@
     const labels = resultLabels[language];
     if (labels) {
       const isolate = value => ['ar','fa'].includes(language) ? `\u2066${value}\u2069` : value;
+      const vat = /^Davon MwSt\. auf Artikel \(([^)]+)\)$/.exec(source);
+      if (vat) return translated('Davon MwSt. auf Artikel') + ' (' + isolate(vat[1]) + ')';
+      const location = /^(Liefer-PLZ|Abhol-PLZ) (\d{5})(?: · (Lieferung|Abholung) ca\. (\d+) Min\.)?$/.exec(source);
+      if (location) return translated(location[1]) + ' ' + isolate(location[2]) + (location[3] ? ' · ' + translated(location[3]) + ' ~' + isolate(location[4]) + ' ' + labels[4] : '');
+      const wait = /^(?:(Lieferung|Abholung) )?ca\. (\d+) Min\.$/.exec(source);
+      if (wait) return (wait[1] ? translated(wait[1]) + ' ' : '') + '~' + isolate(wait[2]) + ' ' + labels[4];
+      const step = /^([✓23]) (Warenkorb|Bestellübersicht|Bestätigung)$/.exec(source);
+      if (step) return step[1] + ' ' + translated(step[2]);
+      const reference = /^(?:Ihre )?Bestellnummer: (.+)$/.exec(source);
+      if (reference) return translated('Bestellnummer') + ': ' + isolate(reference[1]);
+      const fee = /^(Liefergebühr|Mindestbestellwert) (.+)$/.exec(source);
+      if (fee) return translated(fee[1]) + ' ' + isolate(fee[2]);
       const count = /^(\d+) (Restaurants?|Shops?)$/.exec(source);
       if (count) return isolate(count[1]) + ' ' + labels[(count[2].startsWith('Shop') ? 2 : 0) + (count[1] === '1' ? 0 : 1)];
       const delivery = /^(.+) Min\. · (.+) Lieferung · Mindestbestellwert (.+)$/.exec(source);
@@ -120,7 +1180,7 @@
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode())) {
-        if (node.parentElement.closest('#languageSelect,svg,script,style,#languageFlag')) continue;
+        if (node.parentElement.closest('#languageSelect,svg,script,style,#languageFlag') || node.parentElement.closest(originalContent)) continue;
         const current = node.textContent.trim();
         const prior = originals.get(node);
         let source = prior && current === prior.rendered ? prior.source : current;
@@ -129,8 +1189,8 @@
         if (current !== target) node.textContent = node.textContent.replace(current,target);
         originals.set(node,{source,rendered:target});
       }
-      for (const el of root.querySelectorAll('[placeholder],[aria-label]')) {
-        if (el.closest('#languageSelect')) continue;
+      for (const el of [root, ...root.querySelectorAll('[placeholder],[aria-label]')]) {
+        if (el.closest('#languageSelect') || el.closest(originalContent)) continue;
         const previous = originals.get(el) || {};
         for (const attr of ['placeholder','aria-label']) {
           const value = el.getAttribute(attr); if (!value) continue;
