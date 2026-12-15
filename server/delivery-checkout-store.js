@@ -1,3 +1,5 @@
+import {requiresStockWorkflow} from './direct-sale-availability.js';
+import {migrateAdjustments,recordAdjustments} from './mollie-adjustments.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {deliveryCheckoutInput,quoteDeliveryCheckout} from './delivery-checkout-quote.js';
 import {deliveryError,deliveryUuid} from './delivery-online-release.js';
@@ -6,6 +8,7 @@ import {orderNumber} from './order-number.js';
 import {paymentId,safeCheckoutUrl} from './shop-provider-proof.js';
 
 export async function migrateDeliveryCheckout(db){
+ await migrateAdjustments(db);
  await db.query(`CREATE TABLE IF NOT EXISTS delivery_checkout_customers(key text PRIMARY KEY)`);
  await db.query(`CREATE TABLE IF NOT EXISTS delivery_checkout_intents(
  id uuid PRIMARY KEY,restaurant_id uuid NOT NULL,company_id uuid NOT NULL,customer_email text NOT NULL,
@@ -16,6 +19,7 @@ export async function migrateDeliveryCheckout(db){
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),next_check_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  UNIQUE(customer_email,request_id))`);
  await db.query('ALTER TABLE delivery_checkout_intents ADD COLUMN IF NOT EXISTS notification_id uuid');
+ await db.query('ALTER TABLE delivery_checkout_intents ADD COLUMN IF NOT EXISTS adjustment jsonb');
  // A late dispute on an old sale must not conflict with a newer checkout.
  await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS delivery_checkout_one_active ON delivery_checkout_intents(customer_email,restaurant_id)
   WHERE state IN ('creating','uncertain','open','pending','authorized')`);
@@ -37,7 +41,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
    await db.query('SELECT key FROM delivery_checkout_customers WHERE key=$1 FOR UPDATE',[key]);
    const old=(await db.query('SELECT * FROM delivery_checkout_intents WHERE customer_email=$1 AND request_id=$2',[email,input.requestId])).rows[0];
    if(old){if(old.fingerprint!==hash)throw deliveryError(409,'Bestellkennung gehört bereits zu einem anderen Warenkorb.');return {fresh:false,row:old};}
-   const pending=(await db.query("SELECT id FROM delivery_checkout_intents WHERE customer_email=$1 AND restaurant_id=$2 AND state IN ('creating','uncertain','open','pending','authorized','review') ORDER BY (state='review'),created_at DESC LIMIT 1",[email,input.restaurantId])).rows[0];
+   const pending=(await db.query("SELECT id FROM delivery_checkout_intents WHERE customer_email=$1 AND restaurant_id=$2 AND (state IN ('creating','uncertain','open','pending','authorized') OR (state='review' AND adjustment IS NULL)) ORDER BY (state='review'),created_at DESC LIMIT 1",[email,input.restaurantId])).rows[0];
    if(pending)throw Object.assign(deliveryError(409,'Für diesen Shop besteht bereits eine offene Zahlung. Bitte diese Bestellung zuerst abgleichen.'),{resumeIntentId:pending.id});
    const count=(await db.query("SELECT count(*)::int AS n FROM delivery_checkout_intents WHERE customer_email=$1 AND created_at>clock_timestamp()-interval '15 minutes'",[email])).rows[0].n;
    if(count>=10)throw deliveryError(429,'Zu viele Bestellversuche. Bitte später erneut versuchen.');
@@ -47,6 +51,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
     if(typeof verifyAddress!=='function')throw deliveryError(503,'Adressprüfung nicht verfügbar.');
     checked={...input,deliveryPoint:await verifyAddress(input.address,input.postcode)};
    }
+   if(await requiresStockWorkflow(db,input.restaurantId))throw deliveryError(409,'Lagerablauf erfordert eine Bestätigung vor Zahlung.');
    const quote=await quoteDeliveryCheckout(db,checked),id=randomUUID();
    if(quote.mode==='delivery')await freezeConfiguredDeliveryCommission(db,{order:{channel:'bringness-delivery',mode:'live',fulfilment:'delivery',
     orderId:id,restaurantId:input.restaurantId,goodsNetCents:quote.goodsNetCents},method:'online',paymentReference:'intent:'+id});
@@ -61,6 +66,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
   // Existing orders remain readable when new orders are disabled. Creation
   // rechecks the saved release and binding just before the provider call.
   if(operation==='create'){
+   if(await requiresStockWorkflow(pool,row.restaurant_id))throw Error('LIVE_ORDER_NOT_APPROVED');
    const release=(await pool.query('SELECT * FROM delivery_online_release WHERE restaurant_id=$1 AND company_id=$2 AND active',[row.restaurant_id,row.company_id])).rows[0];
    if(!release||release.connection_id!==q.connectionId||release.merchant_id!==q.merchantId||release.profile_id!==q.profileId)throw deliveryError(409,'Online-Zahlung wurde zwischenzeitlich deaktiviert.');
   }
@@ -78,6 +84,14 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
     !['open','pending','authorized','paid','failed','expired','canceled'].includes(proof.status)||
     (row.provider_payment_id&&proof.paymentId!==row.provider_payment_id)||
     (proof.checkoutUrl!==null&&!safeCheckoutUrl(proof.checkoutUrl)))throw deliveryError(409,'Zahlungsnachweis stimmt nicht mit der Bestellung überein.');
+   if(proof.adjustments&&row.pos_order_id&&['paid','review'].includes(row.state)){
+    if(proof.status!=='paid'||proof.paidVerified!==true)throw Error('LIVE_PAYMENT_MISMATCH');
+    const receipt=(await db.query('SELECT id FROM receipts WHERE order_id=$1',[row.pos_order_id])).rows[0];
+    if(!receipt)throw Error('LIVE_PAYMENT_MISMATCH');
+    await db.query("UPDATE orders SET status='payment_review' WHERE id=$1 AND source='shop_delivery_live' AND status='paid'",[row.pos_order_id]);
+    await recordAdjustments(db,receipt.id,proof.paymentId,proof.adjustments,q.mode==='delivery'?{restaurantId:row.restaurant_id,orderId:id}:null);
+    return (await db.query("UPDATE delivery_checkout_intents SET state='review',adjustment=$2 WHERE id=$1 RETURNING *",[id,proof.adjustments])).rows[0];
+   }
    if(row.state==='paid')return row;
    if(['failed','expired','canceled','review'].includes(row.state)){
     if(row.state!=='review'&&proof.status==='paid')throw Object.assign(deliveryError(409,'Widersprüchliche Zahlungsbestätigung. Bitte abgleichen.'),{code:'DELIVERY_PAYMENT_CONFLICT'});

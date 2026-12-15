@@ -1,3 +1,4 @@
+import {terminalFor,syncTerminalReceipts} from '../pos-mollie-terminal.js';
 import {grantPosBaseFixture} from './pos-base-fixture.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -32,7 +33,22 @@ await query("INSERT INTO users(id,company_id,email,password_hash,display_name) V
 await query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 day')",[crypto.createHash('sha256').update(token).digest('hex'),owner]);
 await query("INSERT INTO products(id,restaurant_id,name,price_cents,tax_rate) VALUES($1,$2,'Coffee',895,19)",[product,restaurant]);
 await grantPosBaseFixture(query,company);
-const handler=createPaymentCheckout(pool);let loseReply=false;
+let terminalPosts=0,terminalPayment,loseTerminal=false;
+const terminalId='term_fixture',profileId='pfl_fixture';
+const config=JSON.stringify({[restaurant]:{enabled:true,companyId:company,terminalId,profileId,key:'live_'+ 'X'.repeat(30)}});
+async function provider(url,options){
+ const path=new URL(url).pathname;
+ if(path.endsWith('/refunds'))return Response.json({_embedded:{refunds:[{resource:'refund',paymentId:terminalPayment.id,id:'re_pos',status:'refunded',amount:terminalPayment.amount,createdAt:terminalPayment.paidAt}]}});
+ if(path.startsWith('/v2/terminals/'))return Response.json({id:terminalId,mode:'live',status:'active',profileId});
+ if(options.method==='POST'){
+  terminalPosts++;
+  terminalPayment={...JSON.parse(options.body),mode:'live',resource:'payment',id:'tr_fixture'+terminalPosts,profileId,status:'open'};
+  if(loseTerminal)throw Error('response lost');
+ }
+ if(path==='/v2/payments'&&options.method==='GET')return Response.json({_embedded:{payments:[terminalPayment]}});
+ return Response.json(terminalPayment);
+}
+const handler=createPaymentCheckout(pool,(rid,cid)=>terminalFor(rid,cid,config,provider));let loseReply=false;
 const server=http.createServer(async(req,res)=>{try{if(loseReply){loseReply=false;await handler(req,{writeHead(){},end(){} });res.destroy();}else await handler(req,res);}catch{res.writeHead(503,{'content-type':'application/json'});res.end(JSON.stringify({error:'temporary fixture failure'}));}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const url='http://127.0.0.1:'+server.address().port+'/api/v1/orders/checkout';
@@ -63,5 +79,33 @@ try{
  const created=await pay(next);assert.equal(created.status,201);assert.equal((await pay(next)).body.id,created.body.id);assert.equal(await count('orders'),2);
  if(postgresUrl){const concurrent={...request,requestKey:uuid()};const results=await Promise.all(Array.from({length:5},()=>pay(concurrent)));assert.equal(results.filter(r=>r.status===201).length,1);assert.equal(results.filter(r=>r.status===200).length,4);assert.equal(new Set(results.map(r=>r.body.id)).size,1);assert.equal(await count('orders'),3);}
  assert.equal(Number((await query("SELECT count(*) n FROM receipts WHERE fiscal_status<>'pending'")).rows[0].n),0);
+ const before=await count('orders');
+ const card={...request,requestKey:uuid(),payments:[{method:'card',amountCents:895}]};
+ loseTerminal=true;
+ assert.equal((await pay(card)).body.status,'processing');
+ assert.equal(terminalPosts,1);
+ assert.equal((await pay(card)).body.status,'processing');
+ assert.equal((await pay({...card,requestKey:uuid()})).body.status,'busy');
+ assert.equal((await pay({...request,requestKey:card.requestKey})).status,409);
+ assert.equal(await count('orders'),before);
+ Object.assign(terminalPayment,{status:'paid',paidAt:new Date().toISOString(),profileId:'pfl_other'});
+ assert.equal((await pay(card)).status,503);
+ assert.equal(await count('orders'),before);
+ terminalPayment.profileId=profileId;
+ assert.equal((await pay(card)).body.status,'paid');
+ assert.equal((await pay(card)).body.replayed,true);
+ assert.equal(await count('orders'),before+1);
+ assert.equal(terminalPosts,1);
+ terminalPayment.amountRefunded=terminalPayment.amount;
+ await syncTerminalReceipts(pool,(rid,cid)=>terminalFor(rid,cid,config,provider));
+ assert.equal(await count('mollie_receipt_adjustments'),1);
+ const declined={...card,requestKey:uuid()};loseTerminal=false;
+ assert.equal((await pay(declined)).body.status,'processing');
+ terminalPayment.status='canceled';
+ assert.equal((await pay(declined)).body.status,'declined');
+ assert.equal((await pay(declined)).body.status,'declined');
+ assert.equal(await count('orders'),before+1);
+ assert.equal(terminalPosts,2);
+ console.log('Terminal: recovery, concurrent checkout exclusion, profile binding, one receipt and cancellation passed.');
  console.log('Checkout recovery passed: lost HTTP reply, immutable replay despite catalog change, key conflict, revoked session/role/tenant, atomic ledger rollback'+(postgresUrl?', five concurrent requests create exactly one sale':'')+' and honest pending fiscal status.');
 }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await db.close();if(adminDb){await adminDb.query('DROP SCHEMA '+schema+' CASCADE');await adminDb.end();}}

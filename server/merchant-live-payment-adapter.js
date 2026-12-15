@@ -1,3 +1,5 @@
+import {providerRefund} from './mollie-refund-command.js';
+import {readAdjustments} from './mollie-adjustments.js';
 import {mollieFetch} from './mollie-request.js';
 import {providerEuroCents} from './provider-money.js';
 import {paymentId,safeCheckoutUrl} from './shop-provider-proof.js';
@@ -6,7 +8,7 @@ const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}
 const statuses=new Set(['open','pending','authorized','paid','failed','expired','canceled']);
 const fail=code=>{throw Error(code)};
 const money=cents=>({currency:'EUR',value:`${BigInt(cents)/100n}.${String(BigInt(cents)%100n).padStart(2,'0')}`});
-// Server-only preparation. NOT mounted by the application. The caller must
+// Server-only adapter for merchant checkout. The caller must
 // durably reserve the order before create, record provider identity, and
 // reconcile an ambiguous result before retrying. No platform-key fallback.
 export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnection,withAccessToken,publicOrigin,fetcher=globalThis.fetch,delivery=false}={}){
@@ -26,11 +28,11 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
   if(b?.kind!=='mollie-oauth'||b.status!=='verified'||b.sellerCompanyId!==o.companyId||b.connectionId!==o.connectionId||
     b.merchantId!==o.merchantId||b.profileId!==o.profileId)fail('LIVE_MERCHANT_CHANGED');
  }
- function proof(raw,o,expectedId){
+ function proof(raw,o,expectedId,allowAdjustment=false){
   if(raw?.resource!=='payment'||raw.mode!=='live'||!paymentId(raw.id)||(expectedId&&raw.id!==expectedId)||
     raw.profileId!==o.profileId||!statuses.has(raw.status)||raw.sequenceType!=='oneoff'||raw.subscriptionId||raw.mandateId||raw.applicationFee||raw.routing||
     raw.metadata?.bringnessOrderId!==o.id||raw.metadata?.bringnessIntentId!==o.intentId||raw.metadata?.bringnessMerchantCompanyId!==o.companyId||
-    providerEuroCents(raw.amount)!==o.amountCents||(raw.amountRefunded&&providerEuroCents(raw.amountRefunded)!==0)||(raw.amountChargedBack&&providerEuroCents(raw.amountChargedBack)!==0))fail('LIVE_PAYMENT_MISMATCH');
+    providerEuroCents(raw.amount)!==o.amountCents||!allowAdjustment&&((raw.amountRefunded&&providerEuroCents(raw.amountRefunded)!==0)||(raw.amountChargedBack&&providerEuroCents(raw.amountChargedBack)!==0)))fail('LIVE_PAYMENT_MISMATCH');
   const checkoutUrl=['open','pending','authorized'].includes(raw.status)?raw._links?.checkout?.href:null;
   if(checkoutUrl!==null&&!safeCheckoutUrl(checkoutUrl))fail('LIVE_CHECKOUT_INVALID');
   if(raw.status==='paid'&&(typeof raw.paidAt!=='string'||!Number.isFinite(Date.parse(raw.paidAt))))fail('LIVE_PAID_TIME_MISSING');
@@ -70,10 +72,28 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
     metadata:{bringnessOrderId:o.id,bringnessIntentId:o.intentId,bringnessMerchantCompanyId:o.companyId}
    },'merchant-live:'+o.intentId),o));
   },
+  async refund(orderId,command,fresh){
+   const o=await orderFor(orderId,'read');
+   if(!delivery||!['paid','review'].includes(o.state)||!paymentId(o.providerPaymentId)||o.providerPaymentId!==command.provider_id)fail('LIVE_PAYMENT_MISMATCH');
+   return using(o,'read',async request=>{
+    const raw=await request('payments/'+o.providerPaymentId+'?testmode=false');
+    if(!proof(raw,o,o.providerPaymentId,true).paidVerified)fail('LIVE_PAYMENT_MISMATCH');
+    return providerRefund(request,raw,command,fresh,true);
+   });
+  },
   async readPayment(orderId){
    const o=await orderFor(orderId,'read');
    if(!paymentId(o.providerPaymentId))fail('LIVE_PAYMENT_ID_REQUIRED');
-   return using(o,'read',async request=>proof(await request('payments/'+o.providerPaymentId+'?testmode=false'),o,o.providerPaymentId));
+   return using(o,'read',async request=>{
+    const raw=await request('payments/'+o.providerPaymentId+'?testmode=false');
+    const posted=delivery&&['paid','review'].includes(o.state);
+    const result=proof(raw,o,o.providerPaymentId,posted);
+    if(posted){
+     if(!result.paidVerified)fail('LIVE_PAYMENT_MISMATCH');
+     result.adjustments=await readAdjustments(request,raw,{oauth:true,review:o.state==='review'});
+    }
+    return result;
+   });
   },
   async recoverPayment(orderId){
    const o=await orderFor(orderId,'read');

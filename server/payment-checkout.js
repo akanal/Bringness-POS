@@ -1,3 +1,5 @@
+import {requiresStockWorkflow} from './direct-sale-availability.js';
+import {terminalFor,terminalStep,migrateTerminal} from './pos-mollie-terminal.js';
 import {readPosBaseAccess} from './pos-base-access.js';
 import {selectedExtras,pricedExtras} from './checkout-extras.js';
 import {migrateDeposit,createDepositHandler,depositQuote,reserveDepositCredit} from './pos-deposit.js';
@@ -18,7 +20,7 @@ const pool = new Pool({
 });
 
 export async function migratePaymentCheckout(db=pool){
- await migrateTrade(db);await migrateParkedBons(db);await migrateCustomerDelivery(db);await migrateCashClosing(db);await migrateDeposit(db);
+ await migrateTerminal(db);await migrateTrade(db);await migrateParkedBons(db);await migrateCustomerDelivery(db);await migrateCashClosing(db);await migrateDeposit(db);
  await db.query(`CREATE TABLE IF NOT EXISTS pos_checkout_requests(
   company_id uuid NOT NULL REFERENCES companies(id),request_key uuid NOT NULL,
   fingerprint text NOT NULL,order_id uuid NOT NULL UNIQUE REFERENCES orders(id),
@@ -26,7 +28,7 @@ export async function migratePaymentCheckout(db=pool){
   PRIMARY KEY(company_id,request_key));`);
 }
 
-export function createPaymentCheckout(pool){
+export function createPaymentCheckout(pool,resolveTerminal=terminalFor){
 function send(res, status, payload) {
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(payload));
@@ -61,6 +63,16 @@ return async function handlePaymentCheckout(req, res) {
     if(!/^[0-9a-f-]{36}$/i.test(rid||'')){send(res,400,{error:'Betrieb erforderlich'});return true;}
     const rows=await pool.query('SELECT pe.id,pe.product_id,pe.name,pe.price_cents FROM product_extras pe JOIN products p ON p.id=pe.product_id JOIN restaurants r ON r.id=p.restaurant_id WHERE r.id=$1 AND r.company_id=$2 AND p.active=true AND pe.active=true ORDER BY pe.sort_order,pe.name',[rid,actor.company_id]);
     send(res,200,{extras:rows.rows});return true;
+  }
+  if(pathname==='/api/v1/pos/terminal-ready'&&req.method==='GET'){
+    const actor=await currentUser(req);
+    const id=new URL(req.url,'http://localhost').searchParams.get('restaurantId');
+    const terminal=actor&&['owner','admin','manager'].includes(actor.role)&&resolveTerminal(id,actor.company_id);
+    try{
+      const allowed=terminal&&(await pool.query('SELECT id FROM restaurants WHERE id=$1 AND company_id=$2',[id,actor.company_id])).rows.length;
+      send(res,200,{ready:!!allowed&&!await requiresStockWorkflow(pool,id)&&await terminal.ready()});
+    }catch{send(res,503,{ready:false})}
+    return true;
   }
   const lookupOnly=pathname==='/api/v1/orders/checkout/status';
   if (req.method !== "POST" || (!lookupOnly && pathname !== "/api/v1/orders/checkout")) return false;
@@ -105,14 +117,15 @@ return async function handlePaymentCheckout(req, res) {
     send(res, 400, { error: "Mindestens eine Zahlungsart ist erforderlich" });
     return true;
   }
-  if (payments.some(p => !p || typeof p !== "object" || !["cash", "card"].includes(String(p.method)) || !Number.isSafeInteger(p.amountCents) || p.amountCents <= 0)) {
+  if (payments.some(p => !p || typeof p !== "object" || !["cash", "card"].includes(p.method) || !Number.isSafeInteger(p.amountCents) || p.amountCents <= 0)) {
     send(res, 400, { error: "Ungültige Zahlungsaufteilung" });
     return true;
   }
 
   // A client-supplied confirmation flag is not proof of a settled terminal payment.
-  // Keep card settlement disabled until a server-verified provider integration exists.
-  if (payments.some(p => p.method === "card")) {
+  const card=payments.some(p=>p.method==='card');
+  const terminal=card&&resolveTerminal(restaurantId,user.company_id);
+  if(card&&(!terminal||payments.length!==1||body.externalCardConfirmed!==undefined||trade||parked||depositReturns.length)){
     send(res, 409, { error: "Kartenzahlung erst nach serverseitig verifizierter Terminalbestätigung verfügbar" });
     return true;
   }
@@ -148,6 +161,8 @@ return async function handlePaymentCheckout(req, res) {
       if(previous.fingerprint!==fingerprint)reject(409,'Zahlungskennung bereits für andere Daten verwendet. Ursprüngliche Zahlung abgleichen.');
       await client.query('COMMIT');send(res,200,{...previous.response,replayed:true});return true;
     }
+    const attempt=(await client.query('SELECT * FROM pos_terminal_attempts WHERE company_id=$1 AND request_key=$2 FOR UPDATE',[actor.company_id,requestKey])).rows[0];
+    if(attempt&&(!card||attempt.fingerprint!==fingerprint))reject(409,'Terminalvorgang mit ursprünglichen Daten abgleichen.');
     // Hold the same transaction lock as checkout, but never start a sale on reconnect.
     if(lookupOnly){
       await client.query('COMMIT');
@@ -193,6 +208,19 @@ return async function handlePaymentCheckout(req, res) {
     if(depositCredit){if(depositCredit.total!==body.depositCreditCents)reject(400,'Pfandrücknahmepreis wurde geändert. Bitte Beleg neu laden.');totalCents-=depositCredit.total;if(totalCents<=0)reject(400,'Bei vollständiger Auszahlung separate Pfandrücknahme verwenden');}
     const paymentTotal=canonicalPayments.reduce((sum,p)=>sum+p.amountCents,0);
     if(!Number.isSafeInteger(paymentTotal)||paymentTotal!==totalCents)reject(400,'Zahlungsaufteilung stimmt nicht mit dem Gesamtbetrag überein');
+    if(card){
+      if(!attempt&&await requiresStockWorkflow(client,restaurantId)){
+        await client.query('ROLLBACK');send(res,200,{status:'unavailable',requestKey,restaurantId});return true;
+      }
+      const step=await terminalStep(client,terminal,{companyId:actor.company_id,restaurantId,requestKey,fingerprint,totalCents},attempt);
+      if(step.status!=='paid'){
+        await client.query('COMMIT');
+        // Reserve durably before any external write. A lost reply can only be recovered by reading.
+        if(step.start)try{await step.start()}catch{/* retain reservation */}
+        send(res,202,{status:step.status,requestKey,restaurantId});
+        return true;
+      }
+    }
     await client.query("SELECT set_config('bringness.deposit_checkout','yes',true)");
     const order=(await client.query("INSERT INTO orders(restaurant_id,status,total_cents,closed_at) VALUES($1,'paid',$2,now()) RETURNING id,created_at",[restaurantId,totalCents])).rows[0];
     for(const item of cleanItems){if(item.extras.length)await client.query('INSERT INTO order_items(order_id,product_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity,extras_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)',[order.id,item.product.id,item.product.name,item.product.price_cents,item.product.tax_rate,item.qty,JSON.stringify(item.extras)]);else await client.query('INSERT INTO order_items(order_id,product_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity) VALUES($1,$2,$3,$4,$5,$6)',[order.id,item.product.id,item.product.name,item.product.price_cents,item.product.tax_rate,item.qty]);}

@@ -1,3 +1,5 @@
+import {providerRefund,reconcileRefunds} from './mollie-refund-command.js';
+import {handleCreditNotes} from "./mollie-credits.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
@@ -228,4 +230,102 @@ test('late notification survives outage and flags only the disputed sale during 
   assert.deepEqual((await f.pool.query('SELECT status FROM orders')).rows,[{status:'payment_review'}]);
   assert.equal(f.creates(),2);
  }finally{await f.cleanup();}
+});
+
+test('partial refund, dispute, reversal and full refund keep original receipt and correct goods net only once',async()=>{
+ const f=await fixture();try{
+  await f.enable();f.changes({status:'paid'});
+  const id=(await f.call('/api/v1/delivery-portal/checkout',{body:f.input})).data.intentId;
+  const {quote}=await f.runtime.store.load(id);
+  const event={id:'re_one',kind:'refund',cents:100,createdAt:'2026-12-16T10:00:00Z'};
+  const dispute={...event,id:'chb_two',kind:'chargeback'};
+  const events=[event,dispute];
+  async function sync(refunded,disputed){
+   f.changes({proof:{adjustments:{verified:true,events,refunded,disputed}}});
+   await f.wake(id);await f.runtime.reconcile(id);
+  }
+  await sync(100,100);await sync(100,100);
+  assert.equal((await f.runtime.store.load(id)).state,'review');
+  assert.equal((await f.pool.query('SELECT * FROM mollie_receipt_adjustments')).rows.length,2);
+  const balance=async()=>Number((await f.pool.query('SELECT refunded_goods_net_cents FROM delivery_commission_orders')).rows[0].refunded_goods_net_cents);
+  assert.equal(await balance(),0);
+  dispute.reversedAt='2026-12-17T10:00:00Z';
+  await sync(100,0);
+  events.push({...event,id:'re_two',cents:quote.totalCents-100});
+  await sync(quote.totalCents,0);await sync(quote.totalCents,0);
+  assert.equal(await balance(),quote.goodsNetCents);
+  assert.equal((await f.pool.query('SELECT * FROM mollie_receipt_adjustments')).rows.length,4);
+  assert.equal((await f.pool.query('SELECT * FROM receipts')).rows.length,1);
+  assert.equal((await f.pool.query('SELECT * FROM orders')).rows[0].status,'payment_review');
+ }finally{await f.cleanup();}
+});
+
+test('mandatory stock workflow prevents merchant activation and payment creation',async()=>{
+ const f=await fixture();try{
+  await f.pool.query('CREATE TABLE pos_stock_links(restaurant_id uuid PRIMARY KEY,active boolean)');
+  await f.pool.query('INSERT INTO pos_stock_links VALUES($1,true)',[f.restaurant]);
+  assert.equal((await f.enable()).status,409);
+  await f.pool.query('UPDATE pos_stock_links SET active=false');
+  assert.equal((await f.enable()).status,200);
+  await f.pool.query('UPDATE pos_stock_links SET active=true');
+  assert.equal((await f.call('/api/v1/delivery-portal/checkout',{body:f.input})).status,409);
+  assert.equal(f.creates(),0);
+ }finally{await f.cleanup()}
+});
+
+test('partial allocation requires owner PIN, preserves original VAT and excludes fees from commission',async()=>{
+ const f=await fixture();try{
+  await f.enable();f.changes({status:'paid'});
+  const id=(await f.call('/api/v1/delivery-portal/checkout',{body:f.input})).data.intentId;
+  const event={id:'re_partial',kind:'refund',cents:200,createdAt:'2026-12-16T10:00:00Z'};
+  f.changes({proof:{adjustments:{verified:true,events:[event],refunded:200,disputed:0}}});
+  await f.wake(id);await f.runtime.reconcile(id);
+  await f.pool.query('CREATE TABLE pos_terminal_attempts(company_id uuid, request_key uuid,provider_id text,adjustment jsonb,restaurant_id uuid,state text)');
+  await f.pool.query('CREATE TABLE pos_checkout_requests(company_id uuid,request_key uuid,order_id uuid)');
+  await f.pool.query('CREATE TABLE personnel_unlocks(token_hash text,session_hash text,user_id uuid,expires_at timestamptz)');
+  await f.pool.query("INSERT INTO personnel_unlocks SELECT $1,token_hash,user_id,expires_at FROM sessions",[createHash('sha256').update('unlock').digest('hex')]);
+  const receipt=(await f.pool.query('SELECT id FROM receipts')).rows[0];
+  const path='/api/v1/receipts/'+receipt.id+'/mollie-credits';
+  const handler=(req,res)=>handleCreditNotes(req,res,f.pool);
+  const headers={authorization:'Bearer owner-fixture'};
+  const result=await f.call(path,{headers,handler});
+  assert.equal(result.status,200);
+  const goods=result.data.items.find(i=>i.product_name_snapshot==='Artikel');
+  const fee=result.data.items.find(i=>i.product_name_snapshot==='Liefergebühr');
+  const body={refundedCents:200,lines:[{itemId:goods.id,grossCents:100},{itemId:fee.id,grossCents:100}]};
+  assert.equal((await f.call(path,{headers,handler,body})).status,403);
+  headers['x-personnel-unlock']='unlock';
+  assert.equal((await f.call(path,{headers,handler,body:{...body,lines:[body.lines[0]]}})).status,409);
+  for(let i=0;i<2;i++){
+   const credited=await f.call(path,{headers,handler,body});
+   assert.equal(credited.status,200);assert.equal(credited.data.credits.length,1);
+  }
+  let posts=0,stored;
+  const provider=async(payment,command,fresh)=>{
+   const parent={id:payment.provider_id,status:'paid',mode:'live',amount:{currency:'EUR',value:'26.68'},amountRemaining:{currency:'EUR',value:'24.68'}};
+   return providerRefund(async(path,body,key)=>{
+    if(!body)return {_embedded:{refunds:stored?[stored]:[]}};
+    posts++;
+    assert.equal(body.testmode,false);
+    assert.equal(key,'refund-'+command.nonce);
+    stored={...body,resource:'refund',id:'re_second',paymentId:parent.id,status:'refunded'};
+    throw Error('lost reply');
+   },parent,command,fresh,true);
+  };
+  const submit=(data,locations=[f.restaurant])=>f.call(path.replace('credits','refunds'),{headers,body:data,
+   handler:(req,res)=>handleCreditNotes(req,res,f.pool,provider,locations)});
+  const cmd={confirm:true,requestKey:randomUUID(),amountCents:500,reason:'Fehlende Artikel'};
+  assert.equal((await submit(cmd,[])).status,403);
+  assert.equal((await submit({...cmd,amountCents:2600})).status,409);
+  assert.equal((await submit(cmd)).data.status,'uncertain');
+  assert.equal((await submit({...cmd,requestKey:randomUUID()})).status,409);
+  assert.equal((await submit({...cmd,amountCents:200})).status,409);
+  await f.pool.query("UPDATE mollie_refund_commands SET next_check_at=now()");
+  await reconcileRefunds(f.pool,provider);
+  assert.equal((await f.pool.query('SELECT state FROM mollie_refund_commands')).rows[0].state,'refunded');
+  assert.equal((await submit(cmd)).data.status,'refunded');
+  assert.equal((await submit(cmd)).data.status,'refunded');
+  assert.equal(posts,1);
+  assert.equal(Number((await f.pool.query('SELECT refunded_goods_net_cents FROM delivery_commission_orders')).rows[0].refunded_goods_net_cents),93);
+ }finally{await f.cleanup()}
 });

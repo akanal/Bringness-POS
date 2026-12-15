@@ -2,15 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMerchantLivePaymentAdapter} from './merchant-live-payment-adapter.js';
 const id=n=>'10000000-0000-0000-0000-'+String(n).padStart(12,'0');
-function setup(){
+function setup(delivery=false){
  const order={id:id(1),companyId:id(2),intentId:id(3),connectionId:id(4),merchantId:'org_fixture',profileId:'pfl_fixture',mode:'live',liveApproved:true,state:'creating',currency:'EUR',amountCents:4990};
  const binding={kind:'mollie-oauth',status:'verified',sellerCompanyId:order.companyId,connectionId:order.connectionId,merchantId:order.merchantId,profileId:order.profileId};
  let onboarding=true,rawMode='live',amount='49.90',org='org_fixture',status='open',multiple=false,next=null;
  const calls=[];
- const raw=()=>({resource:'payment',id:'tr_fixture',mode:rawMode,profileId:order.profileId,sequenceType:'oneoff',status,...(status==='paid'?{paidAt:'2026-12-15T12:00:00Z'}:{}),amount:{currency:'EUR',value:amount},metadata:{bringnessOrderId:order.id,bringnessIntentId:order.intentId,bringnessMerchantCompanyId:order.companyId},_links:{checkout:{href:'https://checkout.mollie.com/fixture'}}});
- const adapter=createMerchantLivePaymentAdapter({publicOrigin:'https://bringness.example',loadApprovedOrder:async()=>order,loadConnection:async()=>binding,withAccessToken:async(seller,connection,fn)=>{assert.equal(seller,order.companyId);assert.equal(connection,order.connectionId);return fn('oauth_fixture_only')},fetcher:async(url,opts)=>{
+ const raw=()=>({amountRemaining:{currency:'EUR',value:amount},resource:'payment',id:'tr_fixture',mode:rawMode,profileId:order.profileId,sequenceType:'oneoff',status,...(status==='paid'?{paidAt:'2026-12-15T12:00:00Z'}:{}),amount:{currency:'EUR',value:amount},metadata:{bringnessOrderId:order.id,bringnessIntentId:order.intentId,bringnessMerchantCompanyId:order.companyId},_links:{checkout:{href:'https://checkout.mollie.com/fixture'}}});
+ const adapter=createMerchantLivePaymentAdapter({delivery,publicOrigin:'https://bringness.example',loadApprovedOrder:async()=>order,loadConnection:async()=>binding,withAccessToken:async(seller,connection,fn)=>{assert.equal(seller,order.companyId);assert.equal(connection,order.connectionId);return fn('oauth_fixture_only')},fetcher:async(url,opts)=>{
   const u=new URL(url);calls.push({path:u.pathname,query:u.search,method:opts.method,body:opts.body&&JSON.parse(opts.body),key:opts.headers['Idempotency-Key']});
   assert.equal(opts.headers.Authorization,'Bearer oauth_fixture_only');
+  if(u.pathname==='/v2/payments/tr_fixture/refunds'){
+   if(!opts.body)return Response.json({_embedded:{refunds:[]}});
+   return Response.json({...JSON.parse(opts.body),id:'re_fixture',resource:'refund',paymentId:'tr_fixture',status:'queued'});
+  }
   if(u.pathname==='/v2/organizations/me')return Response.json({id:org});
   if(u.pathname==='/v2/profiles/pfl_fixture')return Response.json({id:'pfl_fixture',status:'verified'});
   if(u.pathname==='/v2/onboarding/me')return Response.json({resource:'onboarding',canReceivePayments:onboarding});
@@ -50,4 +54,19 @@ test('no creation before explicit server approval, provider readiness and matchi
 });
 test('provider response in test mode or incorrect amount never verifies a live sale',async()=>{
  for(const fault of [{rawMode:'test'},{amount:'49.91'}]){const f=setup();f.change(fault);await assert.rejects(f.adapter.createPayment(f.order.id),/LIVE_PAYMENT_MISMATCH/);}
+});
+test('delivery refund binds the live merchant, payment and immutable request before creating',async()=>{
+ const f=setup(true);
+ Object.assign(f.order,{state:'paid',providerPaymentId:'tr_fixture'});
+ f.change({status:'paid'});
+ const command={provider_id:'tr_fixture',nonce:id(4),cents:1000};
+ await assert.rejects(f.adapter.refund(f.order.id,{...command,cents:5000},true));
+ await assert.rejects(f.adapter.refund(f.order.id,{...command,provider_id:'tr_other'},true));
+ await assert.rejects(f.adapter.refund(f.order.id,command,false));
+ assert.equal(f.calls.filter(c=>c.method==='POST').length,0);
+ assert.equal((await f.adapter.refund(f.order.id,command,true)).status,'queued');
+ const post=f.calls.find(c=>c.method==='POST');
+ assert.equal(post.key,'refund-'+command.nonce);
+ assert.equal(post.body.amount.value,'10.00');
+ assert.equal(post.body.testmode,false);
 });

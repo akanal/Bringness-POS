@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'server/delivery-*.js'
+      - 'server/mollie-*.js'
+      - 'server/pos-mollie-terminal.js'
+      - 'server/direct-sale-availability.js'
+      - 'server/merchant-live-payment-adapter*.js'
       - 'server/merchant-customer-numbers*.js'
       - 'server/billing-mail.js'
       - 'ops/sql/verify-merchant-customer-numbers.sql'
@@ -46,7 +50,7 @@ jobs:
         run: node --test server/merchant-customer-numbers.test.js server/shop-payment-*.test.js server/shop-mollie-*.test.js server/shop-document-*.test.js server/shop-credit-note-*.test.js server/shop-invoice-*.test.js
 
       - name: Delivery commission persistence (embedded PostgreSQL)
-        run: node --test server/delivery-commission*.test.js server/delivery-checkout-pg.test.js
+        run: node --test server/mollie-adjustments.test.js server/merchant-live-payment-adapter.test.js server/delivery-commission*.test.js server/delivery-checkout-pg.test.js
       - name: Delivery commission persistence and concurrency (PostgreSQL 16)
         run: node --test server/delivery-commission-ledger-pg.test.js server/delivery-checkout-pg.test.js
         env:

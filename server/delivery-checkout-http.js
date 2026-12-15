@@ -18,7 +18,8 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
  async function reconcile(id,{fresh=false}={}){
   let row=await store.load(id);if(!row)return;
   if(row.state==='paid'&&!adapter){await store.commission(row);return;}
-  if(!adapter||['failed','expired','canceled','review'].includes(row.state))return;
+  if(!adapter||['failed','expired','canceled'].includes(row.state)||(row.state==='review'&&!row.adjustment))return;
+  if(row.state==='paid'&&!row.commission_recorded)await store.commission(row);
   const claimed=await pool.query(`UPDATE delivery_checkout_intents SET next_check_at=clock_timestamp()+interval '30 seconds'
    WHERE id=$1 AND (next_check_at<=clock_timestamp() OR $2) RETURNING notification_id`,[id,fresh]);
   if(!claimed.rows.length)return;
@@ -27,6 +28,8 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
    if(proof)row=await store.applyProof(id,proof);
    else await store.uncertain(id);
    await store.commission(row);
+   if(row.state==='review'&&row.adjustment)await pool.query(`UPDATE delivery_checkout_intents SET notification_id=NULL,
+    next_check_at=clock_timestamp()+interval '1 hour' WHERE id=$1 AND state='review' AND notification_id IS NOT DISTINCT FROM $2::uuid`,[id,claimed.rows[0].notification_id]);
    if(row.state==='paid')await pool.query("UPDATE delivery_checkout_intents SET notification_id=NULL,next_check_at=clock_timestamp()+interval '15 minutes' WHERE id=$1 AND state='paid' AND notification_id IS NOT DISTINCT FROM $2::uuid",[id,claimed.rows[0].notification_id]);
   }catch(error){
    await store.uncertain(id);
@@ -47,6 +50,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
    const rows=(await pool.query(`SELECT id FROM delivery_checkout_intents WHERE next_check_at<=clock_timestamp()
     AND created_at<clock_timestamp()-interval '1 minute'
     AND (state IN ('creating','uncertain','open','pending','authorized') OR
+      (state='review' AND adjustment IS NOT NULL AND (notification_id IS NOT NULL OR adjustment->>'verified'='false' OR (adjustment->>'disputed')::bigint>0)) OR
       (state='paid' AND (notification_id IS NOT NULL OR NOT commission_recorded OR created_at>clock_timestamp()-interval '14 days')))
     ORDER BY next_check_at,id LIMIT 10`)).rows;
    for(const row of rows)await reconcile(row.id);
@@ -73,10 +77,10 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
       AND NOT coalesce(u.must_change_password,false) FOR SHARE OF s,u`,[sessionHash(token)])).rows[0];
      if(!actor||!['owner','admin','manager'].includes(actor.role))throw deliveryError(403,'Kein Zugriff auf Lieferbestellungen.');
      if(details){
-      const intent=(await db.query(`SELECT i.quote,i.state FROM delivery_checkout_intents i
+      const intent=(await db.query(`SELECT i.quote,i.state,i.adjustment FROM delivery_checkout_intents i
        JOIN restaurants r ON r.id=i.restaurant_id AND r.company_id=i.company_id WHERE i.pos_order_id=$1 AND i.company_id=$2`,[details[1],actor.company_id])).rows[0];
       if(!intent)throw deliveryError(404,'Bestellung nicht gefunden.');
-      await db.query('COMMIT');return send(200,{address:intent.quote.address,postcode:intent.quote.postcode,mode:intent.quote.mode,paymentStatus:intent.state});
+      await db.query('COMMIT');return send(200,{address:intent.quote.address,postcode:intent.quote.postcode,mode:intent.quote.mode,paymentStatus:intent.state,...(intent.adjustment?{adjustment:intent.adjustment}:{})});
      }
      const row=(await db.query(`SELECT o.id,o.qr_ready_at,o.pickup_collected_at FROM orders o
       JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=$2
@@ -97,7 +101,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
     // Notification is an untrusted wake-up only. The worker fetches and verifies
     // the payment against the frozen connected merchant, metadata and amount.
     await pool.query(`UPDATE delivery_checkout_intents SET notification_id=gen_random_uuid(),next_check_at=LEAST(next_check_at,clock_timestamp())
-     WHERE provider_payment_id=$1 AND state NOT IN ('failed','expired','canceled','review')`,[input.get('id')]);
+     WHERE provider_payment_id=$1 AND (state NOT IN ('failed','expired','canceled','review') OR adjustment IS NOT NULL)`,[input.get('id')]);
     return send(200,{received:true});
    }
    const customer=await storefrontCustomer(pool,req);
@@ -120,5 +124,5 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
   }catch(error){return send(error.status??(error.code==='UNAUTHORIZED'?401:error.code==='FORBIDDEN'?403:503),
     {error:error.status?error.message:'Bestellstatus ist gerade nicht eindeutig. Bitte denselben Vorgang erneut abrufen.',...(deliveryUuid(error.resumeIntentId)?{resumeIntentId:error.resumeIntentId}:{})});}
  }
- return {handle,tick,store,reconcile};
+ return {handle,tick,store,reconcile,refund:adapter?.refund};
 }

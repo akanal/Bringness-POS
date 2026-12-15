@@ -38,11 +38,20 @@
     const resuming=!!pending;
     if(!pending||pending.correctable&&cart.length){
       const method=document.getElementById('paymentMethod').value;
-      if(method!=='cash'){
+      if(method==='card'){
+        const before=signature(cart,restaurantId),basket=basketSnapshot(cart);
+        busy=true;button.disabled=true;
+        let ready=false;
+        try{ready=(await api('/pos/terminal-ready?restaurantId='+encodeURIComponent(restaurantId),{method:'GET',signal:window.AbortSignal?.timeout?.(10000)}))?.ready===true;}catch{}
+        finally{busy=false;window.bnRefreshPaymentState();}
+        if(document.getElementById('restaurant').value!==restaurantId||document.getElementById('paymentMethod').value!==method)return;
+        if(before!==signature(cart,restaurantId)||basket!==basketSnapshot(cart)||localStorage.getItem(storageKey(restaurantId))!== (pending?JSON.stringify(pending):null))return;
+        if(!ready){status.textContent='Kartenzahlung erst nach serverseitig verifizierter Terminalanbindung verfügbar. Es wurde keine Zahlung ausgelöst.';return;}
+      }else if(method!=='cash'){
         status.textContent='Kartenzahlung erst nach serverseitig verifizierter Terminalanbindung verfügbar. Es wurde keine Zahlung ausgelöst.';return;
       }
       let total;try{const subtotal=Math.round(cart.reduce((sum,item)=>sum+Number(item.qty)*Number(item.price),0)*100);total=window.bnRetailSales?window.bnRetailSales.total(subtotal):subtotal}catch(error){status.textContent=error.message;return;}
-      const given=window.bnCashTenderValue?cents(window.bnCashTenderValue):total;
+      const given=method==='cash'&&window.bnCashTenderValue?cents(window.bnCashTenderValue):total;
       if(!Number.isSafeInteger(total)||total<=0||!Number.isFinite(given)||given<total){
         status.textContent='Gegebener Betrag zu niedrig oder Warenkorb ungültig. Bitte Betrag und Artikel prüfen.';return;
       }
@@ -55,9 +64,24 @@
     busy=true;button.disabled=true;window.bnRetailSales?.refresh();
     status.textContent=resuming?'Vorherige Zahlung wird mit derselben Kennung abgeglichen…':'Zahlung wird gespeichert…';
     try{
-      const result=await api(lookupOnly?'/orders/checkout/status':'/orders/checkout',{
+      const card=pending.body.payments[0]?.method==='card';
+      const submit=()=>api(lookupOnly?'/orders/checkout/status':'/orders/checkout',{
         method:'POST',body:JSON.stringify(pending.body),signal:window.AbortSignal?.timeout?.(20000)
       });
+      let result=await submit();
+      if(card&&!lookupOnly){
+        for(let poll=0;poll<25&&result.status==='processing';poll++){
+          status.textContent='Bitte Karte am Terminal verwenden. Zahlung wird geprüft …';
+          await new Promise(resolve=>setTimeout(resolve,2000));
+          if(document.getElementById('restaurant').value!==restaurantId||localStorage.getItem(storageKey(restaurantId))!==JSON.stringify(pending))return;
+          result=await submit();
+        }
+        if(['declined','busy','unavailable'].includes(result.status)&&result.requestKey===pending.body.requestKey&&result.restaurantId===restaurantId){
+          if(localStorage.getItem(storageKey(restaurantId))===JSON.stringify(pending))localStorage.removeItem(storageKey(restaurantId));
+          status.textContent=result.status==='declined'?'Kartenzahlung abgelehnt oder abgebrochen.':'Terminal belegt oder nicht verfügbar.';
+          return;
+        }
+      }
       if(lookupOnly&&result?.replayed!==true)throw Error('Noch kein bestätigter Beleg vorhanden.');
       if(document.getElementById('restaurant').value!==restaurantId||
          localStorage.getItem(storageKey(restaurantId))!==JSON.stringify(pending))return;
@@ -71,7 +95,10 @@
     }catch(error){
       if(document.getElementById('restaurant').value!==restaurantId)return;
       // Validation fixes may change the payload, but must never replace the request key.
-      if(!lookupOnly&&error.status===400){pending.correctable=true;try{localStorage.setItem(storageKey(restaurantId),JSON.stringify(pending));}catch{}}
+      if(!lookupOnly&&pending.body.payments[0]?.method==='cash'&&error.status===400){pending.correctable=true;try{localStorage.setItem(storageKey(restaurantId),JSON.stringify(pending));}catch{}}
+      if(pending.body.payments[0]?.method==='card'){
+        status.textContent='Kartenzahlung ungeklärt. Mit derselben Kennung abgleichen. Keine weitere Zahlung starten.';return;
+      }
       status.textContent='Zahlungsstatus ungeklärt oder abgelehnt: '+error.message+' Erneut mit derselben Kennung abgleichen; Bargeld nicht nochmals kassieren.';
     }finally{busy=false;window.bnRetailSales?.refresh();window.bnRefreshPaymentState();}
   }

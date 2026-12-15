@@ -1,3 +1,6 @@
+import {reconcileRefunds} from './mollie-refund-command.js';
+import {handleCreditNotes} from './mollie-credits.js';
+import {syncTerminalReceipts,terminalFor} from './pos-mollie-terminal.js';
 import {createDeliveryOnlineRelease} from './delivery-online-release.js';
 import {createDeliveryCheckoutRuntime} from './delivery-checkout-http.js';
 import {migrateDeliveryCheckout} from './delivery-checkout-store.js';
@@ -126,6 +129,13 @@ const saveTasteTestPayments=process.env.SAVE_TASTE_MOLLIE_TEST==='true'&&deliver
     loadConnection:deliveryMollie.loadConnection} : null;
 const handleDeliveryOnlineRelease=createDeliveryOnlineRelease(platformGatewayPool,{connections:deliveryMollie,publicOrigin:deliveryOrigin});
 const deliveryCheckout=createDeliveryCheckoutRuntime(platformGatewayPool,{connections:deliveryMollie,publicOrigin:deliveryOrigin});
+async function refundProvider(payment,command,fresh){
+ if(payment.mode!=='terminal')return deliveryCheckout.refund(payment.order_id,command,fresh);
+ const terminal=terminalFor(payment.restaurant_id,payment.company_id);
+ const attempt=(await platformGatewayPool.query(`SELECT * FROM pos_terminal_attempts WHERE provider_id=$1 AND company_id=$2 AND restaurant_id=$3 AND state='booked'`,
+  [payment.provider_id,payment.company_id,payment.restaurant_id])).rows[0];
+ return terminal.refund(attempt,command,fresh);
+}
 const marketplaceRuntime=createMarketplaceRuntime(platformGatewayPool,{enabled:marketplaceEnabled(process.env,appMode),checkoutProviderResolver:marketHost.checkoutProviderResolver,merchantConnections:marketHost.merchantConnections,checkoutReadiness:marketHost.report,storefrontStore:()=>imageStore});
 let marketScheduler=null;
 
@@ -253,6 +263,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await imageRuntime.handle(req,res)) return;
       if (await marketplaceRuntime.handle(req,res)) return;
       if (await shopAssistant.handle(req,res)) return;
+      if (appMode!=='ai' && await handleCreditNotes(req,res,platformGatewayPool,isolatedPreview()?null:refundProvider,(process.env.MOLLIE_REFUND_LOCATIONS||'').split(','))) return;
       if (await handleCashReversal(req,res)) return;
       if (await handlePartialSettlement(req,res)) return;
       if (await handleTableSettlement(req,res)) return;
@@ -290,7 +301,7 @@ fs.createReadStream = function patchedCreateReadStream(filePath, options) {
         if (!html.includes('/pos/numpad.js')) html = html.replace("</body>", '<script src="/pos/numpad.js"></script></body>');
         if (!html.includes('/pos/delivery-online-settings.js')) html = html.replace("</body>", '<script src="/pos/delivery-online-settings.js?v=delivery-checkout-20261215"></script></body>');
         if (!html.includes('/pos/settlement-flow.js')) html = html.replace("</body>", '<script src="/pos/settlement-flow.js?v=partial-payments-20261113"></script></body>');
-        if (!html.includes('/pos/payment-flow.js')) html = html.replace("</body>", '<script src="/pos/payment-flow.js?v=checkout-recovery-20261017"></script></body>');
+        if (!html.includes('/pos/payment-flow.js')) html = html.replace("</body>", '<script src="/pos/payment-flow.js?v=terminal-20261216"></script></body>');
         if (!html.includes('/pos/tax-export.js')) html = html.replace("</body>", '<script src="/pos/accounting-export.js?v=20261118"></script><script src="/pos/tax-export.js?v=20261118"></script></body>');
         if (!html.includes('/pos/availability.js')) html = html.replace("</body>", '<script src="/pos/availability.js?v=time24-development-20261021"></script></body>');
         if (!html.includes('/pos/restaurant-owner.js')) html = html.replace("</body>", '<script src="/pos/restaurant-owner.js?v=quiet-team-20261112"></script></body>');
@@ -389,6 +400,26 @@ async function migrateWithRetry(){
         await pricingPool.query("UPDATE billing_plans SET amount_cents=39900,currency='EUR' WHERE code='download_license'");
       } finally {
         await pricingPool.end();
+      }
+      if(appMode!=='ai'&&!isolatedPreview()&&process.env.MOLLIE_REFUND_LOCATIONS){
+        let checking=false;
+        setInterval(async()=>{
+          if(checking)return;
+          checking=true;
+          try{await reconcileRefunds(platformGatewayPool,refundProvider)}
+          catch{console.error('Mollie refund reconciliation unavailable')}
+          finally{checking=false}
+        },60000).unref();
+      }
+      if(appMode!=='ai'&&!isolatedPreview()&&process.env.POS_MOLLIE_TERMINALS){
+        let syncing=false;
+        setInterval(async()=>{
+          if(syncing)return;
+          syncing=true;
+          try{await syncTerminalReceipts(platformGatewayPool)}
+          catch{console.error('POS terminal reconciliation unavailable')}
+          finally{syncing=false}
+        },60000).unref();
       }
       if(appMode!=='ai'&&!isolatedPreview())setInterval(()=>deliveryCheckout.tick().catch(()=>console.error('Delivery payment reconciliation unavailable')),15000).unref();
       console.log("Restaurant-owner, TSE, billing access, device-license schema and download pricing ready.");

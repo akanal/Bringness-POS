@@ -140,7 +140,11 @@ async function orderForUpdate(db, restaurantId, orderId) {
   return row;
 }
 
-export async function recordDeliveryCommissionEvent(pool, {restaurantId, orderId, event}) {
+export async function recordDeliveryCommissionEvent(pool, input) {
+  return transaction(pool,input.restaurantId,db=>recordDeliveryEventInTransaction(db,input,true));
+}
+
+export async function recordDeliveryEventInTransaction(db,{restaurantId, orderId, event},merchantLocked=false) {
   if (!event || !reference(event.id) || !reference(event.paymentReference) || !['paid','refund','cancelled'].includes(event.kind)) fail('INVALID_EVENT');
   const normalized = {id:event.id,kind:event.kind,paymentReference:event.paymentReference};
   if (event.kind === 'paid') {
@@ -152,36 +156,35 @@ export async function recordDeliveryCommissionEvent(pool, {restaurantId, orderId
     normalized.refundedGoodsNetCents = event.refundedGoodsNetCents;
   }
   const fingerprint = createHash('sha256').update(JSON.stringify({orderId,...normalized})).digest('hex');
-  return transaction(pool,restaurantId,async db => {
-    const row = await orderForUpdate(db,restaurantId,orderId);
-    if (row.payment_reference !== normalized.paymentReference) fail('PAYMENT_MISMATCH');
-    const prior = (await db.query('SELECT fingerprint,result FROM delivery_commission_events WHERE restaurant_id=$1 AND event_id=$2',[restaurantId,event.id])).rows[0];
-    if (prior) {
-      if (prior.fingerprint !== fingerprint) fail('EVENT_CONFLICT');
-      return {...prior.result,replay:true};
-    }
-    let status = row.status, paidAt = row.paid_at?.toISOString(), refunded = Number(row.refunded_goods_net_cents);
-    if (event.kind === 'paid') {
-      if (status === 'cancelled' || (paidAt && paidAt !== normalized.paidAt)) fail('PAYMENT_STATE_CONFLICT');
-      status = 'paid'; paidAt = normalized.paidAt;
-    } else if (event.kind === 'refund') {
-      if (!paidAt || normalized.refundedGoodsNetCents < refunded) fail('REFUND_STATE_CONFLICT');
-      refunded = normalized.refundedGoodsNetCents;
-    } else status = 'cancelled';
-    const balance = deliveryCommissionBalance(row.snapshot,{status,method:row.method,paidAt,
-      refundedGoodsNetCents:refunded,collectedNetCents:Number(row.collected_net_cents)});
-    const change = balance.targetNetCents - Number(row.target_net_cents);
-    const result = {orderId,restaurantId,status,paidAt:paidAt ?? null,refundedGoodsNetCents:refunded,
-      targetNetCents:balance.targetNetCents,changeNetCents:change,revision:row.revision+1};
-    await db.query(`UPDATE delivery_commission_orders SET status=$3,paid_at=$4,refunded_goods_net_cents=$5,
-      target_net_cents=$6,revision=revision+1 WHERE restaurant_id=$1 AND order_id=$2`,
-      [restaurantId,orderId,status,paidAt ?? null,refunded,balance.targetNetCents]);
-    await db.query('INSERT INTO delivery_commission_events(restaurant_id,event_id,order_id,fingerprint,result) VALUES($1,$2,$3,$4,$5)',
-      [restaurantId,event.id,orderId,fingerprint,result]);
-    if (change) await db.query(`INSERT INTO delivery_commission_entries(restaurant_id,order_id,event_id,method,amount_net_cents,payment_month)
-      VALUES($1,$2,$3,$4,$5,$6)`,[restaurantId,orderId,event.id,row.method,change,paidAt ? deliveryCommissionMonth(paidAt) : null]);
-    return {...result,replay:false};
-  });
+  if (!merchantLocked && !(await db.query('SELECT restaurant_id FROM delivery_commission_merchants WHERE restaurant_id=$1 FOR UPDATE',[restaurantId])).rows.length) fail('MERCHANT_NOT_FOUND');
+  const row = await orderForUpdate(db,restaurantId,orderId);
+  if (row.payment_reference !== normalized.paymentReference) fail('PAYMENT_MISMATCH');
+  const prior = (await db.query('SELECT fingerprint,result FROM delivery_commission_events WHERE restaurant_id=$1 AND event_id=$2',[restaurantId,event.id])).rows[0];
+  if (prior) {
+    if (prior.fingerprint !== fingerprint) fail('EVENT_CONFLICT');
+    return {...prior.result,replay:true};
+  }
+  let status = row.status, paidAt = row.paid_at?.toISOString(), refunded = Number(row.refunded_goods_net_cents);
+  if (event.kind === 'paid') {
+    if (status === 'cancelled' || (paidAt && paidAt !== normalized.paidAt)) fail('PAYMENT_STATE_CONFLICT');
+    status = 'paid'; paidAt = normalized.paidAt;
+  } else if (event.kind === 'refund') {
+    if (!paidAt || normalized.refundedGoodsNetCents < refunded) fail('REFUND_STATE_CONFLICT');
+    refunded = normalized.refundedGoodsNetCents;
+  } else status = 'cancelled';
+  const balance = deliveryCommissionBalance(row.snapshot,{status,method:row.method,paidAt,
+    refundedGoodsNetCents:refunded,collectedNetCents:Number(row.collected_net_cents)});
+  const change = balance.targetNetCents - Number(row.target_net_cents);
+  const result = {orderId,restaurantId,status,paidAt:paidAt ?? null,refundedGoodsNetCents:refunded,
+    targetNetCents:balance.targetNetCents,changeNetCents:change,revision:row.revision+1};
+  await db.query(`UPDATE delivery_commission_orders SET status=$3,paid_at=$4,refunded_goods_net_cents=$5,
+    target_net_cents=$6,revision=revision+1 WHERE restaurant_id=$1 AND order_id=$2`,
+    [restaurantId,orderId,status,paidAt ?? null,refunded,balance.targetNetCents]);
+  await db.query('INSERT INTO delivery_commission_events(restaurant_id,event_id,order_id,fingerprint,result) VALUES($1,$2,$3,$4,$5)',
+    [restaurantId,event.id,orderId,fingerprint,result]);
+  if (change) await db.query(`INSERT INTO delivery_commission_entries(restaurant_id,order_id,event_id,method,amount_net_cents,payment_month)
+    VALUES($1,$2,$3,$4,$5,$6)`,[restaurantId,orderId,event.id,row.method,change,paidAt ? deliveryCommissionMonth(paidAt) : null]);
+  return {...result,replay:false};
 }
 
 export async function closeDeliveryCashStatement(pool, {restaurantId,period}) {

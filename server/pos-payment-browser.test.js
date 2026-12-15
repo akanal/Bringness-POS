@@ -275,7 +275,10 @@ test('browser storage failure blocks a cash checkout before any request is sent'
  }finally{await f.browser.close();}
 });
 test('cash and table screens refuse unverified card confirmation without contacting a provider',async()=>{
- let calls=0;const f=await fixture(async route=>{calls++;return route.abort();});
+ let calls=0;const f=await fixture(async route=>{
+  if(route.request().method()==='GET'&&new URL(route.request().url()).pathname==='/api/v1/pos/terminal-ready')return route.fulfill({json:{ready:false}});
+  calls++;return route.abort();
+ });
  try{
   await f.page.selectOption('#paymentMethod','card');await f.page.click('#pay');await f.page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('serverseitig'));
   await f.page.click('#settle');await f.page.waitForFunction(()=>document.querySelector('#tableMsg').textContent.includes('serverseitig'));assert.equal(calls,0);assert.deepEqual(f.errors,[]);
@@ -1094,5 +1097,22 @@ test('unconfirmed reconnect keeps the original cash operation for manual retry',
   await f.page.click('#pay');
   await f.page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('Verkauf gespeichert'));
   assert.deepEqual(calls,[calls[0],calls[0],calls[0]]);
+ }finally{await f.browser.close();}
+});
+
+test('terminal sale uses existing card selector, retains the key and waits for server receipt',async()=>{
+ const sent=[];
+ const f=await fixture(async route=>{
+  if(route.request().method()==='GET')return route.fulfill({json:{ready:true}});
+  const body=route.request().postDataJSON();sent.push(body);
+  return route.fulfill({json:sent.length===1?{status:'processing'}:cashResult(body)});
+ });
+ try{
+  await f.page.selectOption('#paymentMethod','card');await f.page.click('#pay');
+  await f.page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('Terminal verwenden'));
+  assert.equal(await f.page.evaluate(()=>cart.length),1);
+  await f.page.waitForFunction(()=>document.querySelector('#saleMsg').textContent.includes('Verkauf gespeichert'));
+  assert.equal(sent.length,2);assert.deepEqual(sent[0],sent[1]);assert.equal(sent[0].payments[0].method,'card');
+  assert.equal(await f.page.evaluate(()=>cart.length),0);
  }finally{await f.browser.close();}
 });

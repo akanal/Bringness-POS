@@ -1,3 +1,4 @@
+import {requiresStockWorkflow} from './direct-sale-availability.js';
 import {readJsonObject} from './http-body.js';
 import {sessionHash,shopActor} from './shop-account.js';
 export const deliveryUuid = value => typeof value==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
@@ -36,10 +37,12 @@ export function createDeliveryOnlineRelease(pool,{connections,publicOrigin}){
    let binding;
    if(input.active){
     if(!connections?.configured)return send(503,{error:'Zuerst das Mollie-Händlerkonto verbinden.'});
+    if(await requiresStockWorkflow(pool,restaurantId))return send(409,{error:'Lagerablauf erfordert eine Bestätigung vor Zahlung.'});
+    const before=await connections.loadConnection(actor.company_id);
     const readiness=await connections.livePaymentReadiness({token});
     if(readiness.providerPaymentReadiness!=='provider_ready')return send(409,{error:'Mollie hat den Live-Zahlungsempfang noch nicht bestätigt.'});
     binding=await connections.loadConnection(actor.company_id);
-    if(binding?.status!=='verified')return send(409,{error:'Händlerverbindung erneut prüfen.'});
+    if(binding?.status!=='verified'||binding.connectionId!==before?.connectionId||binding.profileId!==before?.profileId||binding.merchantId!==before?.merchantId)return send(409,{error:'Händlerverbindung erneut prüfen.'});
    }
    db=await pool.connect();await db.query('BEGIN');
    const fresh=await shopActor(db,sessionHash(token),true);
