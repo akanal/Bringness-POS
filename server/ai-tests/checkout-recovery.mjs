@@ -56,6 +56,13 @@ const pay=async(body,auth=token,suffix='')=>{const response=await fetch(url+suff
 const request={requestKey:uuid(),restaurantId:restaurant,items:[{productId:product,qty:1}],payments:[{method:'cash',amountCents:895}]};
 const count=async table=>Number((await query('SELECT count(*) n FROM '+table)).rows[0].n);
 try{
+ const settings=async(input,pin='fixture')=>fetch(url.replace('orders/checkout','pos/provider-settings?restaurantId='+restaurant),{method:input?'PUT':'GET',headers:{authorization:'Bearer '+token,'content-type':'application/json','x-personnel-unlock':pin},body:JSON.stringify(input)});
+ await query('CREATE TABLE IF NOT EXISTS personnel_unlocks(token_hash text,session_hash text,user_id uuid,expires_at timestamptz)');
+ const digest=v=>crypto.createHash('sha256').update(v).digest('hex');
+ await query("INSERT INTO personnel_unlocks(token_hash,session_hash,user_id,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')",[digest('fixture'),digest(token),owner]);
+ const external={provider:'external',label:'Test',revision:0};
+ assert.equal((await settings(external,'wrong')).status,403);
+ assert.equal((await settings()).status,200);
  const lookup=body=>pay(body,token,'/status');
  assert.equal((await lookup(request)).body.status,'unconfirmed');
  assert.equal(await count('orders'),0);
@@ -91,10 +98,14 @@ try{
  Object.assign(terminalPayment,{status:'paid',paidAt:new Date().toISOString(),profileId:'pfl_other'});
  assert.equal((await pay(card)).status,503);
  assert.equal(await count('orders'),before);
+ assert.equal((await settings(external)).status,200);
+ assert.equal((await settings(external)).status,409);
  terminalPayment.profileId=profileId;
  assert.equal((await pay(card)).body.status,'paid');
  assert.equal((await pay(card)).body.replayed,true);
  assert.equal(await count('orders'),before+1);
+ assert.equal((await pay({...card,requestKey:uuid()})).body.status,'unavailable');
+ assert.equal((await settings({provider:'mollie',label:'',revision:1})).status,200);
  assert.equal(terminalPosts,1);
  terminalPayment.amountRefunded=terminalPayment.amount;
  await syncTerminalReceipts(pool,(rid,cid)=>terminalFor(rid,cid,config,provider));

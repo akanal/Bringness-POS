@@ -103,6 +103,10 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
     await db.query("SELECT set_config('bringness.deposit_checkout','yes',true)");
     await db.query(`INSERT INTO orders(id,restaurant_id,source,status,total_cents,guest_request_id,qr_service_mode,guest_email,closed_at)
      VALUES($1,$2,'shop_delivery_live','paid',$3,$4,$5,$6,$7)`,[id,row.restaurant_id,q.totalCents,row.request_id,q.mode==='pickup'?'pickup':'restaurant',row.customer_email,proof.paidAt]);
+    if(row.collection_driver_id&&q.mode==='delivery'&&process.env.BRINGNESS_DRIVER_ACCESS_ENABLED==='true'){
+     await db.query(`INSERT INTO driver_assignments(order_id,driver_id)
+      SELECT $1,id FROM driver_accounts WHERE id=$2 AND restaurant_id=$3 AND active`,[id,row.collection_driver_id,row.restaurant_id]);
+    }
     for(const i of q.items)await db.query(`INSERT INTO order_items(order_id,product_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity)
      VALUES($1,$2,$3,$4,$5,$6)`,[id,i.productId,i.name,i.unitCents,i.taxRate,i.qty]);
     for(const d of q.deposits){
@@ -134,8 +138,8 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
  async function status(id,email){
   const row=await load(id);if(!row||row.customer_email!==email)throw deliveryError(404,'Bestellung nicht gefunden.');
   const out=view(row);
-  if(row.pos_order_id){const order=(await pool.query('SELECT id,pickup_number,qr_ready_at,pickup_collected_at FROM orders WHERE id=$1 AND restaurant_id=$2',[row.pos_order_id,row.restaurant_id])).rows[0];
-   out.orderNumber=orderNumber(order??{id:row.pos_order_id});out.fulfillmentStatus=order?.pickup_collected_at?(row.quote.mode==='delivery'?'delivered':'collected'):order?.qr_ready_at?'ready':'received';}
+  if(row.pos_order_id){const order=(await pool.query("SELECT id,pickup_number,qr_ready_at,pickup_collected_at,to_jsonb(o)->>'driver_dispatched_at' AS dispatched FROM orders o WHERE id=$1 AND restaurant_id=$2",[row.pos_order_id,row.restaurant_id])).rows[0];
+   out.orderNumber=orderNumber(order??{id:row.pos_order_id});out.fulfillmentStatus=order?.pickup_collected_at?(row.quote.mode==='delivery'?'delivered':'collected'):order?.dispatched?'dispatched':order?.qr_ready_at?'ready':'received';}
   return out;
  }
  return {load,view,reserve,loadApprovedOrder,uncertain,applyProof,commission,status};

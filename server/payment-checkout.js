@@ -1,3 +1,4 @@
+import {migrateProviderSettings,providerSettings,terminalAllowed} from './pos-provider-settings.js';
 import {requiresStockWorkflow} from './direct-sale-availability.js';
 import {terminalFor,terminalStep,migrateTerminal} from './pos-mollie-terminal.js';
 import {readPosBaseAccess} from './pos-base-access.js';
@@ -20,7 +21,7 @@ const pool = new Pool({
 });
 
 export async function migratePaymentCheckout(db=pool){
- await migrateTerminal(db);await migrateTrade(db);await migrateParkedBons(db);await migrateCustomerDelivery(db);await migrateCashClosing(db);await migrateDeposit(db);
+ await migrateProviderSettings(db);await migrateTerminal(db);await migrateTrade(db);await migrateParkedBons(db);await migrateCustomerDelivery(db);await migrateCashClosing(db);await migrateDeposit(db);
  await db.query(`CREATE TABLE IF NOT EXISTS pos_checkout_requests(
   company_id uuid NOT NULL REFERENCES companies(id),request_key uuid NOT NULL,
   fingerprint text NOT NULL,order_id uuid NOT NULL UNIQUE REFERENCES orders(id),
@@ -56,6 +57,11 @@ return async function handlePaymentCheckout(req, res) {
   if(await parkedHandler(req,res))return true;
   if(await tradeHandler(req,res))return true;
   const pathname = new URL(req.url, "http://localhost").pathname;
+  if(pathname==='/api/v1/pos/provider-settings'){
+    try{const [status,result]=await providerSettings(req,pool,currentUser,readBody,resolveTerminal);send(res,status,result)}
+    catch(e){send(res,[400,403,409].includes(e.status)?e.status:503,{error:'Berechtigung und Einstellungen prüfen. Bitte neu laden.'})}
+    return true;
+  }
   if(pathname==='/api/v1/pos/extras'&&req.method==='GET'){
     const actor=await currentUser(req);if(!actor){send(res,401,{error:'Nicht angemeldet'});return true;}
     if(!['owner','admin','manager'].includes(actor.role)){send(res,403,{error:'Kein Kassenzugang'});return true;}
@@ -70,7 +76,7 @@ return async function handlePaymentCheckout(req, res) {
     const terminal=actor&&['owner','admin','manager'].includes(actor.role)&&resolveTerminal(id,actor.company_id);
     try{
       const allowed=terminal&&(await pool.query('SELECT id FROM restaurants WHERE id=$1 AND company_id=$2',[id,actor.company_id])).rows.length;
-      send(res,200,{ready:!!allowed&&!await requiresStockWorkflow(pool,id)&&await terminal.ready()});
+      send(res,200,{ready:!!allowed&&await terminalAllowed(pool,id,actor.company_id)&&!await requiresStockWorkflow(pool,id)&&await terminal.ready()});
     }catch{send(res,503,{ready:false})}
     return true;
   }
@@ -209,7 +215,7 @@ return async function handlePaymentCheckout(req, res) {
     const paymentTotal=canonicalPayments.reduce((sum,p)=>sum+p.amountCents,0);
     if(!Number.isSafeInteger(paymentTotal)||paymentTotal!==totalCents)reject(400,'Zahlungsaufteilung stimmt nicht mit dem Gesamtbetrag überein');
     if(card){
-      if(!attempt&&await requiresStockWorkflow(client,restaurantId)){
+      if(!attempt&&(!await terminalAllowed(client,restaurantId,actor.company_id)||await requiresStockWorkflow(client,restaurantId))){
         await client.query('ROLLBACK');send(res,200,{status:'unavailable',requestKey,restaurantId});return true;
       }
       const step=await terminalStep(client,terminal,{companyId:actor.company_id,restaurantId,requestKey,fingerprint,totalCents},attempt);

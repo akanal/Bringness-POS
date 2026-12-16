@@ -88,6 +88,10 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
       WHERE o.id=$1 AND o.source='shop_delivery_live' AND o.status='paid' AND i.state='paid' FOR UPDATE OF o`,[fulfillment[1],actor.company_id])).rows[0];
      if(!row)throw deliveryError(409,'Bestellung oder Zahlungsstatus muss geprüft werden.');
      if(input.status==='complete'&&!row.qr_ready_at)throw deliveryError(409,'Bestellung zuerst als bereit markieren.');
+     if(input.status==='complete'&&!row.pickup_collected_at&&(await db.query("SELECT to_regclass('driver_assignments') AS installed")).rows[0].installed){
+      if((await db.query("SELECT 1 FROM driver_assignments WHERE order_id=$1 AND state<>'delivered'",[row.id])).rows.length)
+       throw deliveryError(409,'Zustellung muss der zugewiesene Fahrer bestätigen.');
+     }
      if(input.status==='ready')await db.query('UPDATE orders SET qr_ready_at=coalesce(qr_ready_at,clock_timestamp()) WHERE id=$1',[row.id]);
      else await db.query('UPDATE orders SET pickup_collected_at=coalesce(pickup_collected_at,clock_timestamp()) WHERE id=$1',[row.id]);
      await db.query('COMMIT');return send(200,{status:input.status});
