@@ -612,7 +612,7 @@ function renderOrderProgress(status, mode) {
   locationNotice.hidden = !(mode === 'delivery' && status === 'dispatched');
   const pickup = mode === 'pickup';
   const delivery = mode === 'delivery';
-  const stage = {open:0,kitchen:1,preparing:1,ready:pickup?2:1,dispatched:2,collected:3,delivered:3}[status];
+  const stage = {received:0,open:0,kitchen:1,preparing:1,ready:pickup?2:1,dispatched:2,collected:3,delivered:3}[status];
   progress.hidden = !(pickup || delivery) || stage === undefined || (pickup && ['delivered','dispatched'].includes(status)) || (delivery && status === 'collected');
   if (progress.hidden) return;
   const labels = ['Bestätigt',category === 'mode' ? 'Wird verpackt' : category === 'essen' ? 'In Zubereitung' : 'In Vorbereitung',pickup ? 'Abholbereit' : 'Unterwegs',pickup ? 'Abgeholt' : 'Zugestellt'];
@@ -888,7 +888,7 @@ addEventListener('pageshow',() => {
 
 const trackingKey = 'bringness.portal.testTracking';
 const statusLabels = {
-  open:'Eingegangen',kitchen:'Angenommen',preparing:'In Zubereitung',ready:'Abholbereit',
+  received:'Eingegangen',open:'Eingegangen',kitchen:'Angenommen',preparing:'In Zubereitung',ready:'Abholbereit',
   dispatched:'Unterwegs',collected:'Abgeholt',delivered:'Zugestellt',cancelled:'Storniert'
 };
 let tracked;

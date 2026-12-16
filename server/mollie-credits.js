@@ -117,8 +117,11 @@ export async function handleCreditNotes(req,res,pool,refundProvider,locations=[]
   }
   const credits=(await db.query('SELECT id,refunded_cents,lines,event_ids,created_at FROM mollie_credit_notes WHERE receipt_id=$1 ORDER BY id',[receipt.id])).rows;
   const items=(await db.query('SELECT id,product_name_snapshot,quantity,unit_price_cents,tax_rate_snapshot FROM order_items WHERE order_id=$1 ORDER BY id',[receipt.order_id])).rows;
+  const commands=(await db.query('SELECT state,cents,refund_id FROM mollie_refund_commands WHERE receipt_id=$1 ORDER BY created_at DESC',[receipt.id])).rows;
+  const waiting=commands.some(c=>!['failed','canceled'].includes(c.state)&&(c.state!=='refunded'||!adjustment?.events?.some(e=>e.kind==='refund'&&e.id===c.refund_id&&e.cents===c.cents)));
+  const refundEnabled=!!refundProvider&&locations.includes(payment[0].restaurant_id)&&!waiting&&(!adjustment||(adjustment.verified&&!adjustment.disputed));
   await db.query('COMMIT');
-  return send(200,{receiptNumber:receipt.receipt_number,items,adjustment,credits});
+  return send(200,{refundEnabled,waiting,lastState:commands[0]?.state,totalCents:receipt.total_cents,receiptNumber:receipt.receipt_number,items,adjustment,credits});
  }catch(e){
   await db.query('ROLLBACK');
   return send(e.status||503,{error:'Gutschrift nicht verfügbar. Freigabe und Belegzuordnung prüfen.'});
