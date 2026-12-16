@@ -64,6 +64,8 @@ async function api(path,opt={}){
  }catch(error){
   if(writing&&(['NETWORK','TIMEOUT','RESPONSE'].includes(error.diagnosticKind)||error.status>=500))error.message+=' Der Speicherstatus ist unklar. Bitte zuerst den vorhandenen Vorgang abgleichen; nicht als neuen Vorgang wiederholen.';
   if(token!==requestSession||($('restaurant')?.value||'')!==requestRestaurant)throw error;
+  const operation=path.split('?')[0];
+  if(['/bootstrap','/billing/status','/profile','/ai-price-actions','/orders/new-count','/guest/presence/count','/orders/list','/qr-service/queue','/tables'].includes(operation))error.diagnosticOperation=operation;
   throw window.bnPosDiagnostics?.decorate(error,error.commandId?'STOCK':scope)||error;
  }
 }

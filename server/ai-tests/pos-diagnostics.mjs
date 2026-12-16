@@ -33,6 +33,14 @@ function fixture(){const w=new JSDOM(html,{url:'https://pos.test/pos/?token=neve
   await assert.rejects(w.api('/products/private-id',{method:'PUT',body:'secret-customer'}),e=>/POS-SAVE-NETWORK/.test(e.message)&&/Speicherstatus ist unklar/.test(e.message));assert.equal(count,1);
   w.fetch=async()=>({ok:false,status:403,json:async()=>({error:'Keine Freigabe',code:'business-rule',retryAfter:42})});
   await assert.rejects(w.api('/products/private-id'),e=>e.status===403&&e.code==='business-rule'&&e.retryAfter===42&&e.diagnosticCode==='POS-LOAD-ACCESS');
+  w.fetch=async()=>({ok:false,status:400,json:async()=>({error:'Betrieb auswählen.'})});
+  await assert.rejects(w.api('/ai-price-actions?restaurantId=private-id'),/POS-LOAD-REQUEST/);
+  assert.match(el('posDiagnostic').textContent,/Aufruf: \/ai-price-actions/);assert.match(el('posDiagnostic').textContent,/HTTP 400/);
+  let loadCopy;Object.defineProperty(w.navigator,'clipboard',{configurable:true,value:{writeText:async text=>{loadCopy=text;}}});
+  el('posDiagnostic').querySelector('button').click();await tick();
+  assert.equal(JSON.parse(loadCopy).operation,'/ai-price-actions');assert.equal(JSON.parse(loadCopy).httpStatus,400);assert(!loadCopy.includes('private-id'));
+  await assert.rejects(w.api('/private-customer/secret-id'),/POS-LOAD-REQUEST/);
+  el('posDiagnostic').querySelector('button').click();await tick();assert(!loadCopy.includes('private-customer'));assert(!JSON.parse(loadCopy).operation);
   w.fetch=async()=>({ok:true,status:200,json:async()=>null});await assert.rejects(w.api('/bootstrap'),/POS-LOAD-RESPONSE/);
   let restored=0;w.addEventListener('bringness:pos-restored',()=>restored++);
   w.bnPosDiagnostics.clear();w.fetch=async()=>({ok:true,status:200,json:async()=>({status:'bad',database:'bad'})});await w.checkConnection();assert.match(el('posDiagnostic').textContent,/POS-CONNECTION-SERVER/);
