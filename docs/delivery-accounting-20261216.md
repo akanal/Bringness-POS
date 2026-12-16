@@ -43,3 +43,27 @@ Download-/Offlineversionen laden diese Bedienung nicht.
 - Separate Vorschau verwendet ausschließlich gekennzeichnete synthetische Daten.
 
 Veröffentlichungsnachweis erst nach erfolgreichen CI-/Netcup-Läufen und Live-Abgleich ergänzen.
+
+
+## Veröffentlichung nachgewiesen — 16.12.2026
+
+- PR519: https://github.com/akanal/Bringness-POS/pull/519
+- Featurekopf `c3d107a5fcae4afbdf7bdf45c6dfb1db3c5b8d18`, geprüfter Quellbaum
+  `7ef424519b6c66d9bca9060313d1cfcba400dcc6`.
+- Alle acht PR-Prüfabläufe erfolgreich: Checks49816456649,
+  Release49816456704, Farben49816456588, isolierter Stack49816456673,
+  Payment49816456679, Center49816456600, POS/AI49816456613,
+  Shop49816456623. Neue Accounting-SQL-/DOM-Prüfung auch im Payment-CI bestanden.
+- Merge `c23b095209e2eb54803a2c9092d5da54fd8f836b` enthält exakt denselben
+  geprüften Quellbaum. Netcup49817901365/job153492036451 bestätigt
+  `pos deployed` für exakt diese Revision. Vorheriger Container und
+  Datenbanksicherung laut authentifiziertem Protokoll erhalten.
+- Live `/pos/`200 lädt `delivery-accounting.js?v=20261216`;
+  Controller200 und bytegleich zur geprüften Quelle
+  (SHA256 a46a5670f8ffd7886455040ab4b3bc4a021397079be0b435f16bc76fa3733e90).
+  Die API verweigert ohne Anmeldung mit401/no-store. Health200,
+  status:ok/database:ok. Keine produktiven Testaufträge, Zahlungen oder
+  Kunden-/Lizenzänderungen zur Abnahme ausgeführt.
+- Einstieg: Mehr → Einstellungen → Zahlung & Buchhaltung →
+  Abrechnung · Lieferdienst. Rollen-/Betriebs-/PIN-Prüfung bleibt maßgeblich;
+  die Menüposition allein ist kein Zugriffsschutz. Provision weiterhin0%.
