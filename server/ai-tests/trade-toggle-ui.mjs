@@ -11,10 +11,10 @@ w.eval(script);
 try{
  await w.refreshTradeNavigation();assert(w.document.querySelector('[data-view="handel"]').hidden);
  await w.renderTradeModule();assert.match(w.document.getElementById('moduleBody').textContent,/ausgeschaltet/);
- await w.renderTradeSettings(rid);const checkbox=w.document.getElementById('tradeEnabled'),button=w.document.getElementById('tradeToggleSave');assert.equal(checkbox.checked,false);
- checkbox.checked=true;unlocked=false;await button.onclick();assert.equal(writes.length,0);unlocked=true;await button.onclick();assert.equal(writes.length,1);assert.equal(writes[0].restaurantId,rid);assert.equal(w.document.querySelector('[data-view="handel"]').hidden,false);
- checkbox.checked=false;await button.onclick();assert(w.document.querySelector('[data-view="handel"]').hidden);assert.match(w.document.getElementById('tradeToggleStatus').textContent,/ausgeschaltet/);
- fail=true;checkbox.checked=true;await button.onclick();assert.match(w.document.getElementById('tradeToggleStatus').textContent,/fehlgeschlagen/);assert(w.document.querySelector('[data-view="handel"]').hidden);
+ await w.renderTradeSettings(rid);const checkbox=w.document.getElementById('tradeEnabled');assert.equal(checkbox.checked,false);assert.equal(w.document.getElementById('tradeToggleSave'),null);
+ checkbox.checked=true;unlocked=false;await checkbox.onchange();assert.equal(writes.length,0);unlocked=true;checkbox.checked=true;await checkbox.onchange();assert.equal(writes.length,1);assert.equal(writes[0].restaurantId,rid);assert.equal(w.document.querySelector('[data-view="handel"]').hidden,false);
+ checkbox.checked=false;await checkbox.onchange();assert(w.document.querySelector('[data-view="handel"]').hidden);assert.match(w.document.getElementById('tradeToggleStatus').textContent,/ausgeschaltet/);
+ fail=true;checkbox.checked=true;await checkbox.onchange();assert.match(w.document.getElementById('tradeToggleStatus').textContent,/fehlgeschlagen/);assert(w.document.querySelector('[data-view="handel"]').hidden);
  fail=false;let resolve;w.api=()=>new Promise(r=>resolve=r);const pending=w.refreshTradeNavigation();w.document.getElementById('restaurant').value='22222222-2222-4222-8222-222222222222';resolve({enabled:true});await pending;assert(w.document.querySelector('[data-view="handel"]').hidden);
  console.log('Trade toggle UI passed: default hidden, protected enable/disable, denied unlock, failure visibility and stale restaurant response.');
 }finally{w.close()}

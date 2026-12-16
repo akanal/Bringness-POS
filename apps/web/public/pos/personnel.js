@@ -10,7 +10,7 @@ function localDateTime(date,time){
  const rid=()=>document.getElementById('restaurant')?.value||'';
  const auth=()=>localStorage.getItem('bringness-pos-token');
  let unlockToken='',lastActivity=0,currentView='',gate=null;
- const administrativeViews=new Set(['einstellungen','displays','lizenz','tse','personalmanagement','personalservice','dienstplan','zeiterfassung','stunden']);
+ const administrativeViews=new Set(['einstellungen','betriebe','displays','lizenz','tse','personalmanagement','personalservice','dienstplan','zeiterfassung','stunden']);
  const originalFetch=window.fetch.bind(window);
  window.fetch=(input,init={})=>{const url=new URL(typeof input==='string'?input:input.url,location.href);if(url.origin===location.origin&&url.pathname.startsWith('/api/v1/')&&unlockToken){const headers=new Headers(init.headers||(typeof input!=='string'?input.headers:undefined));headers.set('x-personnel-unlock',unlockToken);init={...init,headers}}return originalFetch(input,init)};
  async function api(path,body,method){if(window.bnPosDiagnostics?.jsonRequest)return window.bnPosDiagnostics.jsonRequest('PERSONNEL','/api/v1/personnel'+path,{method:method||(body?'POST':'GET'),headers:{'content-type':'application/json',authorization:'Bearer '+auth()},...(body?{body:JSON.stringify(body)}:{})});const res=await fetch('/api/v1/personnel'+path,{method:method||(body?'POST':'GET'),headers:{'content-type':'application/json',authorization:'Bearer '+auth()},...(body?{body:JSON.stringify(body)}:{})});const j=await res.json();if(!res.ok){const error=Error(j.error||'Fehler');error.status=res.status;throw error}return j}

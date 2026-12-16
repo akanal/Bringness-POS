@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {JSDOM} from 'jsdom';
+const read=name=>readFileSync(new URL('../../apps/web/public/pos/'+name,import.meta.url),'utf8');
+const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+{
+ const w=new JSDOM(read('index.html'),{url:'https://pos.test/pos/',runScripts:'outside-only'}).window;
+ try{
+  const select=w.document.getElementById('restaurant');select.innerHTML='<option value="shop">Testshop</option>';
+  w.document.getElementById('moduleView').innerHTML='<div id="moduleBody"></div>';w.document.body.dataset.posView='einstellungen';let navigation;
+  w.showModule=view=>{navigation=view};w.eval(read('business-management.js'));await tick();
+  assert(w.document.getElementById('restaurant').closest('[hidden]'),'business controls parked outside normal register');
+  w.document.getElementById('businessManagementOpen').click();assert.equal(navigation,'betriebe');
+  w.document.body.dataset.posView='betriebe';w.bnRenderBusinessManagement(w.document.getElementById('moduleBody'));
+  assert.equal(w.document.getElementById('restaurant'),select);assert.equal(select.value,'shop');assert(!select.closest('[hidden]'));
+  w.document.body.dataset.posView='artikel';w.document.dispatchEvent(new w.CustomEvent('bringness:pos-view'));
+  w.document.getElementById('moduleBody').replaceChildren();assert.equal(w.document.getElementById('restaurant'),select);assert.equal(select.value,'shop');assert(select.closest('[hidden]'));
+ }finally{w.close()}
+}
+{
+ const w=new JSDOM('<select id="restaurant"><option value="shop">Testshop</option></select><div id="moduleView"><h2></h2><div id="moduleBody"></div></div>',{url:'https://pos.test/pos/',runScripts:'outside-only'}).window;
+ w.document.body.dataset.posView='lieferbestellungen';w.localStorage.setItem('bringness-pos-token','fixture');const writes=[];let ready=false,finish;
+ w.api=async(path,options)=>{
+  if(options){writes.push(JSON.parse(options.body));ready=true;return {};}
+  if(finish)return new Promise(resolve=>{finish=resolve});
+  return {orders:[{id:'00000000-0000-4000-8000-000000000001',mode:'delivery',created_at:'2026-12-16T12:00:00Z',status:'paid',payment_status:'paid',qr_ready_at:ready?'2026-12-16':null,total_cents:1234,postcode:'10115',customer_address:{recipient:'Testkunde',street:'Musterstraße 12–14',city:'Berlin'},items:[{name:'<img data-injected src=x>',quantity:2}]}]};
+ };
+ try{
+  w.eval(read('delivery-orders.js'));const host=w.document.getElementById('moduleBody');await w.bnRenderDeliveryOrders(host);
+  assert.match(host.textContent,/Musterstraße 12–14/);assert.match(host.textContent,/2 × <img/);assert.equal(host.querySelector('[data-injected]'),null);
+  const action=[...host.querySelectorAll('button')].find(button=>button.textContent==='Lieferbereit');assert(action);await action.onclick();assert.deepEqual(writes,[{status:'ready'}]);assert.match(host.textContent,/Geliefert/);
+  finish=true;const pending=w.bnRenderDeliveryOrders(host);w.document.getElementById('restaurant').innerHTML='<option value="other">Anderer Betrieb</option>';host.textContent='Anderer Betrieb';finish({orders:[]});await pending;assert.equal(host.textContent,'Anderer Betrieb');
+ }finally{w.close()}
+}
+console.log('POS workflows passed: business controls survive navigation, direct delivery inbox, safe customer/item text, fulfilment and stale restaurant isolation.');

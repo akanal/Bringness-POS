@@ -114,6 +114,12 @@ test('real checkout creates one provider payment and atomically posts order, pay
   const notify=await f.call('/api/v1/delivery-portal/payment-notification',{body:'id=tr_'+id.replaceAll('-',''),form:true,customer:false});assert.equal(notify.status,200);
   const paid=await f.call('/api/v1/delivery-portal/payment-status',{headers:{authorization:'Bearer '+id}});
   assert.equal(paid.data.status,'paid');assert.equal(paid.data.orderId,id);
+  const inbox='/api/v1/pos/delivery-orders?restaurantId='+f.restaurant;
+  assert.equal((await f.call(inbox,{customer:false})).status,401);
+  assert.equal((await f.call('/api/v1/pos/delivery-orders?restaurantId='+randomUUID(),{headers:{authorization:'Bearer owner-fixture'}})).status,404);
+  const received=await f.call(inbox,{headers:{authorization:'Bearer owner-fixture'}});
+  assert.equal(received.status,200);assert.equal(received.data.orders.length,1);assert.equal(received.data.orders[0].id,id);
+  assert.equal(received.data.orders[0].payment_status,'paid');assert.equal(received.data.orders[0].customer_address.street,'Stromstraße 56');assert(received.data.orders[0].items.length);
   assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM orders')).rows[0].n,1);
   assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM payments')).rows[0].n,1);
   assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM receipts')).rows[0].n,1);
