@@ -8,7 +8,7 @@
   const session = () => { try { return localStorage.getItem('bringness-pos-token') || ''; } catch { return ''; } };
   function mount() {
     const area = document.getElementById('moduleBody');
-    if (document.body.dataset.posView !== 'einstellungen' || !area?.querySelector('#posSettingsOperations') || area.querySelector('[data-delivery-accounting]')) return;
+    if (!session() || !document.getElementById('workspace')?.classList.contains('show') || document.body.dataset.posView !== 'einstellungen' || !area?.querySelector('#posSettingsOperations') || area.querySelector('[data-delivery-accounting]')) return;
     const restaurantId = document.getElementById('restaurant')?.value;
     const mountedSession = session();
     const card = document.createElement('details');
