@@ -20,16 +20,21 @@
   };
   panel.append(status,copy,close,output);const anchor=document.getElementById('auth')||document.getElementById('status');if(anchor?.parentNode)anchor.parentNode.insertBefore(panel,anchor);else document.body.append(panel);
  }
- function report(scope,kind='FAILED'){
+ function report(scope,kind='FAILED',details={}){
   scope=scopes.has(scope)?scope:'LOAD';kind=kinds.has(kind)?kind:'FAILED';
   const code='POS-'+scope+'-'+kind;
   try{
-   const record=Object.freeze({code,time:new Date().toISOString(),version,online:navigator.onLine===true});
+   const extra={};
+   if(scope==='LOAD'&&kind==='REQUEST'){
+    if(Number.isInteger(details.status)&&details.status>=400&&details.status<500)extra.httpStatus=details.status;
+    if(['/bootstrap','/billing/status','/profile','/ai-price-actions','/orders/new-count','/guest/presence/count','/orders/list','/qr-service/queue','/tables'].includes(details.diagnosticOperation))extra.operation=details.diagnosticOperation;
+   }
+   const record=Object.freeze({code,time:new Date().toISOString(),version,online:navigator.onLine===true,...extra});
    try{window.bnPosDiagnosticDelivery?.enqueue(record);}catch{}
    // Report background faults without replacing a specific action's local diagnosis.
    if(scope==='CONNECTION'&&last&&!last.code.startsWith('POS-CONNECTION-'))return code;
    last=record;
-   mount();output.hidden=true;output.value='';status.textContent='Fehlercode: '+code+'. Bitte bei Rückfragen angeben.';
+   mount();output.hidden=true;output.value='';status.textContent='Fehlercode: '+code+'.'+(record.operation?' Aufruf: '+record.operation+'.':'')+(record.httpStatus?' HTTP '+record.httpStatus+'.':'')+' Bitte bei Rückfragen angeben.';
   }catch{/* Diagnostics must never prevent a business action from completing. */}
   return code;
  }
@@ -43,7 +48,7 @@
  function decorate(error,scope){
   if(error?.diagnosticCode)return error;
   const result=error instanceof Error?error:Error('Anfrage fehlgeschlagen.');
-  const code=report(scope,classify(error));result.diagnosticCode=code;
+  const code=report(scope,classify(error),error);result.diagnosticCode=code;
   result.message+=' ['+code+']';return result;
  }
  const context=()=>{try{return localStorage.getItem('bringness-pos-token')+'|'+(document.getElementById('restaurant')?.value||'');}catch{return null;}};
