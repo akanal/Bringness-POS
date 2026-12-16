@@ -66,12 +66,11 @@
         <label data-target="location"><input type="checkbox" name="enabled"> Standort veröffentlichen</label>
         <label>Shopkategorie <select name="category"><option value="essen">Essen</option><option value="lebensmittel">Lebensmittel</option><option value="kiosk">Kiosk &amp; Presse</option><option value="blumen">Blumen</option><option value="mode">Mode</option></select></label>
         <label><input type="checkbox" name="pickup"> Abholung</label>
-        <label>PLZ des Abholstandorts <input name="postcode" inputmode="numeric" pattern="[0-9]{5}"></label>
+        <label>PLZ des Betriebs <input name="postcode" inputmode="numeric" pattern="[0-9]{5}"></label>
         <label><input type="checkbox" name="delivery"> Lieferung</label>
-        <label>Lieferadresse des Betriebs <input name="deliveryCenter" maxlength="200" placeholder="Straße Hausnummer, PLZ Ort"></label>
+        <label>Straße und Hausnummer des Betriebs <input name="deliveryCenter" maxlength="200" placeholder="z. B. Musterstraße 12–14"></label>
         <label>Lieferradius (km) <input name="deliveryRadius" type="number" min="0.1" max="50" step="0.1" placeholder="z. B. 3"></label>
-        <p>Mit Radius wird die Entfernung zur ausgewählten Kundenadresse geprüft. Ohne Radius gelten die Liefer-PLZ.</p>
-        <label>Liefer-PLZ (durch Komma oder Leerzeichen getrennt) <textarea name="zones" rows="2" maxlength="4000"></textarea></label>
+        <p>Die Betriebsadresse ist der Abholort und der Mittelpunkt des Lieferradius.</p><p data-business-city role="status"></p>
         <label>Voraussichtliche Dauer (Min.) <input name="minutes" type="number" min="1" max="1440" required></label>
         <label data-target="fee">Liefergebühr je Bestellung (€) <input name="feeCents" type="number" min="0" max="1000" step="0.01" required></label>
         <label>Steuersatz der Liefergebühr <select name="deliveryTaxRate"><option value="">Bitte auswählen</option><option value="0">0 %</option><option value="7">7 %</option><option value="19">19 %</option></select></label>
@@ -84,17 +83,6 @@
         </details>
         <details data-target="groups"><summary>Kategorien veröffentlichen</summary><div data-rules="groups"></div></details>
         <details data-target="items"><summary>Artikel und Speisen veröffentlichen</summary><div data-rules="items"></div></details>
-        <details><summary>Stempelkarte und Prämie</summary>
-          <label><input type="checkbox" name="loyaltyEnabled"> Stempelkarte anbieten</label>
-          <label>Stempel pro Karte <input type="number" name="loyaltyTarget" min="1" max="100" step="1"></label>
-          <label>Prämie für eine volle Karte <input name="loyaltyReward" maxlength="160"></label>
-        </details>
-        <details><summary>Prämie einlösen</summary>
-          <label>Prämiencode <input name="rewardCode" maxlength="20" autocomplete="off"></label>
-          <label>Prämienwert in Euro (optional) <input name="rewardValue" inputmode="decimal" maxlength="10"></label>
-          <button type="button" data-redeem-reward>Code einlösen</button>
-          <p role="status" data-reward-result></p>
-        </details>
       </fieldset>
       </div>
       <div class="pos-delivery-footer">
@@ -110,48 +98,6 @@
     const close = dialog.querySelector('.pos-delivery-heading button');
     const save = form.querySelector('button[type=submit]');
     close.onclick = () => dialog.close();
-    const redeem = form.querySelector('[data-redeem-reward]');
-    const rewardResult = form.querySelector('[data-reward-result]');
-    fields.rewardCode.addEventListener('keydown',event => {
-      if (event.key !== 'Enter') return;
-      event.preventDefault();
-      redeem.click();
-    });
-    redeem.onclick = async () => {
-      const code = fields.rewardCode.value.trim().toUpperCase();
-      if (!/^[A-F0-9]{20}$/.test(code)) {
-        rewardResult.textContent = 'Gib den 20-stelligen Prämiencode ein.';
-        return;
-      }
-      const value = fields.rewardValue.value.trim();
-      if (value && !/^\d{1,7}([.,]\d{1,2})?$/.test(value)) {
-        rewardResult.textContent = 'Gib den Prämienwert mit höchstens zwei Nachkommastellen ein.';
-        return;
-      }
-      const [euros,cents=''] = value.split(/[.,]/);
-      const valueCents = value ? Number(euros)*100 + Number(cents.padEnd(2,'0')) : null;
-      redeem.disabled = true;
-      rewardResult.textContent = 'Code wird geprüft …';
-      try {
-        if (window.ensurePersonnelAccess && !await window.ensurePersonnelAccess()) {
-          rewardResult.textContent = 'Verwaltungs-PIN erforderlich.';
-          return;
-        }
-        if (!current()) return;
-        const response = await fetch('/api/v1/pos/delivery-reward',{
-          method:'POST',headers:{authorization:'Bearer '+session,'content-type':'application/json'},
-          body:JSON.stringify({restaurantId,code,valueCents})
-        });
-        const result = await response.json();
-        if (!current()) return;
-        if (!response.ok) throw Error(result.error);
-        rewardResult.textContent = (result.alreadyRedeemed ? 'Bereits eingelöst: ' : 'Eingelöst: ') + result.reward;
-        fields.rewardCode.value = '';
-        fields.rewardValue.value = '';
-      } catch (error) {
-        rewardResult.textContent = error.message || 'Einlösung konnte nicht geprüft werden.';
-      } finally { redeem.disabled = false; }
-    };
     for (const button of form.querySelectorAll('[data-section]')) {
       const section = fieldset.querySelector('[data-target="' + button.dataset.section + '"]');
       button.addEventListener('click', () => {
@@ -179,30 +125,36 @@
     try {
       const {settings,items,groups,version,offerCategories=[]} = await request();
       let revision = version;
-      fields.loyaltyEnabled.checked = Boolean(settings.loyalty);
-      fields.loyaltyTarget.value = settings.loyalty?.target ?? '';
-      fields.loyaltyReward.value = settings.loyalty?.reward ?? '';
       for (const key of ['enabled','delivery','pickup']) fields[key].checked = settings[key];
       for (const key of ['category','postcode','minutes']) fields[key].value = settings[key];
       fields.deliveryTaxRate.value = settings.deliveryTaxRate == null ? '' : String(settings.deliveryTaxRate);
       window.bnDeliveryOnlineSettings?.(dialog.querySelector('[data-online-payment-settings]'),restaurantId);
       for (const key of ['feeCents','minimumCents']) fields[key].value = (settings[key]/100).toFixed(2);
       const weekdays = ['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
+      let hoursConfigured=Array.isArray(settings.hours);
+      const exceptions=new Set();
+      const usual=settings.hours?.find(Boolean)||'';
+      const toolbar=document.createElement('div'),standard=document.createElement('input'),copyWeek=document.createElement('button');
+      standard.placeholder='10:00-20:00';standard.value=usual;standard.setAttribute('aria-label','Standardöffnungszeit');
+      copyWeek.type='button';copyWeek.textContent='Für die ganze Woche übernehmen';toolbar.append(standard,copyWeek);
+      form.querySelector('[data-opening-hours]').append(toolbar);
       const hours = weekdays.map((day,index) => {
-        const label = document.createElement('label');
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.placeholder = '09:00-22:00';
-        input.pattern = '(?:[01][0-9]|2[0-3]):[0-5][0-9]\\-(?:[01][0-9]|2[0-3]):[0-5][0-9]';
-        input.name = "openingHours" + index;
-        input.value = settings.hours?.[index] ?? '';
-        label.append(day,input);
-        form.querySelector('[data-opening-hours]').append(label);
+        const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
+        input.type='text';input.placeholder='09:00-22:00';input.pattern='(?:[01][0-9]|2[0-3]):[0-5][0-9]-(?:[01][0-9]|2[0-3]):[0-5][0-9]';input.name='openingHours'+index;input.value=settings.hours?.[index]??'';
+        const closed=document.createElement('input');closed.type='checkbox';closed.name='closedDay'+index;closed.checked=hoursConfigured&&!input.value;input.disabled=closed.checked;
+        if(hoursConfigured&&(closed.checked||input.value!==usual))exceptions.add(index);
+        const closedLabel=document.createElement('label');closedLabel.append(closed,document.createTextNode('Geschlossen'));
+        label.append(day,input);row.append(label,closedLabel);form.querySelector('[data-opening-hours]').append(row);
+        input.addEventListener('input',()=>{exceptions.add(index);hoursConfigured=true;if(index===0)standard.value=input.value;});
+        closed.onchange=()=>{exceptions.add(index);hoursConfigured=true;input.disabled=closed.checked;if(closed.checked){input.dataset.previousHours=input.value;input.value='';}else input.value=input.dataset.previousHours||standard.value;};
         return input;
       });
-      fields.zones.value = settings.zones.join(', ');
+      copyWeek.onclick=()=>{
+        if(!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]-(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(standard.value)||standard.value.slice(0,5)===standard.value.slice(6)){status.textContent='Bitte eine gültige Standardzeit wie 10:00-20:00 eingeben.';return;}
+        hoursConfigured=true;hours.forEach((input,index)=>{if(!exceptions.has(index))input.value=standard.value;});status.textContent='Standardzeit übernommen. Geschlossene Tage und individuelle Ausnahmen bleiben erhalten.';
+      };
       let savedArea = settings.deliveryArea ?? null;
-      fields.deliveryCenter.value = savedArea?.address ?? '';
+      fields.deliveryCenter.value = (settings.businessAddress || savedArea?.address || '').replace(/,\s*\d{5}.*$/u,'');
       fields.deliveryRadius.value = savedArea?.radiusKm ?? '';
       const containers = Object.fromEntries(['groups','items'].map(key => [key,form.querySelector('[data-rules="'+key+'"]')]));
       const groupNames = new Map(groups.map(group => [group.id,group.name]));
@@ -310,28 +262,22 @@
       function validate() {
         const invalid = new Map();
         const postcodePattern = /^[0-9]{5}$/;
-        const zones = fields.zones.value.split(/[\s,;]+/).filter(Boolean);
         if (fields.enabled.checked && !fields.pickup.checked && !fields.delivery.checked) {
           const message = 'Wähle mindestens eine Bestellart: Abholung oder Lieferung.';
           invalid.set(fields.pickup,message);
           invalid.set(fields.delivery,message);
         }
         if ((fields.postcode.value && !postcodePattern.test(fields.postcode.value)) ||
-            (fields.enabled.checked && fields.pickup.checked && !fields.postcode.value)) {
-          invalid.set(fields.postcode,'Gib die fünfstellige PLZ des Abholstandorts ein.');
+            (fields.enabled.checked && !fields.postcode.value)) {
+          invalid.set(fields.postcode,'Gib die fünfstellige PLZ des Betriebs ein.');
         }
         const radius = fields.deliveryRadius.valueAsNumber;
         const center = fields.deliveryCenter.value.trim();
-        if (!fields.deliveryRadius.validity.valid || (center && !Number.isFinite(radius))) {
+        if (!fields.deliveryRadius.validity.valid || (fields.enabled.checked && fields.delivery.checked && !Number.isFinite(radius))) {
           invalid.set(fields.deliveryRadius,'Gib einen Radius zwischen 0,1 und 50 km ein.');
         }
-        if (Number.isFinite(radius) && !/^.+\s+\d+[a-z]?\s*,\s*\d{5}\s+.+$/iu.test(center)) {
-          invalid.set(fields.deliveryCenter,'Gib Straße und Hausnummer, danach PLZ und Ort ein.');
-        }
-        if (zones.length > 500) invalid.set(fields.zones,'Gib höchstens 500 Liefer-PLZ ein.');
-        else if (zones.some(zone => !postcodePattern.test(zone)) ||
-                 (fields.enabled.checked && fields.delivery.checked && !zones.length && !Number.isFinite(radius))) {
-          invalid.set(fields.zones,'Gib fünfstellige PLZ ein, getrennt durch Kommas oder Leerzeichen.');
+        if ((fields.enabled.checked || center) && !/^.+?\s*\d+[a-z]?(?:\s*[-–—]\s*\d+[a-z]?)?$/iu.test(center)) {
+          invalid.set(fields.deliveryCenter,'Gib Straße und Hausnummer ein, z. B. Musterstraße 12–14. Die PLZ steht im eigenen Feld.');
         }
         for (const [key,message] of [
           ['minutes','Gib eine ganze Zahl zwischen 1 und 1440 ein.'],
@@ -378,25 +324,34 @@
       status.textContent = 'Artikelpreise entsprechen den Kassenpreisen. Die Liefergebühr kommt pro Lieferbestellung hinzu.';
       fieldset.disabled = false;
       save.disabled = false;
+      let cityNames=[];
+      async function resolveCity(){
+        const zip=fields.postcode.value.trim(),out=form.querySelector('[data-business-city]');
+        if(!/^\d{5}$/.test(zip)){cityNames=[];out.textContent='';return;}
+        try{const response=await fetch('/api/v1/shop/address-reference');const reference=await response.json();if(fields.postcode.value.trim()!==zip)return;cityNames=reference.postcodes?.[zip]||[];out.replaceChildren();
+          if(cityNames.length>1){const select=document.createElement('select');select.name='businessCity';select.setAttribute('aria-label','Ort zur Postleitzahl');for(const name of cityNames)select.add(new Option(name,name));out.append('Ort auswählen: ',select);}else out.textContent=cityNames[0]||'Ort wird bei der Adressprüfung ergänzt.';
+        }catch{cityNames=[];out.textContent='Ort wird bei der Adressprüfung ergänzt.';}
+      }
+      fields.postcode.addEventListener('change',resolveCity);void resolveCity();
       async function deliveryArea() {
-        const radiusKm = fields.deliveryRadius.valueAsNumber;
-        if (!Number.isFinite(radiusKm)) return null;
-        const address = fields.deliveryCenter.value.trim();
-        if (savedArea?.address === address) return {...savedArea,radiusKm};
-        const [,street,houseNumber,zip] = address.match(/^(.+)\s+(\d+[a-z]?)\s*,\s*(\d{5})\s+.+$/iu);
-        const query = new URLSearchParams({q:address,countrycode:'DE',lang:'de',limit:'8'});
-        const response = await fetch('https://photon.komoot.io/api/?'+query,{
-          signal:AbortSignal.timeout(6000),referrerPolicy:'no-referrer'
-        });
-        if (!response.ok) throw Error('Adresssuche derzeit nicht erreichbar.');
-        const {features} = await response.json();
-        const normalize = value => String(value ?? '').toLocaleLowerCase('de-DE').replace(/\s+/g,' ').trim();
-        const match = features.find(({properties,geometry}) => properties?.countrycode === 'DE' &&
-          properties.postcode === zip && normalize(properties.street) === normalize(street) &&
-          normalize(properties.housenumber) === normalize(houseNumber) && geometry?.type === 'Point');
-        if (!match) throw Error('Betriebsadresse nicht eindeutig gefunden. Prüfe Straße, Hausnummer und PLZ.');
-        const [longitude,latitude] = match.geometry.coordinates;
-        return {address,radiusKm,latitude,longitude};
+        const radiusKm=fields.deliveryRadius.valueAsNumber;
+        if(!Number.isFinite(radiusKm))return null;
+        const streetAddress=fields.deliveryCenter.value.trim().replace(/[–—]/g,'-'),zip=fields.postcode.value.trim();
+        const city=fields.businessCity?.value||cityNames[0]||'';
+        const address=streetAddress+', '+zip+(city?' '+city:'');
+        if(savedArea?.address===address)return {...savedArea,radiusKm};
+        const parts=/^(.+?)\s*(\d+[a-z]?(?:\s*-\s*\d+[a-z]?)?)$/iu.exec(streetAddress);
+        if(!parts)throw Error('Straße und Hausnummer bitte prüfen.');
+        const [,street,houseNumber]=parts;
+        const query=new URLSearchParams({q:address,countrycode:'DE',lang:'de',limit:'8'});
+        const response=await fetch('https://photon.komoot.io/api/?'+query,{signal:AbortSignal.timeout(6000),referrerPolicy:'no-referrer'});
+        if(!response.ok)throw Error('Adresssuche derzeit nicht erreichbar.');
+        const {features}=await response.json();const normalize=value=>String(value??'').toLocaleLowerCase('de-DE').replace(/[–—]/g,'-').replace(/\s+/g,'').trim();
+        const match=features.find(({properties,geometry})=>properties?.countrycode==='DE'&&properties.postcode===zip&&normalize(properties.street)===normalize(street)&&normalize(properties.housenumber)===normalize(houseNumber)&&geometry?.type==='Point');
+        if(!match)throw Error('Betriebsadresse nicht eindeutig gefunden. Straße, Hausnummer und PLZ bitte prüfen.');
+        const [longitude,latitude]=match.geometry.coordinates;
+        const resolvedCity=match.properties.city||match.properties.town||match.properties.village||city;
+        return {address:streetAddress+', '+zip+(resolvedCity?' '+resolvedCity:''),radiusKm,latitude,longitude};
       }
 
       form.onsubmit = async event => {
@@ -414,20 +369,14 @@
           return;
         }
         validationStarted = false;
-        const loyalty = fields.loyaltyEnabled.checked
-          ? {target:fields.loyaltyTarget.valueAsNumber,reward:fields.loyaltyReward.value.trim()} : null;
-        if (loyalty && (!Number.isInteger(loyalty.target) || loyalty.target<1 || loyalty.target>100 || !loyalty.reward)) {
-          status.textContent = 'Gib für die Stempelkarte eine Stempelanzahl von 1 bis 100 und eine Prämie ein.';
-          fields.loyaltyTarget.closest('details').open = true;
-          fields.loyaltyTarget.focus();
-          return;
-        }
+        const loyalty = null;
         const draft = {version:revision,offer:offer.value.trim(),offerCategory:offerCategory.value.trim(),loyalty,...images};
         for (const key of ['enabled','delivery','pickup']) draft[key] = fields[key].checked;
         for (const key of ['category','postcode']) draft[key] = fields[key].value;
-        draft.zones = fields.zones.value.split(/[\s,;]+/).filter(Boolean);
+        draft.zones = [];
+        draft.businessAddress=fields.deliveryCenter.value.trim();
         const openingHours = hours.map(input => input.value);
-        draft.hours = openingHours.some(Boolean) ? openingHours : null;
+        draft.hours = hoursConfigured || openingHours.some(Boolean) ? openingHours : null;
         draft.minutes = fields.minutes.valueAsNumber;
         draft.deliveryTaxRate = fields.deliveryTaxRate.value === '' ? null : Number(fields.deliveryTaxRate.value);
         for (const key of ['feeCents','minimumCents']) draft[key] = Math.round(fields[key].valueAsNumber*100);

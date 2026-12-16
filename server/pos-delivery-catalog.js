@@ -74,6 +74,7 @@ export function validateDeliveryCatalog(input) {
       latitude:area.latitude, longitude:area.longitude, radiusKm:area.radiusKm, address:area.address.trim()
     };
   }
+  if(input.businessAddress!==undefined){if(typeof input.businessAddress!=='string'||input.businessAddress.length>160||/[\p{Cc}\p{Cf}]/u.test(input.businessAddress))return null;settings.businessAddress=input.businessAddress.trim();}
   if (!categories.includes(input.category)) return null;
   for (const [key,min,max] of [['minutes',1,1440],['feeCents',0,100000],['minimumCents',0,1000000]]) {
     if (!Number.isInteger(input[key]) || input[key] < min || input[key] > max) return null;

@@ -59,23 +59,37 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
  async function handle(req,res){
   const url=new URL(req.url,'http://local'),path=url.pathname;
   const base='/api/v1/delivery-portal/';
+  const list=path==='/api/v1/pos/delivery-orders';
   const fulfillment=/^\/api\/v1\/pos\/delivery-orders\/([a-f0-9-]{36})\/fulfillment$/.exec(path);
   const details=/^\/api\/v1\/pos\/delivery-orders\/([a-f0-9-]{36})$/.exec(path);
-  if(![base+'checkout',base+'payment-status',base+'payment-notification'].includes(path)&&!fulfillment&&!details)return false;
+  if(![base+'checkout',base+'payment-status',base+'payment-notification'].includes(path)&&!fulfillment&&!details&&!list)return false;
   const send=(status,data)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(data));return true;};
   try{
-   if(fulfillment||details){
-    if(req.method!==(details?'GET':'POST'))return send(405,{error:'Methode nicht erlaubt.'});
+   if(fulfillment||details||list){
+    if(req.method!==((details||list)?'GET':'POST'))return send(405,{error:'Methode nicht erlaubt.'});
     const token=/^Bearer (\S{1,512})$/.exec(req.headers.authorization??'')?.[1];
     if(!token)throw deliveryError(401,'Bitte anmelden.');
-    if(!details&&![publicOrigin,'https://bringness-pos.de'].includes(req.headers.origin))throw deliveryError(403,'Ungültiger Ursprung.');
-    const input=details?{status:'details'}:await readJsonObject(req,{maxBytes:2048});
-    if(!details&&!['ready','complete'].includes(input.status))throw deliveryError(400,'Status ist ungültig.');
+    if(!details&&!list&&![publicOrigin,'https://bringness-pos.de'].includes(req.headers.origin))throw deliveryError(403,'Ungültiger Ursprung.');
+    const input=(details||list)?{status:'details'}:await readJsonObject(req,{maxBytes:2048});
+    if(!details&&!list&&!['ready','complete'].includes(input.status))throw deliveryError(400,'Status ist ungültig.');
     const db=await pool.connect();try{await db.query('BEGIN');
      const actor=(await db.query(`SELECT u.company_id,u.role FROM sessions s JOIN users u ON u.id=s.user_id
       WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND u.status='active'
       AND NOT coalesce(u.must_change_password,false) FOR SHARE OF s,u`,[sessionHash(token)])).rows[0];
      if(!actor||!['owner','admin','manager'].includes(actor.role))throw deliveryError(403,'Kein Zugriff auf Lieferbestellungen.');
+     if(list){
+      const rid=url.searchParams.get('restaurantId');
+      if(!deliveryUuid(rid))throw deliveryError(400,'Betrieb auswählen.');
+      const own=await db.query('SELECT id FROM restaurants WHERE id=$1 AND company_id=$2',[rid,actor.company_id]);
+      if(!own.rows.length)throw deliveryError(404,'Betrieb nicht gefunden.');
+      const rows=await db.query(`SELECT o.id,o.status,o.total_cents,o.created_at,o.qr_ready_at,o.pickup_collected_at,
+       i.state payment_status,i.quote->'address' customer_address,i.quote->>'postcode' postcode,i.quote->>'mode' mode,
+       (SELECT coalesce(json_agg(json_build_object('name',oi.product_name_snapshot,'quantity',oi.quantity)),'[]'::json) FROM order_items oi WHERE oi.order_id=o.id) items
+       FROM orders o JOIN restaurants r ON r.id=o.restaurant_id AND r.company_id=$2
+       JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=r.company_id
+       WHERE o.restaurant_id=$1 AND o.source='shop_delivery_live' ORDER BY o.created_at DESC,o.id DESC LIMIT 200`,[rid,actor.company_id]);
+      await db.query('COMMIT');return send(200,{orders:rows.rows});
+     }
      if(details){
       const intent=(await db.query(`SELECT i.quote,i.state,i.adjustment FROM delivery_checkout_intents i
        JOIN restaurants r ON r.id=i.restaurant_id AND r.company_id=i.company_id WHERE i.pos_order_id=$1 AND i.company_id=$2`,[details[1],actor.company_id])).rows[0];

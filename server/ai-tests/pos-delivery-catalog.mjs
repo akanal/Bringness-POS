@@ -460,13 +460,14 @@ let saves = 0;
 let openedPhoto;
 settingsWindow.bnProductPhotos = {open:id => { openedPhoto = id; }};
 settingsWindow.ensurePersonnelAccess = async () => access;
-settingsWindow.fetch = async (url,options) => {
+settingsWindow.fetch = async (url,options={}) => {
+  if(url==='/api/v1/shop/address-reference')return {ok:true,json:async()=>({postcodes:{"10551":["Berlin"]}})};
   if (options.method === 'PUT') {
     saves++;
     assert.equal(JSON.parse(options.body).minutes,45);
     return {ok:true,json:async () => ({version:2})};
   }
-  return {ok:true,json:async () => ({settings:{...config,groups:{},items:{}},version:1,items:[{id:first,name:"Artikel A"}],groups:[]})};
+  return {ok:true,json:async () => ({settings:{...config,businessAddress:"Musterstraße 12–14",deliveryArea:{address:"Musterstraße 12-14, 10551 Berlin",latitude:52.53,longitude:13.34,radiusKm:10},groups:{},items:{}},version:1,items:[{id:first,name:"Artikel A"}],groups:[]})};
 };
 settingsWindow.eval(readFileSync(new URL('../../apps/web/public/pos/delivery-catalog.js',import.meta.url),'utf8'));
 const settingsRoot = settingsWindow.document.querySelector('#settings');
@@ -477,6 +478,15 @@ const settingsForm = settingsWindow.document.querySelector('.pos-delivery-dialog
 settingsForm.querySelector('button[aria-label="Foto bearbeiten: Artikel A"]').click();
 assert.equal(openedPhoto,first);
 const saveStatus = settingsForm.querySelector('.pos-delivery-footer [role=status]');
+assert.equal(settingsForm.elements.zones,undefined);assert.equal(settingsForm.elements.loyaltyEnabled,undefined);
+assert.equal(settingsForm.elements.deliveryCenter.value,'Musterstraße 12–14');
+const standard=settingsForm.querySelector('[aria-label="Standardöffnungszeit"]');standard.value='10:00-20:00';
+const closed=settingsForm.elements.closedDay1;closed.checked=true;closed.dispatchEvent(new settingsWindow.Event('change'));
+[...settingsForm.querySelectorAll('button')].find(button=>button.textContent==='Für die ganze Woche übernehmen').click();
+assert.equal(settingsForm.elements.openingHours0.value,'10:00-20:00');assert.equal(settingsForm.elements.openingHours1.value,'');assert(closed.checked);
+settingsForm.elements.openingHours2.value='12:00-18:00';settingsForm.elements.openingHours2.dispatchEvent(new settingsWindow.Event('input'));
+standard.value='09:00-19:00';[...settingsForm.querySelectorAll('button')].find(button=>button.textContent==='Für die ganze Woche übernehmen').click();
+assert.equal(settingsForm.elements.openingHours2.value,'12:00-18:00');assert.equal(settingsForm.elements.openingHours1.value,'');
 settingsForm.elements.minutes.value = '45';
 settingsForm.requestSubmit();
 await new Promise(resolve => setTimeout(resolve,0));

@@ -126,3 +126,33 @@ console.log('POS navigation passed: Kasse startup for stale URLs/payment returns
  }finally{v.close();}
  console.log('POS avatar passed: automatic name initials, Unicode, single names, renamed user, own photo, broken image fallback, no photo inheritance and stale account/photo response isolation.');
 }
+
+// A base register must never poll the table/kitchen-only new-order badge.
+{
+ const v=new JSDOM(read('apps/web/public/pos/index.html'),{url:'https://pos.test/pos/',runScripts:'outside-only'}).window;
+ v.console.error=()=>{};v.Headers=Headers;v.AbortController=AbortController;
+ let calls=0,finish;
+ v.fetch=async url=>{
+  if(String(url).includes('/orders/new-count')){calls++;return finish?new Promise(resolve=>{finish=()=>resolve({ok:true,status:200,json:async()=>({count:9})})}):{ok:true,status:200,json:async()=>({count:3})};}
+  return {ok:true,status:200,json:async()=>({status:'ok',database:'ok'})};
+ };
+ try{
+  v.eval(read('apps/web/public/pos/app.js')+"\n token='fixture';document.getElementById('restaurant').innerHTML='<option value=fixture-store>Testshop</option>';");
+  const badge=v.document.getElementById('newOrderBadge'),kitchenBadge=v.document.getElementById('kitchenOrderBadge');
+  for(const features of [undefined,{pos_base:true,table_management:false,kitchen:false},{pos_base:false,table_management:false,kitchen:false}]){
+   v.posPackageFeatures=features;badge.hidden=false;kitchenBadge.hidden=false;
+   await v.refreshNewOrderBadge();assert.equal(calls,0);assert(badge.hidden);assert(kitchenBadge.hidden);
+  }
+  for(const features of [{pos_base:true,table_management:true,kitchen:false},{pos_base:true,table_management:false,kitchen:true}]){
+   v.posPackageFeatures=features;await v.refreshNewOrderBadge();assert(!badge.hidden);assert(!kitchenBadge.hidden);assert.equal(badge.textContent,'3');
+  }
+  assert.equal(calls,2);
+  finish=true;const pending=v.refreshNewOrderBadge();assert.equal(typeof finish,'function');
+  v.posPackageFeatures={pos_base:true,table_management:false,kitchen:false};
+  await v.refreshNewOrderBadge();assert(badge.hidden);assert(kitchenBadge.hidden);
+  finish();await pending;assert(badge.hidden);assert(kitchenBadge.hidden);
+ }finally{v.close()}
+ console.log('POS order badge passed: no unlicensed base polling, table/kitchen access and stale response after revocation.');
+}
+
+await import("./pos-workflow-ui.mjs");
