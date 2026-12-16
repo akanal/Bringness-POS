@@ -2,7 +2,8 @@
  window.bnDeliveryOnlineSettings=async(host,restaurantId)=>{
   if(!host)return;
   const session=localStorage.getItem('bringness-pos-token');
-  const valid=()=>host.isConnected&&localStorage.getItem('bringness-pos-token')===session&&document.getElementById('restaurant')?.value===restaurantId;
+  const render=Symbol();host.bnMerchantRender=render;
+  const valid=()=>host.bnMerchantRender===render&&host.isConnected&&localStorage.getItem('bringness-pos-token')===session&&document.getElementById('restaurant')?.value===restaurantId;
   const endpoint='/api/v1/pos/delivery/online?restaurantId='+encodeURIComponent(restaurantId);
   const title=document.createElement('h3');title.textContent='Online-Zahlung';
   const state=document.createElement('p'),notice=document.createElement('p');notice.setAttribute('role','status');
@@ -29,16 +30,57 @@
    if(current.configured){
     const connection=await connectionRequest();if(!valid())return;merchantReady=connection.status==='verified';show();
     const info=document.createElement('p');info.textContent=merchantReady?'Mollie-Händlerkonto verbunden.':'Mollie-Händlerkonto noch nicht verifiziert.';host.insertBefore(info,label);
+    if(merchantReady){
+     const inspect=document.createElement('button'),report=document.createElement('p');
+     inspect.type='button';inspect.textContent='Mollie-Status prüfen';
+     report.setAttribute('role','status');
+     host.append(inspect,report);
+     inspect.onclick=async()=>{
+      if(!valid()||inspect.disabled)return;
+      if(location.origin!=='https://bringness.de'){
+       const link=document.createElement('a');link.href='https://bringness.de/pos/?view=einstellungen';
+       link.textContent='Prüfung auf Bringness.de öffnen';report.replaceChildren(link);return;
+      }
+      inspect.disabled=true;report.textContent='Mollie wird abgefragt …';
+      try{
+       const r=await connectionRequest({action:'live-payment-readiness'});if(!valid())return;
+       const answer=value=>value===true?'ja':value===false?'nein':'unbekannt';
+       const onboarding=({'needs-data':'Angaben fehlen','in-review':'in Prüfung',completed:'abgeschlossen'})[r.onboardingStatus]||'unbekannt';
+       report.textContent=['Profil '+connection.profileId,'Händlerprüfung '+onboarding,
+        'Zahlungsempfang '+answer(r.canReceivePayments),'Karten verfügbar '+answer(r.liveCardAvailable),
+        'Auszahlung laut Mollie möglich '+answer(r.canReceiveSettlements),
+        r.providerPaymentReadiness==='provider_ready'?'Zahlungsempfang bestätigt.':'Zahlungsempfang noch nicht bestätigt.',
+        'Keine Testauszahlung durchgeführt.'].join(' · ');
+      }catch(e){if(valid())report.textContent=e.message}
+      finally{if(valid())inspect.disabled=false}
+     };
+    }
     if(!merchantReady){
      const action=document.createElement('button');action.type='button';
      let profile;
      if(connection.status==='pending'){profile=document.createElement('input');profile.placeholder='pfl_…';profile.setAttribute('aria-label','Mollie-Profil-ID');host.insertBefore(profile,label);}
+     if(profile&&location.origin==='https://bringness.de'){
+      try{
+       const result=await connectionRequest({action:'profiles'});if(!valid())return;
+       if(result.profiles.length){
+        const choices=document.createElement('select');choices.setAttribute('aria-label','Verifizierte Mollie-Profile');
+        choices.add(new Option('Profil wählen oder ID eingeben',''));
+        for(const p of result.profiles)choices.add(new Option([p.name,p.id].filter(Boolean).join(' · '),p.id));
+        choices.onchange=()=>{profile.value=choices.value};
+        profile.oninput=()=>{choices.value=profile.value.trim()};
+        if(result.profiles.length===1&&!result.more){choices.selectedIndex=1;choices.onchange()}
+        host.insertBefore(choices,profile);
+        if(result.more)notice.textContent='Weitere Profile vorhanden. Fehlende ID manuell eingeben.';
+       }else notice.textContent='Kein verifiziertes Profil gefunden. Bitte den Profilstatus bei Mollie prüfen.';
+      }catch{if(!valid())return;notice.textContent='Profile konnten nicht geladen werden. Die Profil-ID kann manuell eingegeben werden.'}
+     }
      action.textContent=profile?'Mollie-Profil prüfen':'Mollie-Händlerkonto verbinden';
      action.onclick=async()=>{
       if(action.disabled||!valid())return;
       if(location.origin!=='https://bringness.de'){
        const link=document.createElement('a');link.href='https://bringness.de/pos/?view=einstellungen';link.textContent='Mollie-Verbindung auf Bringness.de öffnen';notice.replaceChildren(link);return;
       }
+      if(profile&&!/^pfl_[a-zA-Z0-9]{1,100}$/.test(profile.value.trim())){notice.textContent='Bitte ein Profil wählen oder die Profil-ID eingeben.';return}
       action.disabled=true;
       try{
        const result=await connectionRequest(profile?{action:'verify',profileId:profile.value.trim()}:{action:'connect'});if(!valid())return;
@@ -54,7 +96,7 @@
   save.onclick=async()=>{
    if(busy||!valid())return;busy=true;save.disabled=check.disabled=true;
    try{
-    if(window.ensurePersonnelAccess&&!await window.ensurePersonnelAccess()){notice.textContent='Zum Speichern ist die Verwaltungs-PIN erforderlich.';return;}
+    if(!window.ensurePersonnelAccess||!await window.ensurePersonnelAccess()||!valid()){notice.textContent='Zum Speichern ist die Verwaltungs-PIN erforderlich.';return;}
     current=await request({active:check.checked,revision:current.revision,confirm:true});if(!valid())return;show();notice.textContent='Einstellung gespeichert.';
    }catch(error){if(!valid())return;notice.textContent=error.message;
     if(error.status===409){try{current=await request();if(valid()){const message=notice.textContent;show();notice.textContent=message;}}catch{}}

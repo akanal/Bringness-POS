@@ -282,6 +282,10 @@ test('delivery reads live card availability for the verified merchant without cr
   let onboarding={resource:'onboarding',status:'completed',canReceivePayments:true};
   const delivery=createMarketplaceConnections(f.pool,{...f.config,purpose:'delivery',fetcher:async(url,options)=>{
    const target=new URL(url);
+   if(target.pathname==='/v2/profiles'){
+    assert.equal(options.method??'GET','GET');
+    return Response.json({_embedded:{profiles:[{id:'pfl_fixture',name:'Filiale',status:'verified',secret:'hidden'},{id:'pfl_wait',status:'unverified'},{id:'bad',status:'verified'}]},_links:{next:{href:'https://example.test'}}});
+   }
    if(target.pathname==='/v2/organizations/me')return Response.json({id:organizationId});
    if(target.pathname==='/v2/onboarding/me'){assert.equal(options.method??'GET','GET');return onboarding?Response.json(onboarding):new Response('',{status:403});}
    if(target.pathname==='/v2/methods'){
@@ -297,10 +301,17 @@ test('delivery reads live card availability for the verified merchant without cr
   const start=await delivery.begin({token:'owner-a'});
   assert(new URL(start.authorizationUrl).searchParams.get('scope').includes('onboarding.read'));
   await delivery.complete({state:new URL(start.authorizationUrl).searchParams.get('state'),code:'fixture_code',browserNonce:start.browserNonce});
+  await assert.rejects(delivery.deliveryProfiles({token:'owner-b'}));
+  assert.deepEqual(await delivery.deliveryProfiles({token:'owner-a'}),{profiles:[{id:'pfl_fixture',name:'Filiale'}],more:true});
+  await assert.rejects(delivery.verify({token:'owner-a',profileId:['pfl_fixture']}));
   await delivery.verify({token:'owner-a',profileId:'pfl_fixture'});
+  await assert.rejects(delivery.deliveryProfiles({token:'owner-a'}));
   assert.deepEqual(await delivery.liveCardAvailability({token:'owner-a'}),{liveCardAvailable:true});
-  assert.deepEqual(await delivery.livePaymentReadiness({token:'owner-a'}),{liveCardAvailable:true,canReceivePayments:true,onboardingStatus:'completed',providerPaymentReadiness:'provider_ready',payoutVerified:false});
-  onboarding={resource:'onboarding',status:'in-review',canReceivePayments:false};
+  assert.deepEqual(await delivery.livePaymentReadiness({token:'owner-a'}),{liveCardAvailable:true,canReceivePayments:true,canReceiveSettlements:null,onboardingStatus:'completed',providerPaymentReadiness:'provider_ready',payoutVerified:false});
+  onboarding.canReceiveSettlements=true;
+  assert.equal((await delivery.livePaymentReadiness({token:'owner-a'})).canReceiveSettlements,true);
+  onboarding={resource:'onboarding',status:'in-review',canReceivePayments:false,canReceiveSettlements:false};
+  assert.equal((await delivery.livePaymentReadiness({token:'owner-a'})).canReceiveSettlements,false);
   assert.equal((await delivery.livePaymentReadiness({token:'owner-a'})).providerPaymentReadiness,'not_confirmed');
   onboarding=null;assert.equal((await delivery.livePaymentReadiness({token:'owner-a'})).canReceivePayments,null);
   methods=[{id:'ideal'}];
@@ -308,7 +319,7 @@ test('delivery reads live card availability for the verified merchant without cr
   organizationId='org_other';
   await assert.rejects(delivery.liveCardAvailability({token:'owner-a'}),/MERCHANT_CHANGED/);
   await assert.rejects(delivery.livePaymentReadiness({token:'owner-a'}),/MERCHANT_CHANGED/);
-  assert.equal(methodReads,5);
+  assert.equal(methodReads,7);
   assert.equal(f.posts,0);
  }finally{await f.db.close();}
 });

@@ -34,6 +34,13 @@ export function createDeliveryOnlineRelease(pool,{connections,publicOrigin}){
    if(![publicOrigin,'https://bringness-pos.de'].includes(req.headers.origin)||!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??''))return send(403,{error:'Ungültige Anfrage.'});
    const input=await readJsonObject(req,{maxBytes:2048});
    if(typeof input.active!=='boolean'||input.confirm!==true||!Number.isSafeInteger(input.revision)||input.revision<0||Object.keys(input).some(k=>!['active','confirm','revision'].includes(k)))return send(400,{error:'Aktivierung ausdrücklich bestätigen.'});
+   const unlock=req.headers['x-personnel-unlock'];
+   if(!unlock)return send(403,{error:'Verwaltungs-PIN erforderlich.'});
+   const unlocked=async db=>(await db.query(`SELECT 1 FROM personnel_unlocks p
+    JOIN sessions s ON s.user_id=p.user_id AND s.token_hash=p.session_hash
+    WHERE p.token_hash=$1 AND s.token_hash=$2 AND p.expires_at>clock_timestamp() AND s.expires_at>clock_timestamp()
+    FOR SHARE OF p,s`,[sessionHash(unlock),sessionHash(token)])).rows.length>0;
+   if(!await unlocked(pool))return send(403,{error:'Verwaltungs-PIN erneut eingeben.'});
    let binding;
    if(input.active){
     if(!connections?.configured)return send(503,{error:'Zuerst das Mollie-Händlerkonto verbinden.'});
@@ -49,6 +56,7 @@ export function createDeliveryOnlineRelease(pool,{connections,publicOrigin}){
    if(fresh.company_id!==actor.company_id)throw deliveryError(403,'Zugang wurde geändert.');
    if(!(await db.query('SELECT id FROM restaurants WHERE id=$1 AND company_id=$2 FOR UPDATE',[restaurantId,actor.company_id])).rows.length)throw deliveryError(404,'Betrieb nicht gefunden.');
    const row=(await db.query('SELECT * FROM delivery_online_release WHERE restaurant_id=$1 FOR UPDATE',[restaurantId])).rows[0];
+   if(!await unlocked(db))throw deliveryError(403,'Verwaltungs-PIN erneut eingeben.');
    if((row?.revision??0)!==input.revision)throw deliveryError(409,'Einstellung wurde geändert. Bitte neu laden.');
    if(input.active){
     const c=(await db.query("SELECT connection_id,merchant_id,profile_id FROM delivery_mollie_connections WHERE seller_company_id=$1 AND status='verified' FOR SHARE",[actor.company_id])).rows[0];

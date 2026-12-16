@@ -71,10 +71,12 @@ async function fixture(){
   let result;const res={writeHead(status){result={status}},end(data){result.data=JSON.parse(data)}};
   await handler(req,res);return result;
  }
+ await pool.query('CREATE TABLE personnel_unlocks(token_hash text,session_hash text,user_id uuid,expires_at timestamptz)');
+ await pool.query("INSERT INTO personnel_unlocks SELECT $1,token_hash,user_id,expires_at FROM sessions",[createHash('sha256').update('release-pin').digest('hex')]);
  const ownerUrl='/api/v1/pos/delivery/online?restaurantId='+restaurant;
- async function enable(){return call(ownerUrl,{method:'PUT',body:{active:true,revision:0,confirm:true},headers:{authorization:'Bearer owner-fixture'},handler:release});}
+ async function enable(){return call(ownerUrl,{method:'PUT',body:{active:true,revision:0,confirm:true},headers:{authorization:'Bearer owner-fixture','x-personnel-unlock':'release-pin'},handler:release});}
  async function wake(id){await pool.query('UPDATE delivery_checkout_intents SET next_check_at=clock_timestamp() WHERE id=$1',[id]);}
- return {pool,cleanup,input,runtime,release,call,enable,wake,ownerUrl,settings,restaurant,product,second,company,binding,cookie,email,
+ return {pool,exec,cleanup,input,runtime,release,call,enable,wake,ownerUrl,settings,restaurant,product,second,company,binding,cookie,email,
   changes:value=>{if('ready'in value)ready=value.ready;if('status'in value)status=value.status;if('lost'in value)lost=value.lost;if('proof'in value)proofChange=value.proof;},creates:()=>createCount};
 }
 
@@ -85,7 +87,11 @@ test('merchant activation is explicit, provider-gated, tenant-bound and revision
   f.changes({ready:true});const active=await f.enable();assert.equal(active.status,200);assert.equal(active.data.active,true);
   assert.equal((await f.enable()).status,409);
   assert.equal((await f.call(f.ownerUrl,{handler:f.release,method:'PUT',body:{active:false,revision:1,confirm:true},headers:{authorization:'Bearer owner-fixture',origin:'https://evil.example'}})).status,403);
-  const disabled=await f.call(f.ownerUrl,{handler:f.release,method:'PUT',body:{active:false,revision:1,confirm:true},headers:{authorization:'Bearer owner-fixture'}});
+  for(const pin of [undefined,'invalid']){
+   const denied=await f.call(f.ownerUrl,{handler:f.release,method:'PUT',body:{active:false,revision:1,confirm:true},headers:{authorization:'Bearer owner-fixture','x-personnel-unlock':pin}});
+   assert.equal(denied.status,403);
+  }
+  const disabled=await f.call(f.ownerUrl,{handler:f.release,method:'PUT',body:{active:false,revision:1,confirm:true},headers:{authorization:'Bearer owner-fixture','x-personnel-unlock':'release-pin'}});
   assert.equal(disabled.data.active,false);assert.equal(disabled.data.revision,2);
  }finally{await f.cleanup();}
 });
@@ -282,7 +288,7 @@ test('partial allocation requires owner PIN, preserves original VAT and excludes
   await f.wake(id);await f.runtime.reconcile(id);
   await f.pool.query('CREATE TABLE pos_terminal_attempts(company_id uuid, request_key uuid,provider_id text,adjustment jsonb,restaurant_id uuid,state text)');
   await f.pool.query('CREATE TABLE pos_checkout_requests(company_id uuid,request_key uuid,order_id uuid)');
-  await f.pool.query('CREATE TABLE personnel_unlocks(token_hash text,session_hash text,user_id uuid,expires_at timestamptz)');
+
   await f.pool.query("INSERT INTO personnel_unlocks SELECT $1,token_hash,user_id,expires_at FROM sessions",[createHash('sha256').update('unlock').digest('hex')]);
   const receipt=(await f.pool.query('SELECT id FROM receipts')).rows[0];
   const path='/api/v1/receipts/'+receipt.id+'/mollie-credits';
@@ -328,4 +334,40 @@ test('partial allocation requires owner PIN, preserves original VAT and excludes
   assert.equal(posts,1);
   assert.equal(Number((await f.pool.query('SELECT refunded_goods_net_cents FROM delivery_commission_orders')).rows[0].refunded_goods_net_cents),93);
  }finally{await f.cleanup()}
+});
+
+test('driver QR closes on verified payment, transfers once and requires kitchen handoff',async()=>{
+ const {migrateDriverAccess}=await import('./driver-access.js');
+ const {migrateDriverDispatch,collectionQR,advanceDriverOrder}=await import('./driver-dispatch.js');
+ const previous=process.env.BRINGNESS_DRIVER_ACCESS_ENABLED;
+ const f=await fixture();
+ try{
+  process.env.BRINGNESS_DRIVER_ACCESS_ENABLED='true';
+  await migrateDriverAccess({query:f.exec});await migrateDriverDispatch(f.pool);
+  await f.enable();
+  const created=await f.call('/api/v1/delivery-portal/checkout',{body:f.input});
+  const id=created.data.intentId,driver=randomUUID(),sessionToken='c'.repeat(64);
+  await f.pool.query("INSERT INTO driver_accounts(id,restaurant_id,email,display_name,active) VALUES($1,$2,'test@example.test','Test',true)",[driver,f.restaurant]);
+  await f.pool.query("INSERT INTO driver_sessions VALUES($1,$2,now()+interval '10 minutes')",[createHash('sha256').update(sessionToken).digest('hex'),driver]);
+  await f.pool.query("UPDATE delivery_checkout_intents SET collection_driver_id=$1 WHERE id=$2",[driver,id]);
+  assert.equal((await collectionQR(f.pool,sessionToken,id)).cents,2668);
+  f.changes({status:'paid'});
+  for(let n=0;n<2;n++){await f.wake(id);await f.runtime.reconcile(id)}
+  assert.equal(f.creates(),1);
+  await assert.rejects(collectionQR(f.pool,sessionToken,id),{status:409});
+  const change=status=>f.call('/api/v1/pos/delivery-orders/'+id+'/fulfillment',{body:{status},headers:{authorization:'Bearer owner-fixture'}});
+  const move=(revision,state)=>advanceDriverOrder(f.pool,{sessionToken,orderId:id,revision,state});
+  await move(1,'accepted');
+  await assert.rejects(move(2,'dispatched'),{status:409});
+  assert.equal((await change('ready')).status,200);
+  assert.equal((await change('complete')).status,409);
+  await move(2,'dispatched');
+  assert.equal((await f.runtime.store.status(id,f.email)).fulfillmentStatus,'dispatched');
+  await move(3,'delivered');
+  assert.equal((await f.runtime.store.status(id,f.email)).fulfillmentStatus,'delivered');
+ }finally{
+  if(previous===undefined)delete process.env.BRINGNESS_DRIVER_ACCESS_ENABLED;
+  else process.env.BRINGNESS_DRIVER_ACCESS_ENABLED=previous;
+  await f.cleanup();
+ }
 });

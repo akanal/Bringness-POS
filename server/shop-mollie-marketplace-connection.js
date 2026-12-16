@@ -115,6 +115,30 @@ export function createMarketplaceConnections(pool,{clientId,clientSecret,tokenKe
    const r=(await db.query(`SELECT status,merchant_id,profile_id FROM ${connections} WHERE seller_company_id=$1`,[seller])).rows[0];
    return {configured,paymentMode:'test',status:r?.status||'not_connected',merchantId:r?.merchant_id||null,profileId:r?.profile_id||null,paymentsEnabled:false};
   });},
+  async deliveryProfiles({token}){
+   requireConfig();
+   if(!delivery)fail('INVALID_CONNECT_PURPOSE');
+   const session=sessionHash(token);
+   const seller=await tx(session,async(_db,id)=>id);
+   const binding=await loadConnection(seller);
+   if(binding?.status!=='pending')fail('MARKET_MERCHANT_NOT_CONNECTED');
+   const result=await withAccessToken(seller,binding.connectionId,async access=>{
+    const response=await api(access,'profiles?limit=100');
+    const list=response?._embedded?.profiles;
+    if(!Array.isArray(list)||list.length>100)fail('MARKET_CONNECT_FAILED');
+    const profiles=new Map();
+    for(const profile of list){
+     if(typeof profile?.id!=='string'||!profilePattern.test(profile.id)||profile.status!=='verified')continue;
+     const name=typeof profile.name==='string'?profile.name.trim().slice(0,100):'';
+     profiles.set(profile.id,{id:profile.id,name});
+    }
+    return {profiles:[...profiles.values()],more:!!response._links?.next?.href};
+   },{pending:true});
+   return tx(session,async(db,id)=>{
+    if(id!==seller||!(await db.query(`SELECT 1 FROM ${connections} WHERE seller_company_id=$1 AND connection_id=$2 AND status='pending'`,[seller,binding.connectionId])).rows.length)fail('MARKET_MERCHANT_CHANGED');
+    return result;
+   });
+  },
   async liveCardAvailability({token}) {
    requireConfig();
    if (!delivery) fail('INVALID_CONNECT_PURPOSE');
@@ -150,7 +174,8 @@ export function createMarketplaceConnections(pool,{clientId,clientSecret,tokenKe
     const onboardingStatus=['needs-data','in-review','completed'].includes(onboarding?.status)?onboarding.status:'unknown';
     const profile=await api(access,'profiles/'+binding.profileId);
     const liveCardAvailable=methods.some(method=>method?.id==='creditcard');
-    return {liveCardAvailable,canReceivePayments,onboardingStatus,
+    const canReceiveSettlements=onboarding?.resource==='onboarding'&&typeof onboarding.canReceiveSettlements==='boolean'?onboarding.canReceiveSettlements:null;
+    return {liveCardAvailable,canReceivePayments,canReceiveSettlements,onboardingStatus,
      providerPaymentReadiness:profile?.id===binding.profileId&&profile.status==='verified'&&canReceivePayments===true&&liveCardAvailable?'provider_ready':'not_confirmed',payoutVerified:false};
    });
   },
@@ -181,7 +206,7 @@ export function createMarketplaceConnections(pool,{clientId,clientSecret,tokenKe
     await db.query(`INSERT INTO ${connections}(seller_company_id,connection_id,status,token_envelope,expires_at) VALUES($1,$2,'pending',$3,clock_timestamp()+($4 * interval '1 second')) ON CONFLICT(seller_company_id) DO UPDATE SET connection_id=excluded.connection_id,status='pending',merchant_id=NULL,profile_id=NULL,token_envelope=excluded.token_envelope,expires_at=excluded.expires_at,updated_at=clock_timestamp()`,[seller,id,seal({access_token:t.access_token,refresh_token:t.refresh_token},seller,id),t.expires_in]);
    });return {connected:true,paymentsEnabled:false};
   },
-  async verify({token,profileId}){requireConfig();if(!profilePattern.test(profileId||''))fail('INVALID_MARKET_INPUT');
+  async verify({token,profileId}){requireConfig();if(typeof profileId!=='string'||!profilePattern.test(profileId))fail('INVALID_MARKET_INPUT');
    const session=sessionHash(token),binding=await tx(session,async(db,seller)=>{
     const r=(await db.query(`SELECT connection_id FROM ${connections} WHERE seller_company_id=$1 AND status IN ('pending','verified')`,[seller])).rows[0];if(!r)fail('MARKET_MERCHANT_NOT_CONNECTED');return {seller,id:r.connection_id};
    });

@@ -35,7 +35,7 @@ function fixture(){
  const f=fixture();try{
   await f.mount();let release;f.hold(new Promise(resolve=>{release=resolve;}));
   f.host.querySelector('input').checked=true;const save=f.host.querySelector('button');
-  const first=save.onclick(),second=save.onclick();await Promise.resolve();await Promise.resolve();
+  const first=save.onclick(),second=save.onclick();await new Promise(resolve=>setImmediate(resolve));
   f.w.document.getElementById('restaurant').value='other';release();await Promise.all([first,second]);
   assert.equal(f.writes.length,1);assert(!f.host.textContent.includes('ist für diesen Betrieb freigeschaltet'));
  }finally{f.dom.window.close();}
@@ -52,3 +52,42 @@ try{
  assert.equal(dom.window.visibleBoardOrders([{...order,status:'payment_review'}],'kueche').length,1);
 }finally{dom.window.close();}
 console.log('Delivery online UI passed: explicit unchecked activation, 0% text, revision, PIN, duplicate submit, stale restaurant and paid kitchen visibility.');
+for(const [count,more] of [[1,false],[2,false],[1,true],[0,false]]){
+ const f=fixture();try{
+  const fallback=f.w.fetch,calls=[];
+  f.w.fetch=async(path,options)=>{
+   if(!path.includes('/delivery/mollie?'))return fallback(path,options);
+   const body=JSON.parse(options.body||'{}');calls.push(body);
+   return {ok:true,json:async()=>body.action==='profiles'
+    ?{more,profiles:Array.from({length:count},(_,i)=>({id:'pfl_'+i,name:'<img src=x>'}))}
+    :{configured:true,status:'pending'}};
+  };
+  await f.mount();
+  const field=f.host.querySelector('[aria-label="Mollie-Profil-ID"]');
+  assert.equal(field.value,count===1&&!more?'pfl_0':'');
+  assert.equal(f.host.querySelector('img'),null);
+  assert.deepEqual(calls,[{},{action:'profiles'}]);
+  assert.equal(f.writes.length,0);
+  if(count===2){
+   const select=f.host.querySelector('select');select.selectedIndex=2;select.onchange();
+   assert.equal(field.value,'pfl_1');
+  }
+ }finally{f.dom.window.close()}
+}
+{
+ const f=fixture();try{
+  const fallback=f.w.fetch;
+  f.w.fetch=async(path,options)=>options.body&&path.includes('/delivery/mollie?')
+   ?{ok:true,json:async()=>({canReceiveSettlements:null,canReceivePayments:true,liveCardAvailable:false,onboardingStatus:'in-review'})}
+   :fallback(path,options);
+  await f.mount();
+  await [...f.host.querySelectorAll('button')].find(b=>b.textContent==='Mollie-Status prüfen').onclick();
+  assert.match(f.host.textContent,/Auszahlung laut Mollie möglich unbekannt/);
+  assert.match(f.host.textContent,/Karten verfügbar nein/);
+  assert.equal(f.writes.length,0);
+  f.w.ensurePersonnelAccess=async()=>{f.w.document.getElementById('restaurant').value='other';return true};
+  await f.host.querySelector('button').onclick();
+  assert.equal(f.writes.length,0);
+ }finally{f.dom.window.close()}
+}
+console.log('Profile discovery, selection, read-only readiness and session scope passed.');
