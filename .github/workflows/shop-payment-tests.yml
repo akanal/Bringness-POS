@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'server/delivery-*.js'
+      - 'server/ai-tests/delivery-accounting.mjs'
+      - 'apps/web/public/pos/delivery-accounting.js'
       - 'server/mollie-*.js'
       - 'server/pos-mollie-terminal.js'
       - 'server/direct-sale-availability.js'
@@ -59,5 +61,6 @@ jobs:
       - name: Delivery online activation and kitchen UI
         run: |
           npm install --prefix server/ai-tests --ignore-scripts --no-audit --no-fund
+          node server/ai-tests/delivery-accounting.mjs
           node server/ai-tests/delivery-online-ui.mjs
           node server/ai-tests/pos-delivery-catalog.mjs
