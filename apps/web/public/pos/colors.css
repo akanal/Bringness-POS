@@ -53,7 +53,7 @@
 .artikelmanage{scroll-margin-top:110px}
 
 /* Explicit text fill also prevents Safari default blue action labels. */
-.posapp .btn:not(.ghost):not(.danger),.posapp .kitchenfoot button,.posapp .brandingcard button,
+.posapp .btn:not(.ghost):not(.danger),body.pos-auth .authbox #authSubmit,.posapp .kitchenfoot button,.posapp .brandingcard button,
 .posapp .tabletoolbar button,.posapp .tablecreate button,.posapp .tablefilters button.active{
  background:var(--bn-action);border-color:var(--bn-action);color:#fff;-webkit-text-fill-color:#fff}
 /* Shared action tokens apply to authentication and floating dialogs as well. */
