@@ -42,7 +42,7 @@ export async function handleDeliveryMollie(req,res,db,connections,publicOrigin){
   if(!owner.rows.length)return send(res,404,{error:'Betrieb nicht gefunden.'});
   if(!connections?.configured){
    return req.method==='GET'?send(res,200,{configured:false,paymentMode:'test',status:'not_connected'}):
-    send(res,503,{error:'Mollie-Testzugang ist serverseitig noch nicht eingerichtet.'});
+    send(res,503,{error:'Mollie-Zugang ist serverseitig noch nicht eingerichtet.'});
   }
   if(req.method==='GET')return send(res,200,await connections.status({token}));
   if(req.headers.origin!==publicOrigin)return send(res,403,{error:'Ungültiger Ursprung.'});
@@ -51,6 +51,10 @@ export async function handleDeliveryMollie(req,res,db,connections,publicOrigin){
    const result=await connections.begin({token});
    res.setHeader('Set-Cookie',cookieName+'='+result.browserNonce+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600');
    return send(res,200,{authorizationUrl:result.authorizationUrl});
+  }
+  if(body.action==='profiles'){
+   if(Object.keys(body).length!==1)return send(res,400,{error:'Ungültige Profilabfrage.'});
+   return send(res,200,await connections.deliveryProfiles({token}));
   }
   if(body.action==='live-payment-readiness'){
    try{return send(res,200,await connections.livePaymentReadiness({token}));}
@@ -69,7 +73,7 @@ export async function handleDeliveryMollie(req,res,db,connections,publicOrigin){
   return send(res,400,{error:'Ungültige Verbindungsaktion.'});
  }catch(error){
   if(error.message==='UNAUTHORIZED'||error.message==='FORBIDDEN')return send(res,403,{error:'Nur Inhaber und Administratoren.'});
-  if(error.message==='MARKET_CONNECTION_IN_USE')return send(res,409,{error:'Die Verbindung gehört zu bestehenden Testzahlungen und kann nicht ersetzt werden.'});
-  return send(res,400,{error:'Die Mollie-Testverbindung konnte nicht geprüft werden.'});
+  if(error.message==='MARKET_CONNECTION_IN_USE')return send(res,409,{error:'Die Verbindung gehört zu bestehenden Zahlungen und kann nicht ersetzt werden.'});
+  return send(res,400,{error:'Die Mollie-Verbindung konnte nicht geprüft werden.'});
  }
 }

@@ -6,7 +6,7 @@ import {migrateDriverAccess,inviteDriver,activateDriver,authenticateDriver,drive
 import {assignCollection,collectionQR,migrateDriverDispatch,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from '../driver-dispatch.js';
 const db=new PGlite(),hash=x=>createHash('sha256').update(x).digest('hex');
 try{
- await db.exec("CREATE TABLE delivery_online_release(restaurant_id uuid,company_id uuid,connection_id uuid,merchant_id text,profile_id text,active boolean);CREATE TABLE delivery_checkout_intents(id uuid,created_at timestamptz DEFAULT now(),provider_payment_id text,checkout_url text,pos_order_id uuid,restaurant_id uuid,company_id uuid,state text,quote jsonb)");
+ await db.exec("CREATE TABLE delivery_mollie_connections(seller_company_id uuid,connection_id uuid,merchant_id text,profile_id text,status text);CREATE TABLE delivery_online_release(restaurant_id uuid,company_id uuid,connection_id uuid,merchant_id text,profile_id text,active boolean);CREATE TABLE delivery_checkout_intents(id uuid,created_at timestamptz DEFAULT now(),provider_payment_id text,checkout_url text,pos_order_id uuid,restaurant_id uuid,company_id uuid,state text,quote jsonb)");
  await db.exec("CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid); CREATE TABLE users(id uuid PRIMARY KEY,company_id uuid,role text,status text,must_change_password boolean); CREATE TABLE sessions(user_id uuid,token_hash text,expires_at timestamptz); CREATE TABLE orders(id uuid PRIMARY KEY,restaurant_id uuid,source text,qr_service_mode text,status text,qr_ready_at timestamptz,pickup_collected_at timestamptz,pickup_number bigint,created_at timestamptz DEFAULT now())");
  const migrations={query:sql=>db.exec(sql)};await migrateTransactionalMail(migrations);await migrateDriverAccess(migrations);await migrateDriverAccess(migrations);await migrateDriverDispatch(migrations);
  const [company,owner,restaurant,other]=Array.from({length:4},randomUUID),ownerToken='a'.repeat(64);
@@ -45,10 +45,15 @@ try{
  const intent=randomUUID(),connectionId=randomUUID();
  await db.query("INSERT INTO delivery_online_release SELECT id,company_id,$2,'m','p',true FROM restaurants WHERE id=$1",[restaurant,connectionId]);
  await db.query("INSERT INTO delivery_checkout_intents(id,restaurant_id,company_id,state,quote,provider_payment_id,checkout_url) SELECT $2,id,company_id,'open',$3,'tr_Test','https://checkout.mollie.com/test' FROM restaurants WHERE id=$1",[restaurant,intent,JSON.stringify({mode:'delivery',totalCents:1234,connectionId,merchantId:'m',profileId:'p'})]);
+ await db.query("INSERT INTO delivery_mollie_connections SELECT company_id,connection_id,merchant_id,profile_id,'verified' FROM delivery_online_release");
  const qr=()=>db.transaction(tx=>collectionQR(tx,session.token,intent));
  await assert.rejects(qr(),{status:409});
  await db.transaction(tx=>assignCollection(tx,{...ownerScope,driverId:invitation.id,orderId:intent}));
  assert.match((await qr()).qr,/^data:image[/]png/);
+ await db.query("UPDATE delivery_mollie_connections SET status='revoked'");
+ await assert.rejects(qr(),{status:409});
+ assert.equal((await db.transaction(tx=>myDriverOrders(tx,session.token))).collections.length,0);
+ await db.query("UPDATE delivery_mollie_connections SET status='verified'");
  await db.query("UPDATE delivery_checkout_intents SET state='paid' WHERE id=$1",[intent]);
  await assert.rejects(qr(),{status:409});
  const live=randomUUID();

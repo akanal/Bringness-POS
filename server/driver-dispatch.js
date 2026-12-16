@@ -83,6 +83,8 @@ export async function advanceDriverOrder(db,{sessionToken,orderId,state,revision
 
 const available=` FROM delivery_checkout_intents i
  JOIN delivery_online_release r USING(restaurant_id,company_id)
+ JOIN delivery_mollie_connections c ON c.seller_company_id=r.company_id AND c.connection_id=r.connection_id
+  AND c.merchant_id=r.merchant_id AND c.profile_id=r.profile_id AND c.status='verified'
  JOIN restaurants l ON l.id=i.restaurant_id AND l.company_id=i.company_id
  WHERE i.restaurant_id=$1 AND i.state='open' AND i.pos_order_id IS NULL
  AND i.quote->>'mode'='delivery' AND i.created_at>now()-interval '30 minutes'
@@ -107,7 +109,7 @@ export async function assignCollection(db,{ownerToken,restaurantId,orderId,drive
 export async function collectionQR(db,token,id){
  const driver=await currentDriver(db,token);
  if(!uuid.test(id))fail('Anfrage prüfen');
- const row=(await db.query(`SELECT i.* ${available} AND i.id=$2 AND i.collection_driver_id=$3 FOR SHARE OF i,r`,[driver.restaurant_id,id,driver.id])).rows[0];
+ const row=(await db.query(`SELECT i.* ${available} AND i.id=$2 AND i.collection_driver_id=$3 FOR SHARE OF i,r,c`,[driver.restaurant_id,id,driver.id])).rows[0];
  if(!row||!valid(row))fail('Zahlungslink nicht verfügbar',409);
  return {qr:await QRCode.toDataURL(row.checkout_url,{width:280}),cents:row.quote.totalCents};
 }
