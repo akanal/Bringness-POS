@@ -378,3 +378,17 @@ test('driver QR closes on verified payment, transfers once and requires kitchen 
   await f.cleanup();
  }
 });
+
+
+test('merchant review revocation blocks new quotes and provider creation while existing intent recovery remains readable',async()=>{
+ const f=await fixture();try{
+  await f.enable();
+  const {row}=await f.runtime.store.reserve(f.email,f.input);
+  await f.pool.query("UPDATE delivery_merchant_legal SET state='pending',revision=revision+1 WHERE restaurant_id=$1",[f.restaurant]);
+  await assert.rejects(f.runtime.store.loadApprovedOrder(row.id,'create'),error=>error.status===409);
+  assert.equal((await f.runtime.store.loadApprovedOrder(row.id,'read')).id,row.id);
+  assert.equal(f.creates(),0);
+  await assert.rejects(f.runtime.store.reserve('another@example.test',{...f.input,requestId:randomUUID()}),error=>error.status===409);
+  assert.equal((await f.runtime.store.status(row.id,f.email)).intentId,row.id);
+ }finally{await f.cleanup();}
+});
