@@ -990,3 +990,15 @@ body.pickup-order-confirmed #orderTrackingNumber {background:none;padding:0;marg
 #testTracking #pickupConfirmationClose {z-index:2}
 .save-taste-page #confirmation .pickup-qr {display:block;margin:12px auto;max-width:100%;object-fit:contain}
 @media(max-width:640px){.confirmation-grid {grid-template-columns:1fr}#testTracking .order-progress:not([hidden]),.save-taste-page #confirmation .order-progress:not([hidden]) {grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}#testTracking .order-progress li,.save-taste-page #confirmation .order-progress li {font-size:.7rem;overflow-wrap:normal}}
+
+
+/* Shared shop cards: reserve the same cover area even without a shop photo. */
+.search-page #restaurants .restaurant-card{display:flex;flex-direction:column;min-height:270px}
+.search-page #restaurants .restaurant-card:not(:has(.restaurant-photo)) .restaurant-shop-link::before{content:"";display:block;height:155px;background:#edf3ed;border-bottom:1px solid #e5e8e2}
+.search-page #restaurants .restaurant-card h3{padding:10px 15px 4px;line-height:1.35;min-height:1.35em}
+.search-page #restaurants .restaurant-card>p{margin:8px 0 0;padding:0 15px 16px;font-size:.8rem;line-height:1.6;color:#627064}
+.search-page #restaurants .restaurant-favorite{inset:12px 12px auto auto;inset-inline-start:auto;inset-inline-end:12px;background:#fff;color:#31574b}
+.search-page #restaurants .restaurant-favorite[aria-pressed=true]{color:#234b20;background:#e8f1e7}
+/* Secondary actions use the same quiet green treatment as the shop. */
+.order-completion button:not(.order-completion-back){background:#fff;color:#31574b;border:1px solid #cdd7cf;border-radius:10px}
+.order-completion button:not(.order-completion-back):hover{background:#edf3ed;border-color:#31574b}
