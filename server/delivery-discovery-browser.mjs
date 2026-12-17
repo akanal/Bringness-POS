@@ -15,7 +15,7 @@ try {
     if(request.method()!=='GET')writes.push(url.pathname);
     if(url.pathname==='/api/v1/delivery-catalog')catalogueRequests.push(url.searchParams);
     const fashion=url.pathname==='/api/v1/delivery-catalog'&&url.searchParams.get('category')==='mode';
-    return route.fulfill({json:fashion?{restaurants:[{id:'11111111-1111-4111-8111-111111111111',name:'Mode-Testshop',pickup:true,minutes:'30',feeCents:0,minimumCents:0,onlineCheckout:true,openingStatus:{isOpen:true},menu:[{id:'22222222-2222-4222-8222-222222222222',name:'Testpullover',category:'Pullover',cents:2999,image:'/bestellen/categories/alpakasocken.webp'},{id:'33333333-3333-4333-8333-333333333333',name:'Zweiter Pullover',category:'Pullover',cents:1999}]}]}:url.pathname==='/api/v1/delivery-legal'?{state:'approved',details:{legalName:'Synthetic Handel',city:'München',email:'synthetic@example.test'}}:{restaurants:[]}});
+    return route.fulfill({json:fashion?{restaurants:[{id:'11111111-1111-4111-8111-111111111111',name:'Mode-Testshop',pickup:true,minutes:'30',feeCents:0,minimumCents:0,onlineCheckout:true,openingStatus:{isOpen:true},menu:[{id:'22222222-2222-4222-8222-222222222222',name:'Testpullover',category:'Pullover',cents:2999,image:'/bestellen/categories/alpakasocken.webp'},{id:'33333333-3333-4333-8333-333333333333',name:'Zweiter Pullover',category:'Pullover',cents:1999}]},{id:'44444444-4444-4444-8444-444444444444',name:'Bringness-Testbetrieb',pickup:true,minutes:'30',feeCents:0,minimumCents:0,openingStatus:{isOpen:true},menu:[]}]}:url.pathname==='/api/v1/delivery-legal'?{state:'approved',details:{legalName:'Synthetic Handel',city:'München',email:'synthetic@example.test'}}:{restaurants:[]}});
    }
    let file=url.pathname.slice(1);if(file.endsWith('/'))file+='index.html';
    try{return route.fulfill({body:await readFile(new URL(file,root)),contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'application/octet-stream'});}catch{return route.abort();}
@@ -26,6 +26,15 @@ try {
   assert.equal(await page.locator('#customerLogin').evaluate(e=>e.open),false);
   assert(catalogueRequests.some(params=>params.get('browse')==='1'&&!params.get('postcode')));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await page.goto(origin+'/bestellen/?category=mode&mode=pickup');
+  await page.locator('.restaurant-card').first().waitFor();
+  assert.equal(await page.locator('.restaurant-card').count(),2);
+  const cards=await page.locator('.restaurant-card').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {width:r.width,height:r.height}}));
+  assert(Math.abs(cards[0].width-cards[1].width)<2,'Shop tiles have the same width');
+  assert(Math.abs(cards[0].height-cards[1].height)<2,'Shop tile without photo matches Bringness-Testbetrieb height');
+  assert(cards[0].height>=270);
+  const positions=await page.locator('.restaurant-card').first().evaluate(n=>{const title=n.querySelector('h3').getBoundingClientRect(),heart=n.querySelector('.restaurant-favorite').getBoundingClientRect();return {titleTop:title.top,heartBottom:heart.bottom}});
+  assert(positions.titleTop>=positions.heartBottom,'Favorite must not cover the shop title');
   await page.goto(origin+'/bestellen/?category=mode&mode=pickup&restaurant=11111111-1111-4111-8111-111111111111');
   try { await page.locator('.fashion-product-photo').waitFor(); }
   catch(error) {
@@ -36,6 +45,7 @@ try {
   for(const entry of ['.fashion-product-photo','.fashion-product-name','.fashion-product-open']) {
    await page.locator(entry).first().click();await page.locator('#fashionProduct').waitFor();
    assert(await page.getByRole('heading',{name:'Testpullover',exact:true}).isVisible());
+   assert.equal(await page.locator('.fashion-details > button').last().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)','Article information action uses a neutral background');
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    await page.locator('.fashion-back').click();
   }
@@ -44,6 +54,7 @@ try {
   assert(photoBox.height>150);assert(openBox.y>=photoBox.y+photoBox.height,'Product action must not cover the image');
   await page.locator('#fashionOrders').click();
   await page.waitForFunction(()=>document.getElementById('customerLogin')?.open);
+  assert.equal(await page.locator('#customerLogin form[method=dialog] button').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)','Close button is not orange');
   await page.goto(origin+'/bestellen/?login=1');
   await page.waitForFunction(()=>document.getElementById('customerLogin')?.open);
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await page.close();
