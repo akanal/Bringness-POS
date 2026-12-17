@@ -369,7 +369,24 @@ test('driver QR closes on verified payment, transfers once and requires kitchen 
   assert.equal((await change('complete')).status,409);
   await move(2,'dispatched');
   assert.equal((await f.runtime.store.status(id,f.email)).fulfillmentStatus,'dispatched');
+  const {reportIssue,myDriverOrders}=await import('./driver-dispatch.js');
+  const issue={sessionToken,orderId:id,revision:3,reason:'Kunde nicht da',note:'Klingel defekt'};
+  await assert.rejects(reportIssue(f.pool,{...issue,revision:2}),{status:409});
+  await reportIssue(f.pool,issue);
+  assert.equal((await myDriverOrders(f.pool,sessionToken)).orders[0].issue.note,issue.note);
   await move(3,'delivered');
+  await assert.rejects(reportIssue(f.pool,issue),{status:409});
+  f.changes({status:'open'});
+  const again=await f.call('/api/v1/delivery-portal/checkout',{body:{...f.input,requestId:randomUUID()}});
+  f.changes({status:'paid'});
+  await f.wake(again.data.intentId);await f.runtime.reconcile(again.data.intentId);
+  const inbox=await f.call('/api/v1/pos/delivery-orders?restaurantId='+f.restaurant,{headers:{authorization:'Bearer owner-fixture'}});
+  const repeat=inbox.data.orders.find(o=>o.id===again.data.intentId);
+  assert.equal(repeat.previous_issue,issue.reason);
+  assert.equal(repeat.issue,null);
+  await f.pool.query("UPDATE delivery_checkout_intents SET customer_email='other@example.test' WHERE id=$1",[again.data.intentId]);
+  const other=await f.call('/api/v1/pos/delivery-orders?restaurantId='+f.restaurant,{headers:{authorization:'Bearer owner-fixture'}});
+  assert.equal(other.data.orders.find(o=>o.id===again.data.intentId).previous_issue,null);
   assert.equal((await f.runtime.store.status(id,f.email)).fulfillmentStatus,'delivered');
  }finally{
   if(previous===undefined)delete process.env.BRINGNESS_DRIVER_ACCESS_ENABLED;

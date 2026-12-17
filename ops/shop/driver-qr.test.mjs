@@ -79,7 +79,7 @@ test('driver sees kitchen release without refresh and advances once per tap',asy
  p.doc.getElementById('dashboard').hidden=false;
  p.api.orders={orders:[order],collections:[]};
  await p.doc.getElementById('refreshOrders').onclick();
- const action=()=>p.doc.querySelector('#orders button');
+ const action=()=>p.doc.querySelector('#orders section > button');
  assert.equal(action(),null);
  order.ready=true;
  await p.fire(10000);
@@ -107,7 +107,7 @@ test('active deliveries come first and background checks leave an open QR intact
  p.api.orders.orders=['accepted','assigned','accepted','dispatched'].map((state,i)=>({state,number:i,paid:true,ready:i!==0}));
  await p.doc.getElementById('refreshOrders').onclick();
  assert.deepEqual(Array.from(p.doc.querySelectorAll('#orders h2'),h=>h.textContent),[3,2,1,0].map(n=>'Bestellung '+n));
- assert.equal(p.doc.querySelectorAll('#orders section button')[2].textContent,'Annehmen');
+ assert.equal(p.doc.querySelectorAll('#orders section > button')[2].textContent,'Annehmen');
  await p.doc.querySelector('#orders > button').onclick();
  await p.fire(10000);
  assert.deepEqual(p.images(),['one']);
@@ -136,4 +136,42 @@ test('driver menu scopes sound and time notes to the current account',async t=>{
  assert.equal(get('more').open,false);
  await get('logout').onclick();
  assert.equal(get('more').hidden,true);
+});
+
+test('nearest stop then nearest neighbour, with manual override retained on refresh',async t=>{
+ const p=await phone(t);
+ p.api.orders={collections:[],orders:[9,2,4].map(number=>({
+  id:String(number),number,state:'dispatched',ready:true,paid:true,
+  origin:{latitude:52,longitude:13},point:{latitude:52,longitude:13+number/100}
+ }))};
+ const refresh=()=>p.doc.getElementById('refreshOrders').onclick();
+ await refresh();
+ const sequence=()=>Array.from(p.doc.querySelectorAll('#orders h2'),e=>e.textContent);
+ assert.deepEqual(sequence(),['Bestellung 2','Bestellung 4','Bestellung 9']);
+ p.doc.querySelectorAll('.orderOptions button')[4].click();
+ await refresh();
+ assert.deepEqual(sequence(),['Bestellung 9','Bestellung 4','Bestellung 2']);
+});
+
+test('driver rings, waits two seconds, speaks and waits two seconds after speech before ringing again',async t=>{
+ const p=await phone(t),w=p.doc.defaultView,events=[];
+ let utterance;
+ w.AudioContext=class{
+  state='running';currentTime=0;
+  createOscillator(){return {frequency:{},connect:g=>g,start:()=>events.push('tone'),stop(){}}}
+  createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}}}
+ };
+ w.SpeechSynthesisUtterance=class{};
+ w.speechSynthesis={speak:s=>{utterance=s;events.push('speech')}};
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const done=p.doc.getElementById('notificationsBtn').onclick();
+ await p.fire(660);await flush();
+ assert.deepEqual(events,['tone','tone','tone']);
+ await p.fire(2000);await flush();
+ assert.equal(events.at(-1),'speech');
+ assert.equal([...p.timers.values()].some(t=>t.ms===2000),false);
+ utterance.onend();await flush();
+ await p.fire(2000);await flush();
+ assert.deepEqual(events.slice(4),['tone','tone','tone']);
+ await p.fire(660);await done;
 });

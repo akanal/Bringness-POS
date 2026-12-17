@@ -60,5 +60,5 @@ export async function quoteDeliveryCheckout(db,input){
  const deliveryTaxRate=feeCents===0?0:settings.deliveryTaxRate;
  if(feeCents&&!([0,7,19].includes(deliveryTaxRate)))throw deliveryError(409,'Bitte den Steuersatz der Liefergebühr im Lieferdienst speichern.');
  return {companyId:shop.company_id,connectionId:shop.connection_id,merchantId:shop.merchant_id,profileId:shop.profile_id,
-  ...input,items,deposits,feeCents,deliveryTaxRate,totalCents,goodsNetCents:items.reduce((sum,i)=>sum+i.netCents,0)};
+  ...input,routeOrigin:delivery&&point(settings.deliveryArea)?{latitude:settings.deliveryArea.latitude,longitude:settings.deliveryArea.longitude}:null,items,deposits,feeCents,deliveryTaxRate,totalCents,goodsNetCents:items.reduce((sum,i)=>sum+i.netCents,0)};
 }

@@ -1,3 +1,4 @@
+import {migrateIssues} from "./delivery-issues.js";
 import {requiresStockWorkflow} from './direct-sale-availability.js';
 import {migrateAdjustments,recordAdjustments} from './mollie-adjustments.js';
 import {randomUUID,createHash} from 'node:crypto';
@@ -9,6 +10,7 @@ import {paymentId,safeCheckoutUrl} from './shop-provider-proof.js';
 
 export async function migrateDeliveryCheckout(db){
  await migrateAdjustments(db);
+ await migrateIssues(db);
  await db.query(`CREATE TABLE IF NOT EXISTS delivery_checkout_customers(key text PRIMARY KEY)`);
  await db.query(`CREATE TABLE IF NOT EXISTS delivery_checkout_intents(
  id uuid PRIMARY KEY,restaurant_id uuid NOT NULL,company_id uuid NOT NULL,customer_email text NOT NULL,

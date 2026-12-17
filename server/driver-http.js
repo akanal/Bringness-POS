@@ -1,7 +1,7 @@
 import {readJsonObject} from './http-body.js';
 import {BoundedLoginAttempts} from './auth-attempts.js';
 import {activateDriver,authenticateDriver,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
-import {collectionQR,assignCollection,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from './driver-dispatch.js';
+import {reportIssue,collectionQR,assignCollection,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from './driver-dispatch.js';
 import {createHash} from 'node:crypto';
 const prefix='/api/v1/driver/',cookie='__Host-bringness-driver';
 const digest=x=>createHash('sha256').update(x).digest('hex');
@@ -25,6 +25,7 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
    if(action==='qr')return send(res,200,await transaction(db=>collectionQR(db,token,body.id)));
    if(action==='collect')return send(res,200,await transaction(db=>assignCollection(db,{...body,ownerToken:/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1]})));
    if(action==='assign'||action==='overview'){const ownerToken=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1];return send(res,200,await transaction(db=>action==='assign'?assignDriver(db,{...body,ownerToken}):dispatchOverview(db,{...body,ownerToken})));}
+   if(action==='issue')return send(res,200,await transaction(db=>reportIssue(db,{...body,sessionToken:token})));
    if(action==='advance')return send(res,200,await transaction(db=>advanceDriverOrder(db,{...body,sessionToken:token})));
    if(action==='invite'||action==='revoke'){
     const ownerToken=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1];

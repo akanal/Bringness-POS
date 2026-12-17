@@ -15,3 +15,8 @@ header>span{margin-left:auto}
 .panel input{width:21px;height:21px;min-height:0;accent-color:#174b35}
 .panel select{font:inherit;width:100%;padding:10px;border:1px solid #b8c9bc;border-radius:10px;background:white;color:inherit}
 .panel p{overflow-wrap:anywhere;font-size:14px;white-space:pre-line}
+.orderOptions summary{cursor:pointer;padding:14px 0 4px;font-weight:600}
+.orderOptions button,.orderOptions input,.orderOptions select{margin-top:10px}
+.orderOptions button{background:#edf4ee;color:#174b35}
+.orderOptions select{width:100%;font:inherit;border:1px solid #b8c9bc;border-radius:10px;padding:12px;background:white}
+#orders section{overflow-wrap:anywhere}

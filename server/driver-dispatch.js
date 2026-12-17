@@ -1,3 +1,4 @@
+import {issueFields,migrateIssues} from "./delivery-issues.js";
 import QRCode from 'qrcode';
 import {paymentId,safeCheckoutUrl} from './shop-provider-proof.js';
 import {createHash} from 'node:crypto';
@@ -6,6 +7,7 @@ const token=/^[a-f0-9]{64}$/;
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const fail=(text,status=400)=>{throw Object.assign(Error(text),{status})};
 export async function migrateDriverDispatch(db){
+ await migrateIssues(db);
  await db.query("ALTER TABLE delivery_checkout_intents ADD COLUMN IF NOT EXISTS collection_driver_id uuid REFERENCES driver_accounts(id)");
  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS driver_dispatched_at timestamptz");
  await db.query(`CREATE TABLE IF NOT EXISTS driver_assignments(
@@ -57,10 +59,12 @@ async function currentDriver(db,sessionToken){
 }
 export async function myDriverOrders(db,sessionToken){
  const driver=await currentDriver(db,sessionToken);
- return {collections:await openRequests(db,driver.restaurant_id,driver.id),orders:(await db.query(`SELECT o.id,o.pickup_number AS number,a.state,a.revision,(${live}) AS paid,o.qr_ready_at IS NOT NULL AS ready,
+ return {collections:await openRequests(db,driver.restaurant_id,driver.id),orders:(await db.query(`SELECT ${issueFields}, i.quote->'routeOrigin' AS origin,i.quote->'deliveryPoint' AS point,o.id,o.pickup_number AS number,a.state,a.revision,(${live}) AS paid,o.qr_ready_at IS NOT NULL AS ready,
  CASE WHEN ${live} THEN (SELECT jsonb_build_array(i.quote#>>'{address,recipient}',i.quote#>>'{address,street}',i.quote->>'postcode',i.quote#>>'{address,city}')
  FROM delivery_checkout_intents i WHERE i.restaurant_id=o.restaurant_id AND i.pos_order_id=o.id AND i.state='paid' AND i.quote->>'mode'='delivery') END AS destination
- FROM driver_assignments a JOIN orders o ON o.id=a.order_id WHERE a.driver_id=$1 AND o.restaurant_id=$2 AND ${eligible}
+ FROM driver_assignments a JOIN orders o ON o.id=a.order_id
+ LEFT JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.restaurant_id=o.restaurant_id AND i.state='paid'
+ WHERE a.driver_id=$1 AND o.restaurant_id=$2 AND ${eligible}
  AND a.state<>'delivered' AND o.pickup_collected_at IS NULL ORDER BY a.updated_at DESC LIMIT 100`,[driver.id,driver.restaurant_id])).rows};
 }
 const next={assigned:'accepted',accepted:'dispatched',dispatched:'delivered'};
@@ -112,4 +116,19 @@ export async function collectionQR(db,token,id){
  const row=(await db.query(`SELECT i.* ${available} AND i.id=$2 AND i.collection_driver_id=$3 FOR SHARE OF i,r,c`,[driver.restaurant_id,id,driver.id])).rows[0];
  if(!row||!valid(row))fail('Zahlungslink nicht verfügbar',409);
  return {qr:await QRCode.toDataURL(row.checkout_url,{width:280}),cents:row.quote.totalCents};
+}
+
+export async function reportIssue(db,{sessionToken,orderId,reason,note='',revision}){
+ const driver=await currentDriver(db,sessionToken);
+ if(!uuid.test(orderId)||!Number.isSafeInteger(revision)||
+  !['Kunde nicht da','Nicht erreichbar','Adresse unklar','Zugang versperrt','Sonstiges'].includes(reason)||
+  typeof note!=='string'||note.length>300||/[\p{Cc}\p{Cf}]/u.test(note)||(!note.trim()&&reason==='Sonstiges'))fail('Bitte Meldung prüfen.');
+ const result=await db.query(`INSERT INTO delivery_issues(order_id,driver_id,reason,note)
+ SELECT o.id,a.driver_id,$5,$6 FROM orders o JOIN driver_assignments a ON a.order_id=o.id
+ WHERE o.id=$1 AND o.restaurant_id=$2 AND a.driver_id=$3 AND a.revision=$4
+ AND a.state='dispatched' AND o.pickup_collected_at IS NULL AND ${live} AND ${eligible}
+ FOR UPDATE OF o,a ON CONFLICT(order_id) DO NOTHING RETURNING order_id`,
+ [orderId,driver.restaurant_id,driver.id,revision,reason,note.trim()]);
+ if(!result.rows.length)fail('Auftrag geändert oder Problem bereits gemeldet.',409);
+ return {reported:true};
 }
