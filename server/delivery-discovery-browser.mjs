@@ -27,7 +27,11 @@ try {
   assert(catalogueRequests.some(params=>params.get('browse')==='1'&&!params.get('postcode')));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   await page.goto(origin+'/bestellen/?category=mode&mode=pickup&restaurant=11111111-1111-4111-8111-111111111111');
-  await page.locator('.fashion-product-photo').waitFor();
+  try { await page.locator('.fashion-product-photo').waitFor(); }
+  catch(error) {
+   console.log('Fashion visibility',JSON.stringify(await page.locator('.fashion-product-photo').evaluate(e=>{const out=[];for(let n=e;n;n=n.parentElement){const s=getComputedStyle(n),r=n.getBoundingClientRect();out.push({tag:n.tagName,id:n.id,cls:n.className,hidden:n.hidden,display:s.display,visibility:s.visibility,width:r.width,height:r.height})}return out})));
+   console.log('Fashion page',await page.locator('body').innerText());throw error;
+  }
   assert.equal(await page.locator('#storefrontMenu').getAttribute('data-layout'),'grid');
   for(const entry of ['.fashion-product-photo','.fashion-product-name','.fashion-product-open']) {
    await page.locator(entry).click();await page.locator('#fashionProduct').waitFor();
