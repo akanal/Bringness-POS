@@ -63,7 +63,7 @@
       <div class="pos-delivery-scroll">
       <fieldset disabled class="pos-delivery-fields">
         <legend>Auf bringness.de anbieten</legend>
-        <label data-target="location"><input type="checkbox" name="enabled"> Standort veröffentlichen</label>
+        <label data-target="location"><input type="checkbox" name="enabled"> Standort nach Bringness-Prüfung veröffentlichen</label>
         <label>Shopkategorie <select name="category"><option value="essen">Essen</option><option value="lebensmittel">Lebensmittel</option><option value="kiosk">Kiosk &amp; Presse</option><option value="blumen">Blumen</option><option value="mode">Mode</option></select></label>
         <label><input type="checkbox" name="pickup"> Abholung</label>
         <label>PLZ des Betriebs <input name="postcode" inputmode="numeric" pattern="[0-9]{5}"></label>
@@ -90,6 +90,11 @@
         <button class="primary" type="submit" disabled>Speichern</button>
       </div>
     </form>`;
+    const legalLink = document.createElement('a');
+    legalLink.href = '/bestellen/haendler-impressum.html?edit=1&restaurantId='+encodeURIComponent(restaurantId);
+    legalLink.textContent = 'Firmendaten und Shopfreigabe';
+    legalLink.target = '_blank'; legalLink.rel = 'noopener';
+    dialog.querySelector('.pos-delivery-scroll').prepend(legalLink);
     document.body.append(dialog);
     const form = dialog.querySelector('form');
     const fields = form.elements;

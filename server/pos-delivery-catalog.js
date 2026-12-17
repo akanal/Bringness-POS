@@ -1,3 +1,4 @@
+import {migrateDeliveryMerchantLegal,handleDeliveryMerchantLegal,requireDeliveryMerchantApproval} from './delivery-merchant-legal.js';
 import {migrateDeliveryOnlineRelease} from './delivery-online-release.js';
 import {redeemReward} from './storefront-rewards.js';
 import {distanceKm} from './ai-planning-core.js';
@@ -25,6 +26,7 @@ const products = `FROM products p LEFT JOIN categories c ON c.id=p.category_id A
 export async function migratePosDeliveryCatalog(db) {
   await migrateStorefrontCustomers(db);
   await migrateDeliveryOnlineRelease(db);
+  await migrateDeliveryMerchantLegal(db);
   await db.query(`CREATE TABLE IF NOT EXISTS pos_delivery_catalog (
     restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
     settings jsonb NOT NULL,
@@ -128,6 +130,7 @@ export function validateDeliveryCatalog(input) {
 
 export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   const path = url.pathname;
+  if (await handleDeliveryMerchantLegal(req,res,url,db,{json})) return true;
   if (await handleStorefrontCustomer(req,res,path,db,json)) return true;
   if (path === '/api/v1/delivery-portal/test-order') {
     if (req.method !== 'POST') return json(res,405,{error:'Methode nicht erlaubt.'});
@@ -135,9 +138,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       return json(res,415,{error:'Ungültiges Anfrageformat.'});
     }
     const customer = await storefrontCustomer(db,req);
-    const guest = !customer && req.headers.origin === 'https://bringness.de' &&
-      req.headers['sec-fetch-site'] === 'same-origin';
-    if (!customer && !guest) return json(res,401,{error:'Bitte als Kunde anmelden, um zu bestellen.'});
+    if (!customer) return json(res,401,{error:'Bitte als Kunde anmelden, um zu bestellen.'});
     const input = await readJsonObject(req,{maxBytes:16000});
     const restaurantId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
     const items = input.items;
@@ -166,6 +167,8 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         SELECT count(*)::int AS count FROM orders
         WHERE restaurant_id=$1 AND source='shop_pickup_test' AND created_at>now()-interval '1 minute'`,[restaurantId])).rows[0];
       if (recent.count >= 3) return json(res,429,{error:'Zu viele Testbestellungen. Bitte warte eine Minute und versuche es erneut.'});
+      try { await requireDeliveryMerchantApproval(client,restaurantId); }
+      catch (error) { if (!error.status) throw error; return json(res,error.status,{error:error.message}); }
       const settings = shop.settings;
       const delivery = input.mode === 'delivery';
       const eligible = delivery
@@ -307,11 +310,12 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   }
   if (path !== '/api/v1/delivery-catalog') return false;
   if (req.method !== 'GET') return json(res,405,{error:'Methode nicht erlaubt.'});
-  const zip = url.searchParams.get('postcode');
+  const browse = url.searchParams.get('browse') === '1';
+  const zip = url.searchParams.get('postcode') || '';
   const mode = url.searchParams.get('mode');
   const category = url.searchParams.get('category') ?? 'essen';
   const restaurantId = url.searchParams.get('restaurantId');
-  if (!postcode.test(zip ?? '') || !modes.includes(mode) || !categories.includes(category) || (restaurantId && !id.test(restaurantId))) {
+  if ((!browse && !postcode.test(zip ?? '')) || (zip && !postcode.test(zip)) || !modes.includes(mode) || !categories.includes(category) || (restaurantId && !id.test(restaurantId))) {
     return json(res,400,{error:'Ungültige Shopsuche.'});
   }
   const point = {
@@ -325,7 +329,8 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       (s.settings->>'delivery'='true' AND menu.delivery) AS "deliveryEnabled", (s.settings->>'minutes')::int AS minutes,
       (s.settings->>'feeCents')::int AS "feeCents", (s.settings->>'minimumCents')::int AS "minimumCents",
       (s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1 AND menu.delivery) AS delivery,
-      (s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 AND menu.pickup) AS pickup,
+      (s.settings->>'pickup'='true' AND ($7 OR s.settings->>'postcode'=$1) AND menu.pickup) AS pickup,
+      s.settings->>'postcode' AS "shopPostcode",
       s.settings->'hours' AS hours, s.settings->>'offer' AS offer, (SELECT a.name FROM delivery_offer_categories a WHERE a.shop_type=s.settings->>'category'
         AND a.name=s.settings->>'offerCategory') AS "offerCategory" ,
       CASE WHEN $4::uuid IS NOT NULL THEN jsonb_build_object('cover',s.settings->'cover','logo',s.settings->'logo') END AS "shopProfile", CASE WHEN $4::uuid IS NOT NULL THEN menu.items END AS menu
@@ -335,21 +340,22 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         'cents',p.price_cents,'taxRate',p.tax_rate,'category',c.name,'image',p.image_url,
         'depositCents',coalesce(d.amount_cents * d.units,0), 'modeVariant',CASE WHEN $3='mode' THEN s.settings->'modeVariants'->p.id::text END)
         ORDER BY c.sort_order,c.name,p.name,p.id)
-        FILTER (WHERE $4::uuid IS NOT NULL AND rule.mode IN ($2,'both')) AS items,
+        FILTER (WHERE $4::uuid IS NOT NULL AND (rule.mode IN ($2,'both') OR ($7 AND rule.mode IN ('delivery','pickup','both')))) AS items,
         bool_or(rule.mode IN ('delivery','both')) AS delivery,
         bool_or(rule.mode IN ('pickup','both')) AS pickup
       ${products}
       LEFT JOIN pos_deposit_rules d ON d.product_id=p.id
       CROSS JOIN LATERAL (SELECT coalesce(s.settings->'items'->>p.id::text,s.settings->'groups'->>c.id::text) AS mode) rule
       WHERE p.restaurant_id=r.id AND ${visible}
-      HAVING bool_or(rule.mode IN ($2,'both'))
+      HAVING bool_or(rule.mode IN ($2,'both') OR ($7 AND rule.mode IN ('delivery','pickup','both')))
     ) menu ON true
     WHERE s.settings->>'enabled'='true' AND s.settings->>'category'=$3
+      AND EXISTS(SELECT 1 FROM delivery_merchant_legal legal WHERE legal.restaurant_id=r.id AND legal.company_id=r.company_id AND legal.state='approved')
       AND ($4::uuid IS NULL OR r.id=$4)
-      AND CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND ((s.settings->'zones') ? $1 OR (jsonb_typeof(s.settings->'deliveryArea')='object' AND
+      AND ($7 OR CASE WHEN $2='delivery' THEN s.settings->>'delivery'='true' AND ((s.settings->'zones') ? $1 OR (jsonb_typeof(s.settings->'deliveryArea')='object' AND
         ($5 OR ($6 AND ($4 IS NOT NULL OR substring(s.settings->'deliveryArea'->>'address' FROM ',[[:space:]]*([0-9]{5})[[:space:]]')=$1)))))
-        ELSE s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 END
-    ORDER BY r.name,r.id`,[zip,mode,category,restaurantId,validPoint(point),addressPreview]);
+        ELSE s.settings->>'pickup'='true' AND s.settings->>'postcode'=$1 END)
+    ORDER BY r.name,r.id`,[zip,mode,category,restaurantId,validPoint(point),addressPreview,browse]);
   let mainAddress;
   if (mode === 'delivery' && restaurantId && !validPoint(point) && rows.some(row=>row.deliveryArea) &&
       url.searchParams.get('useMainAddress') === '1') {
@@ -375,9 +381,9 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         distanceKm(deliveryArea,deliveryPoint) <= deliveryArea.radiusKm);
     }
     if (row.delivery && mainAddressPoint) row.mainAddressPoint = mainAddressPoint;
-    return {...row, ...(addressPreview && deliveryArea && deliveryEnabled && !row.delivery ? {
+    return {...row, ...(deliveryEnabled && !row.delivery && (browse || (addressPreview && deliveryArea)) ? {
       requiresDeliveryAddress:true, deliveryAddressOutsideArea:validPoint(point)
     } : {}),
       openingStatus:deliveryOpeningStatus(hours,now), ...(restaurantId && Array.isArray(hours) && hours.length === 7 && hours.every(range => typeof range === 'string' && (range === '' || hoursPattern.test(range))) ? {openingHoursToday:hours[weekdays.indexOf(berlinClock.formatToParts(now).find(part=>part.type === 'weekday')?.value)]} : {})};
-  }).filter(row => mode !== 'delivery' || row.delivery || row.requiresDeliveryAddress)});
+  }).filter(row => browse || mode !== 'delivery' || row.delivery || row.requiresDeliveryAddress)});
 }

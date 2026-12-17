@@ -50,6 +50,7 @@ async function fixture(){
  await pool.query("INSERT INTO users VALUES($1,$2,'owner','active',false)",[owner,company]);
  await pool.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 day')",[owner,createHash('sha256').update('owner-fixture').digest('hex')]);
  await pool.query("INSERT INTO delivery_mollie_connections VALUES($1,$2,'verified','org_fixture','pfl_fixture')",[company,connection]);
+ await pool.query("INSERT INTO delivery_merchant_legal VALUES($1,$2,'{}','approved',1,now())",[restaurant,company]);
  const settings={enabled:true,pickup:true,delivery:true,category:'essen',postcode:'10551',zones:['10551'],items:{},groups:{[group]:'both'},feeCents:100,deliveryTaxRate:19,minimumCents:1000,minutes:20};
  await pool.query('INSERT INTO pos_delivery_catalog VALUES($1,$2,1)',[restaurant,settings]);
  const cookie='ab'.repeat(32),email='buyer@example.test';
