@@ -908,7 +908,7 @@ test('direct extras and partial cash payments survive native dialog interaction 
  }finally{await browser.close();}
 });
 
-test('customer display follows exact basket totals read-only and settings remain in five collapsed groups',async()=>{
+test('customer display follows exact basket totals read-only and settings remain in six collapsed groups',async()=>{
  const browser=await engine.launch({headless:true});
  try{
   const context=await browser.newContext(),errors=[];let apiCalls=0;context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
@@ -916,7 +916,7 @@ test('customer display follows exact basket totals read-only and settings remain
   await context.route('https://customer-screen.test/**',async route=>{const path=new URL(route.request().url()).pathname;if(path==='/fixture')return route.fulfill({contentType:'text/html',body:fixture});if(path.startsWith('/api/')){apiCalls++;assert.equal(path,'/api/v1/receipts/customer-display');return route.fulfill({json:{receiptNumber:'BN-TEST',qrDataUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7xQAAAAASUVORK5CYII='}});}try{const body=await readFile(new URL('../apps/web/public'+path,import.meta.url),'utf8');return route.fulfill({contentType:path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html',body});}catch{return route.abort();}});
   const page=await context.newPage();
   for(const width of [390,1280]){
-   await page.setViewportSize({width,height:900});await page.goto('https://customer-screen.test/fixture');assert.equal(await page.locator('.pos-settings-group').count(),5);assert.equal(await page.locator('.pos-settings-group[open]').count(),0);
+   await page.setViewportSize({width,height:900});await page.goto('https://customer-screen.test/fixture');assert.equal(await page.locator('.pos-settings-group').count(),6);assert.deepEqual(await page.locator('.pos-settings-group>summary').allTextContents(),['Betrieb & Produkte','Marktplätze','Geräte & Anzeigen','Mitarbeiter & Zugriff','Zahlung & Buchhaltung','Konto & Module']);assert.equal(await page.locator('.pos-settings-group[open]').count(),0);
    await page.locator('[data-settings-section=devices]>summary').click();
    assert.equal(await page.locator('#customerDisplayArtworkGroup #customerDisplayArtwork').count(),1);assert.equal(await page.locator('#customerDisplayArtworkGroup #customerDisplayOpen').count(),0);
    await page.locator('#customerDisplayOpen').click();assert.match(await page.locator('#customerDisplayStatus').textContent(),/CD-DISABLED/);
