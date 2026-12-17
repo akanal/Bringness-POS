@@ -18,7 +18,7 @@ async function phone(t){
   ok:!path.endsWith('/session'),
   json:async()=>path.endsWith('/qr')?api.qr(JSON.parse(options.body)):structuredClone(api.orders)
  });
- w.eval(read('app.js'));
+ w.eval(read('app.js')+'\nwindow.showDriver=showDriver;');
  await w.document.getElementById('refreshOrders').onclick();
  return {api,doc:w.document,buttons:w.document.querySelectorAll('#orders button'),
   images:()=>Array.from(w.document.images,img=>img.getAttribute('src')),
@@ -111,4 +111,29 @@ test('active deliveries come first and background checks leave an open QR intact
  await p.doc.querySelector('#orders > button').onclick();
  await p.fire(10000);
  assert.deepEqual(p.images(),['one']);
+});
+
+test('driver menu scopes sound and time notes to the current account',async t=>{
+ const {doc}=await phone(t);
+ const w=doc.defaultView;
+ const get=id=>doc.getElementById(id);
+ assert.equal(get('more').hidden,true);
+ const enter=id=>w.showDriver({id,display_name:id,restaurant_id:'demo'});
+ enter('one');
+ assert.equal(get('more').hidden,false);
+ assert.deepEqual(Array.from(doc.querySelectorAll('.panel summary'),s=>s.textContent),['Mein Zugang','Klingelton & Vibration','Meine Dienstzeiten']);
+ get('signalTone').value='bell';
+ get('signalTone').onchange();
+ get('clock').click();
+ enter('two');
+ assert.equal(get('signalTone').value,'falling');
+ assert.equal(get('clock').textContent,'Beginn merken');
+ enter('one');
+ assert.equal(get('signalTone').value,'bell');
+ assert.equal(get('clock').textContent,'Ende merken');
+ get('more').open=true;
+ doc.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));
+ assert.equal(get('more').open,false);
+ await get('logout').onclick();
+ assert.equal(get('more').hidden,true);
 });

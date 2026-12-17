@@ -6,6 +6,90 @@ async function request(action,body){
  const response=await fetch('/api/v1/driver/'+action,{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin',cache:'no-store'});
  const data=await response.json();if(!response.ok)throw Error(data.error||'Fahrerzugang derzeit nicht verfügbar.');return data;
 }
+const menu=$('more');
+let key,settings,audio,known;
+function closeMenu(){
+ menu.open=false;
+ menu.querySelectorAll('details').forEach(d=>d.open=false);
+}
+document.addEventListener('click',e=>{if(!menu.contains(e.target))closeMenu()});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&menu.open){closeMenu();menu.querySelector('summary').focus()}
+});
+function saveSettings(){
+ try{localStorage.setItem(key,JSON.stringify(settings))}
+ catch{$('message').textContent='Speichern auf diesem Gerät nicht möglich.'}
+}
+function renderTimes(){
+ const format=ms=>new Date(ms).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
+ $('times').textContent=settings.start?'Beginn '+format(settings.start):settings.last||'Noch keine Zeit notiert.';
+ $('clock').textContent=settings.start?'Ende merken':'Beginn merken';
+}
+$('clock').onclick=()=>{
+ const now=Date.now();
+ if(settings.start){
+  const minutes=Math.max(0,Math.floor((now-settings.start)/60000));
+  const format=ms=>new Date(ms).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
+  settings.last=format(settings.start)+' – '+format(now)+' · '+Math.floor(minutes/60)+' Std. '+minutes%60+' Min.';
+  delete settings.start;
+ }else settings.start=now;
+ saveSettings();
+ renderTimes();
+};
+const controls=['soundToggle','signalTone','speechToggle','vibrationToggle'];
+function setupMenu(data){
+ key='bringness.driver.'+data.id;
+ settings={};
+ try{settings=JSON.parse(localStorage.getItem(key))||{}}catch{}
+ $('account').textContent=[data.display_name,data.restaurant_id&&'Betriebskennung · '+data.restaurant_id].filter(Boolean).join('\n');
+ for(const id of controls){
+  const control=$(id),prop=id==='signalTone'?'value':'checked';
+  control[prop]=settings[id]??(prop==='value'?'falling':control.defaultChecked);
+  control.onchange=()=>{settings[id]=control[prop];saveSettings()};
+ }
+ known=null;
+ $('signalMessage').textContent='';
+ renderTimes();
+ menu.hidden=false;
+}
+const melodies={falling:[880,660,440],chime:[523,659,784,1047],bell:[784,523],gentle:[392,494,587],pulse:[880,880]};
+async function signal(test=false){
+ const feedback=[];
+ if($('soundToggle').checked){
+  try{
+   audio??=new AudioContext();
+   if(audio.state==='suspended'&&test)await audio.resume();
+   if(audio.state!=='running')throw Error();
+   melodies[$('signalTone').value].forEach((hz,i)=>{
+    const tone=audio.createOscillator(),gain=audio.createGain(),at=audio.currentTime+i*.17;
+    tone.frequency.value=hz;
+    gain.gain.setValueAtTime(.09,at);
+    gain.gain.exponentialRampToValueAtTime(.0001,at+.32);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(at);tone.stop(at+.33);
+   });
+  }catch{feedback.push('Ton derzeit nicht verfügbar.')}
+ }
+ if($('speechToggle').checked&&window.speechSynthesis){
+  const speech=new SpeechSynthesisUtterance('Neue Lieferung');
+  speech.lang='de-DE';window.speechSynthesis.speak(speech);
+ }
+ if($('vibrationToggle').checked&&!navigator.vibrate?.([120,80,120]))feedback.push('Vibration nicht verfügbar.');
+ if(test&&'Notification' in window&&Notification.permission==='default'){
+  try{await Notification.requestPermission()}catch{}
+ }
+ if('Notification' in window&&Notification.permission==='granted'){
+  try{new Notification(test?'Bringness · Signaltest':'Bringness · Neue Lieferung',{tag:'driver'})}
+  catch{feedback.push('Mitteilungen nicht verfügbar.')}
+ }else feedback.push('Mitteilungen nicht aktiviert.');
+ if(test)$('signalMessage').textContent=feedback.join(' ')||'Signaltest abgeschlossen.';
+}
+$('notificationsBtn').onclick=()=>signal(true);
+function checkAssignments(result){
+ const ids=new Set([...result.orders,...(result.collections||[])].map(item=>item.id));
+ if(known&&[...ids].some(id=>!known.has(id)))void signal();
+ known=ids;
+}
 let loadVersion=0;
 let activeQR=null;
 function closeQR(){
@@ -111,6 +195,7 @@ async function loadOrders(background=false){
   if(start!==loadVersion||background&&(activeQR||advancing||document.hidden))return;
   const data=JSON.stringify(result);
   if(background&&data===snapshot)return;
+  checkAssignments(result);
   snapshot=data;
   const version=++loadVersion;
   list.replaceChildren();
@@ -123,10 +208,10 @@ async function loadOrders(background=false){
   if(start===loadVersion&&!activeQR&&(!background||!advancing)){snapshot=null;loadVersion++;list.textContent=e.message}
  }finally{scheduleRefresh()}
 }
-$('refreshOrders').onclick=()=>loadOrders();
-function showDriver(data){$('driverName').textContent=data.display_name;$('dashboard').hidden=false;$('login').hidden=true;$('activation').hidden=true;void loadOrders();}
+$('refreshOrders').onclick=()=>{closeMenu();return loadOrders()};
+function showDriver(data){setupMenu(data);$('driverName').textContent=data.display_name;$('dashboard').hidden=false;$('login').hidden=true;$('activation').hidden=true;void loadOrders();}
 async function submit(form,run){const button=form.querySelector('button');if(button.disabled)return;button.disabled=true;$('message').textContent='Wird geprüft …';try{await run(Object.fromEntries(new FormData(form)));}catch(e){$('message').textContent=e.message;}finally{button.disabled=false;form.querySelector('input[type=password]').value='';}}
 $('activate').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{const r=await request('activate',{token:invite,password:b.password});invite=null;$('activation').hidden=true;$('login').hidden=false;$('signIn').elements.restaurantId.value=r.restaurantId;$('message').textContent='Zugang aktiviert. Melde dich jetzt an.';});};
 $('signIn').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{await request('login',b);showDriver(await request('session'));$('message').textContent='';});};
-$('logout').onclick=async()=>{closeQR();try{await request('logout',{});closeQR();clearTimeout(refreshTimer);loadVersion++;$('dashboard').hidden=true;$('orders').replaceChildren();$('login').hidden=false;$('message').textContent='Abgemeldet.';}catch(e){$('message').textContent=e.message;}};
+$('logout').onclick=async()=>{closeQR();try{await request('logout',{});closeMenu();menu.hidden=true;known=null;$('account').textContent='';$('times').textContent='';closeQR();clearTimeout(refreshTimer);loadVersion++;$('dashboard').hidden=true;$('orders').replaceChildren();$('login').hidden=false;$('message').textContent='Abgemeldet.';}catch(e){$('message').textContent=e.message;}};
 if(!invite)request('session').then(showDriver).catch(()=>{});
