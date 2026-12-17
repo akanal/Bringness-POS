@@ -1,5 +1,11 @@
 # Bringness project continuity
 
+## POS-Schnittstellen für Amazon und weitere Marktplätze — 17.12.2026
+- Aktuelle ausdrückliche Eigentümerkorrektur: „Marktplätze“ meint die Anbindung externer Verkaufsplattformen in Bringness POS, nicht den öffentlichen Bringness.de-Shop. Bestehende Liefershopmaske als eigener Einstieg „Bringness-Liefershop“ erhalten.
+- Verbindlicher Gesamtumfang und aktueller begrenzter Connectorstand: docs/pos-marketplaces-20261217.md. Die Bestell-Leseadapter und deduplizierten Bestellköpfe sind keine fertige Inserierung, operative Auftrags-/Positionsübernahme, Lager-/Umsatz-/Zahlungs-/Auszahlungsintegration. Händler klärt Plattformkonto und Bankdaten selbst; Bringness betreut technische Fehler der eigenen Anbindung.
+- Je Betrieb/Plattform autorisierte Verbindung; echte Plattformfreigaben und sichere Hostkonfiguration nicht erfinden. Sandbox und Live trennen, keine produktiven Testkäufe. Windows/Offline bleiben gesperrt. Selbstbediente OAuth-/Installationsanmeldung, Artikelzuordnung und fachliche Abgleiche sind noch offen.
+
+
 ## Verbindlicher Konsolenzugang über das Netcup-Kundenportal — 28.11.2026
 
 - Ausdrückliche Eigentümervorgabe: Bei künftigem Browser-/Konsolenzugriff immer zuerst das Netcup-Kundenportal (Customer Control Panel, CCP) unter https://www.customercontrolpanel.de/ öffnen. Nicht mit einer separaten SCP-Anmeldung beginnen.

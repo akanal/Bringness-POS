@@ -25,9 +25,9 @@ assert.equal(group.querySelectorAll('[data-pos-marketplace]').length, 2);
 for (const name of ['amazon','otto']) {
   const card = group.querySelector('[data-pos-marketplace="'+name+'"]');
   assert.equal(card.querySelectorAll('li').length, 3);
-  assert.match(card.textContent, /Noch nicht angebunden/);
+  assert.match(card.textContent, /Status noch nicht geladen/);
   assert.equal(card.querySelector('button').disabled, true);
-  assert.equal(card.querySelector('input'), null, 'no passwords or bank data gathered');
+  assert.equal(card.querySelector('input').type, 'date', 'only a date; no passwords or bank data gathered');
   assert.match(card.querySelector('a').href, /^https:\/\//);
   assert.equal(card.querySelector('a').rel, 'noopener noreferrer');
   assert.ok(card.querySelector('#'+card.querySelector('button').getAttribute('aria-describedby')));

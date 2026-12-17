@@ -2,6 +2,9 @@ name: Center validation
 on:
   pull_request:
     paths:
+      - 'server/pos-marketplace*'
+      - 'apps/web/public/pos/marketplaces.js'
+      - 'apps/web/public/pos/settings-groups.js'
       - 'server/pos-setup*'
       - 'apps/web/public/pos/setup*'
       - 'server/menu-import*'
@@ -30,6 +33,9 @@ on:
   push:
     branches: ['main', 'feat/center-mode-foundation', 'finish/**', 'staging/preview-20261016']
     paths:
+      - 'server/pos-marketplace*'
+      - 'apps/web/public/pos/marketplaces.js'
+      - 'apps/web/public/pos/settings-groups.js'
       - 'server/pos-setup*'
       - 'apps/web/public/pos/setup*'
       - 'server/menu-import*'
@@ -104,6 +110,9 @@ jobs:
 
       - name: Verify online register admin forms and responsive layout
         run: CENTER_TEST_BROWSER="${{ matrix.browser }}" CENTER_TEST_PLAYWRIGHT="$RUNNER_TEMP/center-deps/node_modules/playwright/index.mjs" node server/online-registers-browser.mjs
+
+      - name: Verify POS marketplace connection controls
+        run: CENTER_TEST_BROWSER="${{ matrix.browser }}" CENTER_TEST_PLAYWRIGHT="$RUNNER_TEMP/center-deps/node_modules/playwright/index.mjs" node server/pos-marketplaces-browser.mjs
 
       - name: Verify direct shop discovery without postcode
         run: CENTER_TEST_BROWSER="${{ matrix.browser }}" CENTER_TEST_PLAYWRIGHT="$RUNNER_TEMP/center-deps/node_modules/playwright/index.mjs" node server/delivery-discovery-browser.mjs

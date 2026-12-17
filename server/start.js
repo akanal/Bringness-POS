@@ -86,6 +86,7 @@ import {createMerchantTrialHandler,migrateMerchantTrial} from './merchant-trial.
 import { handlePlatformControl } from "./platform-control.js";
 import { handlePosDeliveryCatalog, migratePosDeliveryCatalog } from "./pos-delivery-catalog.js";
 import {createDeliveryAccounting} from './delivery-accounting.js';
+import {createPosMarketplaces,migratePosMarketplaces} from './pos-marketplaces.js';
 import {migrateDeliveryCommissionLedger} from './delivery-commission-ledger.js';
 import {handleDeliveryCommission,migrateDeliveryCommission} from "./delivery-commission.js";
 import { createPosAdminOverview } from "./pos-admin-overview.js";
@@ -162,6 +163,7 @@ const handleRemoteSupport=createRemoteSupport(platformGatewayPool);
 const handleOnlineRegisters=createOnlineRegisters(platformGatewayPool);
 const handlePosDiagnosticReports=createPosDiagnosticReports(platformGatewayPool,{publicOrigin:process.env.PUBLIC_BASE_URL||'https://bringness.de'});
 const handleDeliveryAccounting=createDeliveryAccounting(platformGatewayPool);
+const handlePosMarketplaces=createPosMarketplaces(platformGatewayPool);
 const handlePosSetup=createPosSetup(platformGatewayPool,{fiscalStatus:readFiscalSetupStatus});
 const handlePlaceTerminology=createPlaceTerminology(platformGatewayPool);
 const handleMenuImport=createMenuImport(platformGatewayPool);
@@ -247,6 +249,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handleBillingTerms(req,res)) return;
       if (await handlePlatformAiGateway(req,res)) return;
       if (appMode!=='ai' && await handleDeliveryAccounting(req,res)) return;
+      if (appMode!=='ai' && await handlePosMarketplaces(req,res)) return;
       if (await handlePosSetup(req,res)) return;
       if (await handlePlaceTerminology(req,res)) return;
       if (await handleMenuImport(req,res)) return;
@@ -383,6 +386,7 @@ async function migrateWithRetry(){
       await migratePosSetup(platformGatewayPool);
       await migratePlaceTerminology(platformGatewayPool);
       await migratePosDiagnosticReports(platformGatewayPool);
+      if (appMode !== 'ai') await migratePosMarketplaces(platformGatewayPool);
       if (appMode !== 'ai') { await migratePosDeliveryCatalog(platformGatewayPool); await migrateDeliveryCommission(platformGatewayPool); await migrateDeliveryCommissionLedger(platformGatewayPool); await migrateDeliveryCheckout(platformGatewayPool); }
       await cleanupPosDiagnosticReports(platformGatewayPool);
       setInterval(()=>cleanupPosDiagnosticReports(platformGatewayPool).catch(()=>{}),3600000).unref();
