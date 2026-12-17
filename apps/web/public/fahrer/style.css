@@ -30,3 +30,10 @@ header>span{margin-left:auto}
 #orders section{overflow-wrap:anywhere}
 
 .orderPanel .driverPhone{margin:0;justify-content:center}
+#orders section[data-stage]{background:var(--wash,#fff);border-inline-start:5px solid var(--stripe,#b8c9bc)}
+#orders [data-stage="assigned"]{--wash:#edf5ff;--stripe:#397abd}
+#orders [data-stage="waiting"]{--wash:#fff7df;--stripe:#d79b24}
+#orders [data-stage="accepted"]{--wash:#e7f6ec;--stripe:#308255}
+#orders [data-stage="dispatched"]{--wash:#f2effe;--stripe:#8162b6}
+#orders [data-stage="problem"]{--wash:#ffefeb;--stripe:#c54a32}
+#orders [data-stage="problem"]>p:last-of-type{color:#932f20;font-weight:650}

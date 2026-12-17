@@ -219,7 +219,7 @@ function route(orders){
  let from=position||rest.find(o=>o.origin)?.origin;
  if(!rest.some(o=>o.id===preferred))preferred=null;
  while(rest.length){
-  const rank=o=>o.id===preferred?-1:o.issue?5:waiting(o)?4:o.state==='dispatched'?0:o.ready&&o.point?1:priority(o);
+  const rank=o=>o.id===preferred?-1:o.issue&&!o.issue.retried?5:waiting(o)?4:o.state==='dispatched'?0:o.ready&&o.point?1:priority(o);
   rest.sort((a,b)=>rank(a)-rank(b)||distance(from,a.point)-distance(from,b.point));
   const stop=rest.shift();
   out.push(stop);
@@ -240,7 +240,7 @@ document.addEventListener('keydown',event=>{
 function options(order,row,version){
  if(order.issue||order.previous_issue){
   const warning=document.createElement('p');
-  warning.textContent=order.issue?'⚠ Gemeldet · '+order.issue.reason:'⚠ Frühere Lieferung · '+order.previous_issue;
+  warning.textContent=order.issue?.retried?'Neuer Zustellversuch':order.issue?'⚠ Gemeldet · '+order.issue.reason:'⚠ Frühere Lieferung · '+order.previous_issue;
   row.append(warning);
  }
  const more=document.createElement('details'),summary=document.createElement('summary');
@@ -268,7 +268,7 @@ function options(order,row,version){
   maps.textContent='Route in Google Maps';
   panel.prepend(maps);
  }
- if(order.issue){
+ if(order.issue&&!order.issue.retried){
   const reported=document.createElement('p');
   reported.textContent=['Problem gemeldet',order.issue.reason,order.issue.note].filter(Boolean).join(' · ');
   panel.append(reported);
@@ -296,8 +296,11 @@ function options(order,row,version){
 }
 function renderOrder(order,list,version){
  const row=document.createElement('section'),title=document.createElement('h2'),status=document.createElement('p');
+ const absent=order.issue?.reason==='Kunde nicht da'&&!order.issue.retried;
+ const retry=absent&&order.state==='dispatched';
+ row.dataset.stage=order.issue&&!order.issue.retried?'problem':waiting(order)?'waiting':order.state;
  title.textContent='Bestellung '+(order.number??order.id);
- status.textContent=[labels[order.state],order.paid?'Online bezahlt':'Testauftrag',...(order.destination||[])].filter(Boolean).join(' · ');
+ status.textContent=[retry?'Zustellung offen':labels[order.state],order.paid?'Online bezahlt':'Testauftrag',...(order.destination||[])].filter(Boolean).join(' · ');
  if(order.paid&&!order.ready)status.textContent+=' · Küche bereitet vor';
  row.append(title,status);
  if(typeof order.phone==='string'&&/^\+?\d{5,15}$/.test(order.phone)){
@@ -311,15 +314,15 @@ function renderOrder(order,list,version){
  if(next[order.state]&&!waiting(order)){
   const b=document.createElement('button');
   b.type='button';
-  b.textContent=actions[order.state];
+  b.textContent=retry?'Erneut versuchen':actions[order.state];
   b.onclick=async()=>{
    if(advancing||version!==loadVersion)return;
    advancing=true;
    b.disabled=true;
    try{
-    await request('advance',{orderId:order.id,state:next[order.state],revision:order.revision});
+    await request('advance',{orderId:order.id,state:retry?'retry':next[order.state],revision:order.revision});
     if(version===loadVersion){
-     if(order.state==='dispatched'&&order.point)position=order.point;
+     if(!retry&&order.state==='dispatched'&&order.point)position=order.point;
      await loadOrders();
     }
    }catch(e){

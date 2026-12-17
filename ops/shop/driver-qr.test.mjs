@@ -220,3 +220,28 @@ test('duty start and end follow server state, clearing the order list on sign-ou
  assert.equal(get('orders').childElementCount,0);
  assert.deepEqual(requests,[true,false]);
 });
+
+test('absent customer blocks confirmation until a separate retry is recorded',async t=>{
+ const p=await phone(t),w=p.doc.defaultView;
+ const order={id:'42',number:42,revision:3,state:'dispatched',paid:true,ready:true,issue:{reason:'Kunde nicht da'}};
+ p.api.orders={orders:[order],collections:[]};
+ const fetch=w.fetch;
+ const sent=[];
+ w.fetch=async(path,options)=>{
+  if(path.endsWith('/advance')){
+   sent.push(JSON.parse(options.body).state);
+   order.issue.retried=true;
+   order.revision++;
+  }
+  return fetch(path,options);
+ };
+ await p.doc.getElementById('refreshOrders').onclick();
+ const action=()=>p.doc.querySelector('#orders section > button');
+ assert.equal(action().parentElement.dataset.stage,'problem');
+ assert.equal(action().textContent,'Erneut versuchen');
+ assert.ok(!p.doc.getElementById('orders').textContent.includes('Zustellung bestätigen'));
+ await action().onclick();
+ assert.deepEqual(sent,['retry']);
+ assert.equal(action().parentElement.dataset.stage,'dispatched');
+ assert.equal(action().textContent,'Zustellung bestätigen');
+});

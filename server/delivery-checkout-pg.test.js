@@ -381,7 +381,14 @@ test('driver QR closes on verified payment, transfers once and requires kitchen 
   assert.equal((await change('complete')).status,409);
   await move(2,'dispatched');
   assert.equal((await f.runtime.store.status(id,f.email)).fulfillmentStatus,'dispatched');
-  await move(3,'delivered');
+  await assert.rejects(move(3,'delivered'),{status:409});
+  await move(3,'retry');
+  assert.equal((await myDriverOrders(f.pool,sessionToken)).orders[0].issue.retried,true);
+  await assert.rejects(move(3,'delivered'),{status:409});
+  await reportIssue(f.pool,{...issue,revision:4});
+  await assert.rejects(move(4,'delivered'),{status:409});
+  await move(4,'retry');
+  await move(5,'delivered');
   assert.deepEqual((await myDriverOrders(f.pool,sessionToken)).orders,[]);
   await assert.rejects(reportIssue(f.pool,issue),{status:409});
   f.changes({status:'open'});

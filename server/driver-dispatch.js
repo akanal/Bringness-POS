@@ -77,16 +77,25 @@ export async function myDriverOrders(db,sessionToken){
 }
 const next={assigned:'accepted',accepted:'dispatched',dispatched:'delivered'};
 export async function advanceDriverOrder(db,{sessionToken,orderId,state,revision}){
- if(!uuid.test(orderId||'')||!Object.values(next).includes(state)||!Number.isSafeInteger(revision)||revision<1)fail('Ungültiger Status');
+ if(!uuid.test(orderId||'')||![...Object.values(next),'retry'].includes(state)||!Number.isSafeInteger(revision)||revision<1)fail('Ungültiger Status');
  const driver=await currentDriver(db,sessionToken);
  const order=(await db.query(`SELECT o.id,o.source,o.qr_ready_at,o.pickup_collected_at FROM orders o WHERE o.id=$1 AND o.restaurant_id=$2 AND ${eligible} FOR UPDATE OF o`,[orderId,driver.restaurant_id])).rows[0];
  if(!order)fail('Auftrag nicht verfügbar',404);
  const row=(await db.query('SELECT state,revision FROM driver_assignments WHERE order_id=$1 AND driver_id=$2 FOR UPDATE',[orderId,driver.id])).rows[0];
  if(!row)fail('Auftrag nicht verfügbar',404);
  if(row.state===state&&row.revision===revision+1)return row;
+ if(state==='retry'){
+  if(row.revision!==revision||row.state!=='dispatched'||order.pickup_collected_at)fail('Auftrag geändert',409);
+  const retry=await db.query(`UPDATE delivery_issues SET retried_at=clock_timestamp()
+   WHERE order_id=$1 AND reason='Kunde nicht da' AND retried_at IS NULL RETURNING order_id`,[orderId]);
+  if(!retry.rows.length)fail('Kein offener Zustellversuch',409);
+  return (await db.query('UPDATE driver_assignments SET revision=revision+1,updated_at=now() WHERE order_id=$1 RETURNING state,revision',[orderId])).rows[0];
+ }
  if(row.revision!==revision||next[row.state]!==state)fail('Status hat sich geändert',409);
  if(order.pickup_collected_at)fail('Bereits abgeschlossen',409);
  if(order.source==='shop_delivery_live'&&state!=='accepted'){
+  if(state==='delivered'&&(await db.query("SELECT 1 FROM delivery_issues WHERE order_id=$1 AND reason='Kunde nicht da' AND retried_at IS NULL",[orderId])).rows.length)
+   fail('Kunde nicht da. Bitte erst erneut versuchen.',409);
   if(!order.qr_ready_at)fail('Küche hat noch nicht freigegeben',409);
   await db.query(state==='dispatched'?'UPDATE orders SET driver_dispatched_at=now() WHERE id=$1':'UPDATE orders SET pickup_collected_at=now() WHERE id=$1',[orderId]);
  }
@@ -135,7 +144,10 @@ export async function reportIssue(db,{sessionToken,orderId,reason,note='',revisi
  SELECT o.id,a.driver_id,$5,$6 FROM orders o JOIN driver_assignments a ON a.order_id=o.id
  WHERE o.id=$1 AND o.restaurant_id=$2 AND a.driver_id=$3 AND a.revision=$4
  AND a.state IN ('assigned','accepted','dispatched') AND o.pickup_collected_at IS NULL AND ${live} AND ${eligible}
- FOR UPDATE OF o,a ON CONFLICT(order_id) DO NOTHING RETURNING order_id`,
+ FOR UPDATE OF o,a ON CONFLICT(order_id) DO UPDATE SET
+ history=delivery_issues.history || jsonb_build_array(to_jsonb(delivery_issues)-'history'),
+ reason=excluded.reason,note=excluded.note,driver_id=excluded.driver_id,reported_at=clock_timestamp(),retried_at=NULL
+ WHERE delivery_issues.retried_at IS NOT NULL RETURNING order_id`,
  [orderId,driver.restaurant_id,driver.id,revision,reason,note.trim()]);
  if(!result.rows.length)fail('Auftrag geändert oder Problem bereits gemeldet.',409);
  return {reported:true};
