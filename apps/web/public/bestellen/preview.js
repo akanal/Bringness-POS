@@ -379,7 +379,7 @@ function showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout) {
     for(const [j,t] of [...thumbs.children].entries())t.setAttribute('aria-pressed',String(j===index));
   }
   function selectVariant(v){
-    selected=v;title.textContent=family||v.name;price.textContent=money.format(v.cents/100);
+    selected=v;title.textContent=family||v.name;price.textContent=money.format(v.cents/100)+(v.depositCents>0?' + '+money.format(v.depositCents/100)+' Pfand':'');
     if(!demo){const url=new URL(location.href);url.searchParams.set('product',v.id);history.replaceState(null,'',url);document.title=v.name+' · '+restaurant.name+' · Bringness';
       const canonical=new URL('/bestellen/',location.origin);canonical.search=new URLSearchParams({category,restaurant:restaurant.id,product:v.id});
       const link=document.querySelector('link[rel=canonical]');if(link)link.href=canonical.href;
