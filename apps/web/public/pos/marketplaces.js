@@ -59,7 +59,12 @@
     }
     async function request(action,replay=false) {
       if(busy)return;
-      const account=session(),rid=restaurant(),captured=context(),id=++version;
+      const captured=context();
+      if(lastContext&&lastContext!==captured) {
+        clear();lastContext=captured;
+        if(action!=='status'){status.textContent='Betrieb oder Anmeldung wurde gewechselt. Bitte zuerst den Verbindungsstatus neu laden.';return;}
+      }
+      const account=session(),rid=restaurant(),id=++version;
       if(!account||!rid){status.textContent='Bitte anmelden und einen Betrieb auswählen.';return;}
       lastContext=captured;busy=true;buttons();
       const valid=()=>id===version&&details.isConnected&&details.open&&context()===captured;

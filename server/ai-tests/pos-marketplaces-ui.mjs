@@ -36,6 +36,14 @@ assert.equal(next.hidden,true);assert.match(status.textContent,/Abruf abgeschlos
 button('status').click();await tick();await reply(payload(true,[{externalId:'<img src=x onerror=alert(1)>',fulfillment:'UNSHIPPED',itemCount:1}]));
 assert.equal(details.querySelector('[data-marketplace-orders] img'),null,'provider references are text, never HTML');
 assert.match(details.textContent,/noch nicht gebucht/);
+// A new request must clear the old context synchronously, even before the
+// periodic guard observes a rapid switch. A denied new request cannot leave
+// the previous location's private headers visible.
+w.document.getElementById('restaurant').value='other';button('status').click();
+assert.equal(details.querySelector('[data-marketplace-orders]').textContent,'');
+await tick();await reply({error:'Keine Berechtigung',code:'REQUEST'},false);
+assert.equal(details.querySelector('[data-marketplace-orders]').textContent,'');
+w.document.getElementById('restaurant').value=rid;button('status').click();await tick();await reply(payload());
 button('status').click();await tick();w.document.getElementById('restaurant').value='other';
 await reply(payload(true,[{externalId:'DO_NOT_SHOW',fulfillment:'SHIPPED',itemCount:1}]));
 await new Promise(resolve=>setTimeout(resolve,275));
