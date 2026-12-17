@@ -1,3 +1,4 @@
+import {createStorefrontSeo} from './storefront-seo.js';
 import {reconcileRefunds} from './mollie-refund-command.js';
 import {handleCreditNotes} from './mollie-credits.js';
 import {syncTerminalReceipts,terminalFor} from './pos-mollie-terminal.js';
@@ -179,6 +180,7 @@ const handleWaiterWorkflow=createWaiterWorkflow(platformGatewayPool);
 const handleDisplays=createDisplays(platformGatewayPool);
 const handleMailStatus=createMailStatus(platformGatewayPool);
 const handleMailComposer=createMailComposer(platformGatewayPool);
+const handleStorefrontSeo=createStorefrontSeo(platformGatewayPool);
 const handleSystemDirectory=createSystemDirectory(platformGatewayPool);
 const handleMarketplaceAdmin=createMarketplaceAdmin(platformGatewayPool);
 const customerAccountRuntime=createShopCustomerAccount(platformGatewayPool,{enabled:appMode!=='ai'});
@@ -219,6 +221,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handleLanguageCatalog(req,res)) return;
       if (await handlePlatformAiAssets(req,res)) return;
       if (blockAiRequest(req,res,appMode)) return;
+      if (appMode==='pos' && await handleStorefrontSeo(req,res)) return;
       if (appMode==='pos' && ['GET','HEAD'].includes(req.method)) {
         const seoPath = new URL(req.url,'http://local').pathname;
         if (seoPath==='/robots.txt' || seoPath==='/sitemap.xml') {
