@@ -990,3 +990,4 @@ body.pickup-order-confirmed #orderTrackingNumber {background:none;padding:0;marg
 #testTracking #pickupConfirmationClose {z-index:2}
 .save-taste-page #confirmation .pickup-qr {display:block;margin:12px auto;max-width:100%;object-fit:contain}
 @media(max-width:640px){.confirmation-grid {grid-template-columns:1fr}#testTracking .order-progress:not([hidden]),.save-taste-page #confirmation .order-progress:not([hidden]) {grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}#testTracking .order-progress li,.save-taste-page #confirmation .order-progress li {font-size:.7rem;overflow-wrap:normal}}
+#deliveryAddress [hidden]{display:none!important}

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
-import {migrateTransactionalMail} from '../transactional-mail.js';
-import {migrateDriverAccess,inviteDriver,activateDriver,authenticateDriver,driverSession,revokeDriver} from '../driver-access.js';
+import {createMailWorker,migrateTransactionalMail} from '../transactional-mail.js';
+import {setDuty,migrateDriverAccess,inviteDriver,activateDriver,authenticateDriver,driverSession,revokeDriver} from '../driver-access.js';
 import {assignCollection,collectionQR,migrateDriverDispatch,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from '../driver-dispatch.js';
 const db=new PGlite(),hash=x=>createHash('sha256').update(x).digest('hex');
 try{
- await db.exec("CREATE TABLE delivery_mollie_connections(seller_company_id uuid,connection_id uuid,merchant_id text,profile_id text,status text);CREATE TABLE delivery_online_release(restaurant_id uuid,company_id uuid,connection_id uuid,merchant_id text,profile_id text,active boolean);CREATE TABLE delivery_checkout_intents(id uuid,created_at timestamptz DEFAULT now(),provider_payment_id text,checkout_url text,pos_order_id uuid,restaurant_id uuid,company_id uuid,state text,quote jsonb)");
+ await db.exec("CREATE TABLE delivery_mollie_connections(seller_company_id uuid,connection_id uuid,merchant_id text,profile_id text,status text);CREATE TABLE delivery_online_release(restaurant_id uuid,company_id uuid,connection_id uuid,merchant_id text,profile_id text,active boolean);CREATE TABLE delivery_checkout_intents(id uuid,customer_email text,created_at timestamptz DEFAULT now(),provider_payment_id text,checkout_url text,pos_order_id uuid,restaurant_id uuid,company_id uuid,state text,quote jsonb)");
  await db.exec("CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid); CREATE TABLE users(id uuid PRIMARY KEY,company_id uuid,role text,status text,must_change_password boolean); CREATE TABLE sessions(user_id uuid,token_hash text,expires_at timestamptz); CREATE TABLE orders(id uuid PRIMARY KEY,restaurant_id uuid,source text,qr_service_mode text,status text,qr_ready_at timestamptz,pickup_collected_at timestamptz,pickup_number bigint,created_at timestamptz DEFAULT now())");
  const migrations={query:sql=>db.exec(sql)};await migrateTransactionalMail(migrations);await migrateDriverAccess(migrations);await migrateDriverAccess(migrations);await migrateDriverDispatch(migrations);
  const [company,owner,restaurant,other]=Array.from({length:4},randomUUID),ownerToken='a'.repeat(64);
@@ -19,12 +19,24 @@ try{
  assert.equal(invitation.mailStatus,'queued');
  const mail=(await db.query('SELECT recipient,status,payload FROM transactional_mail')).rows[0];assert.equal(mail.recipient,input.email);assert.equal(mail.status,'pending');assert(!mail.payload.includes('#activate='));
  await assert.rejects(db.transaction(tx=>inviteDriver(tx,input)),{status:409});
- const token='b'.repeat(64);await db.query('UPDATE driver_accounts SET invitation_hash=$1 WHERE id=$2',[hash(token),invitation.id]);
+ // Exercise the real invitation through the queue and formatter without SMTP.
+ let delivered;
+ const pool={query:(sql,args)=>sql.startsWith('SELECT o.id,o.guest_email FROM receipts')?{rows:[]}:db.query(sql,args)};
+ const worker=createMailWorker(pool,{
+  env:{SMTP_HOST:'example.invalid',SMTP_FROM:'noreply@example.test',SMTP_USER:'fixture',SMTP_PASSWORD:'fixture'},
+  connect:async()=>({sendMail:async message=>{delivered=message;return {rejected:[]}},close(){}})
+ });
+ await worker();
+ assert.ok(delivered?.text.includes('Betriebskennung: '+restaurant));
+ assert.ok(delivered.text.includes('https://bringness.de/fahrer/ und'));
+ const token=delivered.text.match(/https:\/\/bringness\.de\/fahrer\/#activate=([a-f0-9]{64})/)?.[1];
+ assert.ok(token);
+ assert.equal((await db.query('SELECT status FROM transactional_mail')).rows[0].status,'sent');
  const password='Synthetic-only-password-42';
  assert.equal((await activateDriver(db,{token,password})).restaurantId,restaurant);
  await assert.rejects(activateDriver(db,{token,password}),{status:400});
  await assert.rejects(authenticateDriver(db,{restaurantId:other,email:input.email,password}),{status:401});
- const session=await authenticateDriver(db,{restaurantId:restaurant,email:input.email,password});
+ const session=await authenticateDriver(db,{email:input.email,password});
  assert.equal((await driverSession(db,session.token)).id,invitation.id);
  const [order,pickup,foreign]=Array.from({length:3},randomUUID);
  await db.query("INSERT INTO orders(id,restaurant_id,source,qr_service_mode,status,pickup_number) VALUES($1,$4,'shop_pickup_test','restaurant','open',1),($2,$4,'shop_pickup_test','pickup','open',2),($3,$5,'shop_pickup_test','restaurant','open',3)",[order,pickup,foreign,restaurant,other]);
@@ -32,8 +44,20 @@ try{
  assert.equal((await db.transaction(tx=>dispatchOverview(tx,ownerScope))).orders.length,1);
  assert.deepEqual((await db.transaction(tx=>myDriverOrders(tx,session.token))).orders,[]);
  for(const orderId of [pickup,foreign])await assert.rejects(db.transaction(tx=>assignDriver(tx,{...ownerScope,orderId,driverId:invitation.id})),{status:404});
+ const duty=enabled=>db.transaction(tx=>setDuty(tx,session.token,enabled));
+ const overview=()=>db.transaction(tx=>dispatchOverview(tx,ownerScope));
+ assert.equal((await overview()).drivers[0].on_duty,false);
+ await assert.rejects(db.transaction(tx=>assignDriver(tx,{...ownerScope,orderId:order,driverId:invitation.id})),{status:404});
+ const start=await duty(true);
+ assert.equal(start.onDuty,true);
+ assert.deepEqual(await duty(true),start);
+ assert.equal((await overview()).drivers[0].on_duty,true);
  const assigned=await db.transaction(tx=>assignDriver(tx,{...ownerScope,orderId:order,driverId:invitation.id}));
  assert.equal(assigned.state,'assigned');
+ assert.equal((await duty(false)).last.end_reason,'manual');
+ assert.deepEqual((await db.transaction(tx=>myDriverOrders(tx,session.token))).orders,[]);
+ await assert.rejects(db.transaction(tx=>advanceDriverOrder(tx,{sessionToken:session.token,orderId:order,state:'accepted',revision:1})),{status:409});
+ await duty(true);
  assert.equal((await db.transaction(tx=>myDriverOrders(tx,session.token))).orders.length,1);
  await assert.rejects(db.transaction(tx=>advanceDriverOrder(tx,{sessionToken:session.token,orderId:order,state:'delivered',revision:1})),{status:409});
  for(const [revision,state] of [[1,'accepted'],[2,'dispatched'],[3,'delivered']]){
@@ -48,6 +72,10 @@ try{
  await db.query("INSERT INTO delivery_mollie_connections SELECT company_id,connection_id,merchant_id,profile_id,'verified' FROM delivery_online_release");
  const qr=()=>db.transaction(tx=>collectionQR(tx,session.token,intent));
  await assert.rejects(qr(),{status:409});
+ await duty(false);
+ assert.equal((await overview()).drivers[0].on_duty,false);
+ await assert.rejects(db.transaction(tx=>assignCollection(tx,{...ownerScope,driverId:invitation.id,orderId:intent})),{status:404});
+ await duty(true);
  await db.transaction(tx=>assignCollection(tx,{...ownerScope,driverId:invitation.id,orderId:intent}));
  assert.match((await qr()).qr,/^data:image[/]png/);
  await db.query("UPDATE delivery_mollie_connections SET status='revoked'");
@@ -71,8 +99,20 @@ try{
  await move(2,'dispatched');await move(3,'delivered');await move(3,'delivered');
  assert.equal((await mine()).length,0);
  assert.ok((await db.query('SELECT pickup_collected_at FROM orders WHERE id=$1',[live])).rows[0].pickup_collected_at);
+ const second=await authenticateDriver(db,{restaurantId:restaurant,email:input.email,password});
+ await db.transaction(tx=>setDuty(tx,second.token,false,true));
+ assert.equal(await driverSession(db,second.token),null);
+ assert.equal((await overview()).drivers[0].on_duty,false);
+ await duty(true);
  await db.transaction(tx=>revokeDriver(tx,{ownerToken,driverId:invitation.id}));
  assert.equal(await driverSession(db,session.token),null);
- assert.equal((await db.query('SELECT status FROM transactional_mail')).rows[0].status,'failed');
+ await assert.rejects(duty(true),{status:401});
+ await assert.rejects(db.transaction(tx=>myDriverOrders(tx,session.token)),{status:401});
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM driver_shifts WHERE ended_at IS NULL")).rows[0].n,0);
+ const pending=await db.transaction(tx=>inviteDriver(tx,{...input,email:'pending@example.test'}));
+ assert.ok((await overview()).drivers.some(d=>d.id===pending.id&&!d.active&&!d.on_duty));
+ await db.transaction(tx=>revokeDriver(tx,{ownerToken,driverId:pending.id}));
+ assert.ok(!(await overview()).drivers.some(d=>d.id===pending.id));
+ assert.equal((await db.query("SELECT status FROM transactional_mail WHERE recipient='pending@example.test'")).rows[0].status,'failed');
  console.log('Driver access: invitation queue, isolated tenant, one-time activation, personal login, session revocation and scoped dispatch lifecycle passed. No mail sent.');
 }finally{await db.close()}

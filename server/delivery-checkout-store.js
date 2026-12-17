@@ -1,3 +1,5 @@
+import {lockDuty} from './driver-access.js';
+import {migrateIssues} from "./delivery-issues.js";
 import {requiresStockWorkflow} from './direct-sale-availability.js';
 import {migrateAdjustments,recordAdjustments} from './mollie-adjustments.js';
 import {randomUUID,createHash} from 'node:crypto';
@@ -9,6 +11,7 @@ import {paymentId,safeCheckoutUrl} from './shop-provider-proof.js';
 
 export async function migrateDeliveryCheckout(db){
  await migrateAdjustments(db);
+ await migrateIssues(db);
  await db.query(`CREATE TABLE IF NOT EXISTS delivery_checkout_customers(key text PRIMARY KEY)`);
  await db.query(`CREATE TABLE IF NOT EXISTS delivery_checkout_intents(
  id uuid PRIMARY KEY,restaurant_id uuid NOT NULL,company_id uuid NOT NULL,customer_email text NOT NULL,
@@ -105,7 +108,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
      VALUES($1,$2,'shop_delivery_live','paid',$3,$4,$5,$6,$7)`,[id,row.restaurant_id,q.totalCents,row.request_id,q.mode==='pickup'?'pickup':'restaurant',row.customer_email,proof.paidAt]);
     if(row.collection_driver_id&&q.mode==='delivery'&&process.env.BRINGNESS_DRIVER_ACCESS_ENABLED==='true'){
      await db.query(`INSERT INTO driver_assignments(order_id,driver_id)
-      SELECT $1,id FROM driver_accounts WHERE id=$2 AND restaurant_id=$3 AND active`,[id,row.collection_driver_id,row.restaurant_id]);
+      SELECT $1,id FROM driver_accounts d WHERE id=$2 AND restaurant_id=$3 AND active AND ${lockDuty} FOR SHARE`,[id,row.collection_driver_id,row.restaurant_id]);
     }
     for(const i of q.items)await db.query(`INSERT INTO order_items(order_id,product_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity)
      VALUES($1,$2,$3,$4,$5,$6)`,[id,i.productId,i.name,i.unitCents,i.taxRate,i.qty]);

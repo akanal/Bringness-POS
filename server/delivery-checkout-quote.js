@@ -10,6 +10,12 @@ export function deliveryCheckoutInput(input){
   !Array.isArray(input.items)||!input.items.length||input.items.length>20||
   input.items.some(i=>!deliveryUuid(i?.id)||!Number.isInteger(i.qty)||i.qty<1||i.qty>99)||new Set(input.items.map(i=>i.id)).size!==input.items.length)
   throw deliveryError(400,'Warenkorb ist ungültig.');
+ let phone;
+ if(input.mode==='delivery'&&input.phone!=null&&input.phone!==''){
+  if(typeof input.phone!=='string'||input.phone.length>32)throw deliveryError(400,'Bitte Telefonnummer prüfen.');
+  phone=input.phone.replace(/[ ().\/-]/g,'').replace(/^00/,'+');
+  if(!/^\+?\d{5,15}$/.test(phone))throw deliveryError(400,'Bitte Telefonnummer prüfen.');
+ }
  let address=null;
  if(input.mode==='delivery'){
   address={};
@@ -20,7 +26,7 @@ export function deliveryCheckoutInput(input){
   }
   if(!/\d/.test(address.street))throw deliveryError(400,'Bitte Straße und Hausnummer eingeben.');
  }
- return {requestId:input.requestId,restaurantId:input.restaurantId,mode:input.mode,postcode:input.postcode,
+ return {...(phone?{phone}:{}),requestId:input.requestId,restaurantId:input.restaurantId,mode:input.mode,postcode:input.postcode,
   expectedTotalCents:input.expectedTotalCents,address,deliveryPoint:point(input.deliveryPoint)?{latitude:input.deliveryPoint.latitude,longitude:input.deliveryPoint.longitude}:null,
   items:input.items.map(i=>({id:i.id,qty:i.qty})).sort((a,b)=>a.id.localeCompare(b.id))};
 }
@@ -60,5 +66,5 @@ export async function quoteDeliveryCheckout(db,input){
  const deliveryTaxRate=feeCents===0?0:settings.deliveryTaxRate;
  if(feeCents&&!([0,7,19].includes(deliveryTaxRate)))throw deliveryError(409,'Bitte den Steuersatz der Liefergebühr im Lieferdienst speichern.');
  return {companyId:shop.company_id,connectionId:shop.connection_id,merchantId:shop.merchant_id,profileId:shop.profile_id,
-  ...input,items,deposits,feeCents,deliveryTaxRate,totalCents,goodsNetCents:items.reduce((sum,i)=>sum+i.netCents,0)};
+  ...input,routeOrigin:delivery&&point(settings.deliveryArea)?{latitude:settings.deliveryArea.latitude,longitude:settings.deliveryArea.longitude}:null,items,deposits,feeCents,deliveryTaxRate,totalCents,goodsNetCents:items.reduce((sum,i)=>sum+i.netCents,0)};
 }

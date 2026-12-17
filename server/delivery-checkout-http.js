@@ -1,3 +1,4 @@
+import {issueFields} from "./delivery-issues.js";
 import {createMerchantLivePaymentAdapter} from './merchant-live-payment-adapter.js';
 import {createDeliveryCheckoutStore} from './delivery-checkout-store.js';
 import {storefrontCustomer} from './storefront-customer.js';
@@ -83,7 +84,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
       const own=await db.query('SELECT id FROM restaurants WHERE id=$1 AND company_id=$2',[rid,actor.company_id]);
       if(!own.rows.length)throw deliveryError(404,'Betrieb nicht gefunden.');
       const rows=await db.query(`SELECT o.id,o.status,o.total_cents,o.created_at,o.qr_ready_at,o.pickup_collected_at,
-       i.state payment_status,i.quote->'address' customer_address,i.quote->>'postcode' postcode,i.quote->>'mode' mode,
+       ${issueFields},i.state payment_status,i.quote->'address' customer_address,i.quote->>'postcode' postcode,i.quote->>'mode' mode,
        (SELECT coalesce(json_agg(json_build_object('name',oi.product_name_snapshot,'quantity',oi.quantity)),'[]'::json) FROM order_items oi WHERE oi.order_id=o.id) items
        FROM orders o JOIN restaurants r ON r.id=o.restaurant_id AND r.company_id=$2
        JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=r.company_id

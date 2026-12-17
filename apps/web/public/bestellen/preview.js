@@ -1014,6 +1014,9 @@ function renderBasket() {
   if (basket.hidden) return;
   const {restaurant, delivery} = selection;
   addressFields.hidden = !delivery || !(selection.mollieTestCheckout || selection.onlinePickup);
+  document.getElementById('deliveryPhoneLabel').hidden=!selection.onlinePickup;
+  addressFields.querySelector('legend').textContent=selection.onlinePickup?'Lieferadresse':'Lieferadresse für den Test';
+  addressFields.querySelector('p').hidden=Boolean(selection.onlinePickup);
   addressFields.disabled = addressFields.hidden || Boolean(pendingOrder);
   document.getElementById('basketRestaurant').textContent = restaurant.name + (delivery ? ' · Lieferung' : ' · Abholung');
   let subtotal = 0;
@@ -1270,6 +1273,7 @@ async function finishOrder(event, reviewed = false) {
     requestId:crypto.randomUUID(), restaurantId:restaurant.id, postcode,
     mode:delivery ? 'delivery' : 'pickup',
     address,
+    ...(delivery&&onlinePickup?{phone:document.getElementById('deliveryPhone').value.trim()}:{}),
     deliveryPoint: delivery ? savedDeliveryPoint(postcode) : undefined,
     items:[...quantities].map(([dish,qty])=>({id:dish.id,qty})),
     expectedTotalCents:[...quantities].reduce((sum,[dish,qty])=>sum+(dish.cents+(dish.depositCents ?? 0))*qty,0) +

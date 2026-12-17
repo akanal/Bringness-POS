@@ -1,1 +1,39 @@
-*{box-sizing:border-box}body{margin:0;background:#f5f7f5;color:#193d2a;font:16px system-ui}header{background:white;padding:18px 20px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #dce5dc}header strong{font:bold 32px Georgia;color:#e86818}main{width:min(100% - 28px,520px);margin:24px auto}section,aside{background:white;padding:22px;border:1px solid #dce5dc;border-radius:16px;margin-bottom:16px}h1{margin-top:0;font-size:1.6rem}h2{font-size:1.15rem}label{display:grid;gap:6px;margin:14px 0}input,button{font:inherit;padding:12px;border-radius:10px;min-height:48px;width:100%}input{border:1px solid #b8c9bc}button{background:#174b35;color:white;border:0;font-weight:650;cursor:pointer}button:disabled{opacity:.6}p{line-height:1.5}[hidden]{display:none!important}
+*{box-sizing:border-box}body{margin:0;background:#f5f7f5;color:#193d2a;font:16px system-ui}header{background:white;padding:18px 20px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #dce5dc}main{width:min(100% - 28px,520px);margin:24px auto}section,aside{background:white;padding:22px;border:1px solid #dce5dc;border-radius:16px;margin-bottom:16px}h1{margin-top:0;font-size:1.6rem}h2{font-size:1.15rem}label{display:grid;gap:6px;margin:14px 0}input,button{font:inherit;padding:12px;border-radius:10px;min-height:48px;width:100%}input{border:1px solid #b8c9bc}button{background:#174b35;color:white;border:0;font-weight:650;cursor:pointer}button:disabled{opacity:.6}p{line-height:1.5}[hidden]{display:none!important}
+header>span{margin-left:auto}
+#more{position:relative;margin:-5px 0 -5px 10px}
+#more summary{cursor:pointer;list-style:none;font-weight:650}
+#more summary::-webkit-details-marker{display:none}
+#more>summary{display:grid;place-items:center;width:44px;height:44px;border-radius:12px}
+#more[open]>summary,#more>summary:hover{background:#edf4ee}
+#more .panel{position:absolute;right:0;top:calc(100% + 10px);width:min(330px,100vw - 40px);max-height:calc(100dvh - 96px);overflow:auto;background:white;border:1px solid #dce5dc;border-radius:16px;box-shadow:0 10px 32px #193d2a24;z-index:5;padding:0 16px}
+.panel details+details{border-top:1px solid #dce5dc}
+.panel summary{padding:17px 0}
+.panel summary:after{content:'⌄';float:right}
+.panel details[open] summary:after{transform:rotate(180deg)}
+.panel button{margin-bottom:10px}
+.panel label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.panel input{width:21px;height:21px;min-height:0;accent-color:#174b35}
+.panel select{font:inherit;width:100%;padding:10px;border:1px solid #b8c9bc;border-radius:10px;background:white;color:inherit}
+.panel p{overflow-wrap:anywhere;font-size:14px;white-space:pre-line}
+#orders section{position:relative}
+#orders h2{padding-right:34px;margin-top:0;min-height:24px}
+.orderOptions summary{position:absolute;top:10px;right:8px;display:grid;place-items:center;cursor:pointer;width:44px;height:44px;border-radius:12px;list-style:none}
+.orderOptions summary::-webkit-details-marker{display:none}
+.orderOptions[open] summary,.orderOptions summary:hover{background:#edf4ee}
+.orderPanel{position:absolute;top:54px;right:8px;width:min(292px,100% - 16px);max-height:65dvh;overflow:auto;z-index:3;padding:6px 14px 16px;border:1px solid #dce5dc;border-radius:14px;background:white;box-shadow:0 10px 32px #193d2a24}
+.orderPanel strong{display:block;margin-top:16px}
+.orderPanel p:empty{display:none}
+.driverPhone{display:flex;align-items:center;min-height:44px;color:#174b35;font-weight:650;margin:-10px 0 8px;text-underline-offset:3px}
+.orderOptions button,.orderOptions input,.orderOptions select{margin-top:10px}
+.orderOptions button{background:#edf4ee;color:#174b35}
+.orderOptions select{width:100%;font:inherit;border:1px solid #b8c9bc;border-radius:10px;padding:12px;background:white}
+#orders section{overflow-wrap:anywhere}
+
+.orderPanel .driverPhone{margin:0;justify-content:center}
+#orders section[data-stage]{background:var(--wash,#fff);border-inline-start:5px solid var(--stripe,#b8c9bc)}
+#orders [data-stage="assigned"]{--wash:#edf5ff;--stripe:#397abd}
+#orders [data-stage="waiting"]{--wash:#fff7df;--stripe:#d79b24}
+#orders [data-stage="accepted"]{--wash:#e7f6ec;--stripe:#308255}
+#orders [data-stage="dispatched"]{--wash:#f2effe;--stripe:#8162b6}
+#orders [data-stage="problem"]{--wash:#ffefeb;--stripe:#c54a32}
+#orders [data-stage="problem"]>p:last-of-type{color:#932f20;font-weight:650}
