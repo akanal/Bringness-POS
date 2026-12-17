@@ -94,6 +94,7 @@ async function renderStorefront(restaurant, mode, postcode) {
   updateShopFavorite();
   heading.textContent = restaurant.name;
   document.title = restaurant.name + ' · Bringness';
+  document.getElementById('publicProductSummary')?.remove();
   const delivery = mode === 'delivery';
   document.getElementById('storefrontTerms').textContent = delivery
     ? `${restaurant.minutes} Min. · ${money.format(restaurant.feeCents / 100)} Lieferung · Mindestbestellwert ${money.format(restaurant.minimumCents / 100)}`
@@ -327,7 +328,8 @@ async function renderStorefront(restaurant, mode, postcode) {
     if(previousDetail) previousDetail.remove();
     menuContent.hidden=false;document.body.classList.remove('fashion-detail');
     if (category === 'mode') {
-      const first = menu.length === 1 ? menu[0] : null;
+      const requestedProduct = new URLSearchParams(location.search).get('product');
+      const first = menu.find(item=>item.id===requestedProduct) ?? (menu.length === 1 ? menu[0] : null);
       if(first) showFashionProduct(first,menu,restaurant,delivery,postcode,checkout);
     }
     if (shopClosed) basket.hidden = true;
@@ -356,6 +358,7 @@ function showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout) {
   const button=(text,action)=>{const b=el('button',text);b.type='button';b.onclick=action;return b};
   const back=button('‹ Sortiment / '+(dish.category || 'Mode'),()=>{panel.remove();catalog.hidden=false;document.body.classList.remove('fashion-detail');catalog.scrollIntoView?.({block:'start'})});
   back.className='fashion-back';
+  const originalBack=back.onclick;back.onclick=()=>{const url=new URL(location.href);url.searchParams.delete('product');history.replaceState(null,'',url);originalBack()};
   const gallery=el('div','','fashion-gallery'), thumbs=el('div','','fashion-thumbs'), stage=el('div','','fashion-stage');
   const main=el('img');main.alt=dish.name;
   const previous=button('‹',()=>selectImage(index-1)), next=button('›',()=>selectImage(index+1));previous.setAttribute('aria-label','Vorheriges Bild');next.setAttribute('aria-label','Nächstes Bild');
@@ -376,6 +379,12 @@ function showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout) {
   }
   function selectVariant(v){
     selected=v;title.textContent=family||v.name;price.textContent=money.format(v.cents/100);
+    if(!demo){const url=new URL(location.href);url.searchParams.set('product',v.id);history.replaceState(null,'',url);document.title=v.name+' · '+restaurant.name+' · Bringness';
+      const canonical=new URL('/bestellen/',location.origin);canonical.search=new URLSearchParams({category:'mode',restaurant:restaurant.id,product:v.id});
+      const link=document.querySelector('link[rel=canonical]');if(link)link.href=canonical.href;
+      const structured=document.getElementById('storefrontProductData');if(structured){const data={'@context':'https://schema.org','@type':'Product',name:v.name,sku:v.id,url:canonical.href};if(v.description)data.description=v.description;if(typeof v.image==='string'&&/^(https:\/\/|\/(?!\/))/.test(v.image))data.image=new URL(v.image,location.origin).href;if(Number.isInteger(v.cents)&&v.cents>0&&!v.depositCents)data.offers={'@type':'Offer',url:canonical.href,priceCurrency:'EUR',price:(v.cents/100).toFixed(2),seller:{'@type':'Organization',name:restaurant.name}};structured.textContent=JSON.stringify(data);}
+      const description=document.querySelector('meta[name=description]');if(description)description.content=v.description||v.name;
+}
     desc.textContent=shopProductField(v,'description').value||'Keine weitere Produktbeschreibung hinterlegt.';
     availability.textContent=shopClosed?'Shop geschlossen':'Im Sortiment verfügbar';add.disabled=shopClosed;
     for(const [j,b] of [...choices.querySelectorAll('button')].entries()) b.setAttribute('aria-pressed',String(variants[j]===v));
