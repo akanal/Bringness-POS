@@ -54,8 +54,12 @@ assert.equal(requests.filter(({options})=>options?.method&&options.method!=='GET
 assert.ok(index.indexOf('/pos/marketplaces.js?') < index.indexOf('/pos/delivery-catalog.js?'));
 dom.window.close();
 for (const suffix of ['?desktop=1','?edition=download']) {
-  const blocked = new JSDOM('<body></body>', {url:'https://pos.example/pos/'+suffix,runScripts:'outside-only'});
+  const blocked = new JSDOM('<body data-pos-view="einstellungen"><div id="moduleBody"></div></body>', {url:'https://pos.example/pos/'+suffix,runScripts:'outside-only'});
+  blocked.window.eval(groups);
   blocked.window.eval(marketplaces);
+  blocked.window.bnGroupPosSettings(blocked.window.document.getElementById('moduleBody'));
+  assert.equal(blocked.window.document.querySelector('[data-settings-section=marketplaces]'),null);
+  assert.equal(blocked.window.document.querySelectorAll('.pos-settings-group').length,5);
   assert.equal(blocked.window.bnRenderPosMarketplaces, undefined);
   blocked.window.close();
 }
