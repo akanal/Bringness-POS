@@ -759,3 +759,16 @@ window.eval(storefront('preview.js'));
 }
 
 }
+
+for(const category of ['essen','lebensmittel','kiosk','blumen']){
+  const {window:w}=new JSDOM(storefront('index.html'),{url:`https://bringness.de/bestellen/?category=${category}&restaurant=${restaurantId}&product=${second}`,runScripts:'outside-only'});
+  w.fetch=async()=>({ok:true,json:async()=>({restaurants:[{...delivery,menu:[{...delivery.menu[0],id:first,name:'Artikel A'},{...delivery.menu[0],id:second,name:'Artikel B',depositCents:25}]}]})});
+  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+  w.eval(storefront('preview.js'));await new Promise(resolve=>setTimeout(resolve,0));
+  assert.match(w.document.getElementById('fashionProduct').textContent,/Artikel B/);
+  assert.match(w.document.querySelector('.fashion-price').textContent,/Pfand/);
+  w.document.querySelector('.fashion-back').click();
+  assert.equal(new URL(w.location.href).searchParams.has('product'),false);
+  const link=w.document.querySelector('.shop-product-title a');assert.equal(new URL(link.href).searchParams.get('category'),category);assert.equal(new URL(link.href).searchParams.get('product'),first);
+  w.close();
+}
