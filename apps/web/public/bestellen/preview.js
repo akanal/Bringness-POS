@@ -172,6 +172,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       const item = document.createElement('li');
       const title = document.createElement('strong');
       title.textContent = dish.name;
+      if(!demo && category!=='mode'){const link=document.createElement('a');link.textContent=dish.name;link.href=orderingUrl({category,restaurant:restaurant.id,product:dish.id});link.style.color='inherit';link.style.textDecoration='none';title.replaceChildren(link);}
       const titleRow = document.createElement('div');
       titleRow.className = 'shop-product-title';
       const info = document.createElement('button');
@@ -327,7 +328,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     const previousDetail=document.getElementById('fashionProduct');
     if(previousDetail) previousDetail.remove();
     menuContent.hidden=false;document.body.classList.remove('fashion-detail');
-    if (category === 'mode') {
+    if (category === 'mode' || new URLSearchParams(location.search).has('product')) {
       const requestedProduct = new URLSearchParams(location.search).get('product');
       const first = menu.find(item=>item.id===requestedProduct) ?? (menu.length === 1 ? menu[0] : null);
       if(first) showFashionProduct(first,menu,restaurant,delivery,postcode,checkout);
@@ -380,7 +381,7 @@ function showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout) {
   function selectVariant(v){
     selected=v;title.textContent=family||v.name;price.textContent=money.format(v.cents/100);
     if(!demo){const url=new URL(location.href);url.searchParams.set('product',v.id);history.replaceState(null,'',url);document.title=v.name+' · '+restaurant.name+' · Bringness';
-      const canonical=new URL('/bestellen/',location.origin);canonical.search=new URLSearchParams({category:'mode',restaurant:restaurant.id,product:v.id});
+      const canonical=new URL('/bestellen/',location.origin);canonical.search=new URLSearchParams({category,restaurant:restaurant.id,product:v.id});
       const link=document.querySelector('link[rel=canonical]');if(link)link.href=canonical.href;
       const structured=document.getElementById('storefrontProductData');if(structured){const data={'@context':'https://schema.org','@type':'Product',name:v.name,sku:v.id,url:canonical.href};if(v.description)data.description=v.description;if(typeof v.image==='string'&&/^(https:\/\/|\/(?!\/))/.test(v.image))data.image=new URL(v.image,location.origin).href;if(Number.isInteger(v.cents)&&v.cents>0&&!v.depositCents)data.offers={'@type':'Offer',url:canonical.href,priceCurrency:'EUR',price:(v.cents/100).toFixed(2),seller:{'@type':'Organization',name:restaurant.name}};structured.textContent=JSON.stringify(data);}
       const description=document.querySelector('meta[name=description]');if(description)description.content=v.description||v.name;
