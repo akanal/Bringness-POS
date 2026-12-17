@@ -317,7 +317,7 @@ window.close();
 
 for (const productCategory of ['Pullover','Socken']) {
   const page = new JSDOM(storefront('index.html'), {
-    url:'https://bringness.de/bestellen/?category=mode&mode=pickup&postcode=10551&restaurant='+restaurantId,
+    url:'https://bringness.de/bestellen/?category=mode&mode=pickup&postcode=10551&restaurant='+restaurantId+'&product='+second,
     runScripts:'outside-only'
   });
   const w=page.window;
@@ -332,6 +332,9 @@ for (const productCategory of ['Pullover','Socken']) {
   w.eval(storefront('preview.js'));
   await new Promise(resolve=>setTimeout(resolve,0));
   const d=w.document;
+  assert.match(d.querySelector('#fashionProduct').textContent,/Modeartikel B/,'Direct product URL opens exact product');
+  d.querySelector('.fashion-back').click();
+  assert.equal(new URL(w.location.href).searchParams.has('product'),false);
   assert.equal(d.querySelector('#storefrontCategories a').textContent.trim(),productCategory+'2');
   const open=d.querySelector('.shop-product button[title="Produkt ansehen"]');
   assert.ok(open,'Mode products must open their own detail page for '+productCategory);
@@ -340,6 +343,7 @@ for (const productCategory of ['Pullover','Socken']) {
   for(const entry of ['.fashion-product-name','.fashion-product-photo']) {
     d.querySelector(entry).click();
     assert.match(d.querySelector('#fashionProduct').textContent,/Modeartikel A/);
+    assert.equal(new URL(w.location.href).searchParams.get('product'),first);
     d.querySelector('.fashion-back').click();
   }
   assert.ok(d.getElementById('fashionOrders'),'Fashion order history has a visible entry');
