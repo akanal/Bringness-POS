@@ -16,6 +16,12 @@ export async function migrateDriverAccess(db){
  email text NOT NULL, display_name text NOT NULL, active boolean NOT NULL DEFAULT false,
  password_hash text, invitation_hash text UNIQUE, invitation_expires_at timestamptz,
  UNIQUE(restaurant_id,email));
+ CREATE TABLE IF NOT EXISTS driver_shifts(
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),driver_id uuid NOT NULL REFERENCES driver_accounts(id),
+ started_at timestamptz NOT NULL DEFAULT clock_timestamp(),expires_at timestamptz NOT NULL,
+ ended_at timestamptz,end_reason text);
+ CREATE UNIQUE INDEX IF NOT EXISTS driver_one_shift ON driver_shifts(driver_id) WHERE ended_at IS NULL;
+ CREATE INDEX IF NOT EXISTS driver_shift_history ON driver_shifts(driver_id,started_at DESC);
  CREATE TABLE IF NOT EXISTS driver_sessions(token_hash text PRIMARY KEY,driver_id uuid NOT NULL REFERENCES driver_accounts(id) ON DELETE CASCADE,expires_at timestamptz NOT NULL);`);
 }
 // Call with a transaction and the authenticated owner session; never a client-provided company ID.
@@ -37,16 +43,17 @@ export async function activateDriver(db,{token,password}){
  if(!tokenPattern.test(token||'')||typeof password!=='string'||password.length<12||password.length>128)fail('Gültiger Link und Passwort mit mindestens 12 Zeichen erforderlich');
  const passwordHash=await saltedSecretHash(password);
  const row=(await db.query(`UPDATE driver_accounts SET active=true,password_hash=$2,invitation_hash=NULL,invitation_expires_at=NULL
- WHERE invitation_hash=$1 AND invitation_expires_at>now() AND active=false AND password_hash IS NULL RETURNING id,restaurant_id`,[hash(token),passwordHash])).rows[0];
+ WHERE invitation_hash=$1 AND invitation_expires_at>now() AND active=false AND password_hash IS NULL RETURNING id,restaurant_id,email`,[hash(token),passwordHash])).rows[0];
  if(!row)fail('Einladungslink ungültig oder abgelaufen');
- return {activated:true,restaurantId:row.restaurant_id};
+ return {activated:true,restaurantId:row.restaurant_id,email:row.email};
 }
 export async function authenticateDriver(db,{restaurantId,email,password}){
- if(!uuid.test(restaurantId||'')||typeof password!=='string'||password.length>128)fail('Anmeldung fehlgeschlagen',401);
- const row=(await db.query('SELECT id,password_hash FROM driver_accounts WHERE restaurant_id=$1 AND email=$2 AND active=true',[restaurantId,cleanMailAddress(email)])).rows[0];
+ if((restaurantId&&!uuid.test(restaurantId))||typeof password!=='string'||password.length>128)fail('Anmeldung fehlgeschlagen',401);
+ const matches=(await db.query('SELECT id,password_hash FROM driver_accounts WHERE ($1::uuid IS NULL OR restaurant_id=$1) AND email=$2 AND active=true LIMIT 2',[restaurantId||null,cleanMailAddress(email)])).rows;
+ const row=matches.length===1?matches[0]:null;
  if(!row||!await secretMatches(password,row.password_hash,{allowLegacy:false}))fail('Anmeldung fehlgeschlagen',401);
  const token=crypto.randomBytes(32).toString('hex');
- const result=await db.query(`INSERT INTO driver_sessions(token_hash,driver_id,expires_at) SELECT $1,id,now()+interval '8 hours' FROM driver_accounts WHERE id=$2 AND active=true RETURNING driver_id`,[hash(token),row.id]);
+ const result=await db.query(`INSERT INTO driver_sessions(token_hash,driver_id,expires_at) SELECT $1,id,now()+interval '8 hours' FROM driver_accounts WHERE id=$2 AND active=true FOR SHARE RETURNING driver_id`,[hash(token),row.id]);
  if(!result.rows.length)fail('Anmeldung fehlgeschlagen',401);
  return {token};
 }
@@ -61,7 +68,43 @@ export async function revokeDriver(db,{ownerToken,driverId}){
  AND s.user_id=u.id AND s.token_hash=$2 AND s.expires_at>now() AND u.role='owner' AND u.status='active'
  AND NOT coalesce(u.must_change_password,false) RETURNING d.id`,[driverId,hash(ownerToken)])).rows[0];
  if(!row)fail('Keine Berechtigung',403);
+ await finishShift(db,row.id,'revoked');
  await db.query('DELETE FROM driver_sessions WHERE driver_id=$1',[row.id]);
  await db.query("UPDATE transactional_mail SET status='failed',payload='',last_error='driver_revoked' WHERE dedupe_key=$1 AND status='pending'",['driver:'+row.id]);
  return {revoked:true};
+}
+
+// Use the same availability check for owner dispatch and paid QR handoff.
+const shiftQuery=`SELECT 1 FROM driver_shifts shift
+ WHERE shift.driver_id=d.id AND shift.ended_at IS NULL AND shift.expires_at>clock_timestamp()`;
+export const onDuty=`EXISTS (${shiftQuery})`;
+
+// Recheck the locked shift row if a concurrent clock-out has just committed.
+export const lockDuty=`EXISTS (${shiftQuery} FOR SHARE)`;
+
+export async function dutyStatus(db,id){
+ const last=(await db.query(`SELECT started_at,ended_at,expires_at,end_reason,
+  ended_at IS NULL AND expires_at>clock_timestamp() AS running
+  FROM driver_shifts WHERE driver_id=$1 ORDER BY started_at DESC LIMIT 1`,[id])).rows[0];
+ return {onDuty:last?.running===true,last:last??null};
+}
+async function finishShift(db,id,reason){
+ await db.query(`UPDATE driver_shifts SET ended_at=least(clock_timestamp(),expires_at),
+ end_reason=CASE WHEN expires_at<=clock_timestamp() THEN 'expired' ELSE $2 END
+ WHERE driver_id=$1 AND ended_at IS NULL`,[id,reason]);
+}
+// Called within a transaction. Serialize device changes against assignment and revocation.
+export async function setDuty(db,token,enabled,logout=false){
+ if(typeof enabled!=='boolean')fail('Dienststatus fehlt');
+ const session=tokenPattern.test(token||'')&&(await db.query(`SELECT d.id,s.expires_at
+ FROM driver_accounts d JOIN driver_sessions s ON s.driver_id=d.id
+ WHERE d.active AND s.token_hash=$1 AND s.expires_at>clock_timestamp() FOR UPDATE OF d,s`,[hash(token)])).rows[0];
+ if(!session){if(logout)return;fail('Bitte anmelden',401)}
+ if(!enabled)await finishShift(db,session.id,logout?'logout':'manual');
+ else if(!(await dutyStatus(db,session.id)).onDuty){
+  await finishShift(db,session.id,'expired');
+  await db.query('INSERT INTO driver_shifts(driver_id,expires_at) VALUES($1,$2)',[session.id,session.expires_at]);
+ }
+ if(logout)await db.query('DELETE FROM driver_sessions WHERE token_hash=$1',[hash(token)]);
+ return dutyStatus(db,session.id);
 }

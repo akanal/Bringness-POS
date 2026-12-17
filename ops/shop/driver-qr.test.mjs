@@ -113,7 +113,7 @@ test('active deliveries come first and background checks leave an open QR intact
  assert.deepEqual(p.images(),['one']);
 });
 
-test('driver menu scopes sound and time notes to the current account',async t=>{
+test('driver menu scopes sound preferences to the current account',async t=>{
  const {doc}=await phone(t);
  const w=doc.defaultView;
  const get=id=>doc.getElementById(id);
@@ -124,13 +124,13 @@ test('driver menu scopes sound and time notes to the current account',async t=>{
  assert.deepEqual(Array.from(doc.querySelectorAll('.panel summary'),s=>s.textContent),['Mein Zugang','Klingelton & Vibration','Meine Dienstzeiten']);
  get('signalTone').value='bell';
  get('signalTone').onchange();
- get('clock').click();
+
  enter('two');
  assert.equal(get('signalTone').value,'falling');
- assert.equal(get('clock').textContent,'Beginn merken');
+
  enter('one');
  assert.equal(get('signalTone').value,'bell');
- assert.equal(get('clock').textContent,'Ende merken');
+
  get('more').open=true;
  doc.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));
  assert.equal(get('more').open,false);
@@ -194,4 +194,29 @@ test('driver order menu and click to call are scoped to each stop',async t=>{
  assert.equal(menus[0].querySelector('strong').textContent,'Problem melden');
  p.doc.body.click();
  assert.equal(menus[0].open,false);
+});
+
+test('duty start and end follow server state, clearing the order list on sign-out',async t=>{
+ const p=await phone(t),w=p.doc.defaultView;
+ w.showDriver({id:'person',display_name:'Test'});
+ const duty={onDuty:false,last:null};
+ const requests=[];
+ w.fetch=async(path,options)=>{
+  if(path.endsWith('/duty')){
+   duty.onDuty=JSON.parse(options.body).enabled;
+   requests.push(duty.onDuty);
+   return {ok:true,json:async()=>duty};
+  }
+  return {ok:true,json:async()=>({...p.api.orders,duty})};
+ };
+ const get=id=>p.doc.getElementById(id);
+ await get('refreshOrders').onclick();
+ assert.equal(get('orders').childElementCount,0);
+ assert.equal(get('clock').hidden,false);
+ await get('clock').onclick();
+ assert.equal(get('orders').childElementCount,2);
+ assert.equal(get('endDuty').hidden,false);
+ await get('endDuty').onclick();
+ assert.equal(get('orders').childElementCount,0);
+ assert.deepEqual(requests,[true,false]);
 });

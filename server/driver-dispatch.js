@@ -1,3 +1,4 @@
+import {onDuty,dutyStatus,lockDuty} from './driver-access.js';
 import {issueFields,migrateIssues} from "./delivery-issues.js";
 import QRCode from 'qrcode';
 import {paymentId,safeCheckoutUrl} from './shop-provider-proof.js';
@@ -29,7 +30,10 @@ async function ownerScope(db,ownerToken,restaurantId){
 }
 export async function dispatchOverview(db,{ownerToken,restaurantId}){
  await ownerScope(db,ownerToken,restaurantId);
- const drivers=(await db.query('SELECT id,display_name FROM driver_accounts WHERE restaurant_id=$1 AND active=true ORDER BY display_name',[restaurantId])).rows;
+ const drivers=(await db.query(`SELECT d.id,d.display_name,d.active,${onDuty} AS on_duty,
+ (SELECT started_at FROM driver_shifts WHERE driver_id=d.id ORDER BY started_at DESC LIMIT 1) AS last_start,
+ (SELECT coalesce(ended_at,expires_at) FROM driver_shifts WHERE driver_id=d.id ORDER BY started_at DESC LIMIT 1) AS last_end
+ FROM driver_accounts d WHERE restaurant_id=$1 AND (active OR invitation_hash IS NOT NULL) ORDER BY display_name`,[restaurantId])).rows;
  const orders=(await db.query(`SELECT o.id,o.pickup_number AS number,(${live}) AS paid,a.driver_id,a.state,a.revision
  FROM orders o LEFT JOIN driver_assignments a ON a.order_id=o.id WHERE o.restaurant_id=$1 AND ${eligible}
  AND o.pickup_collected_at IS NULL AND (a.state IS NULL OR a.state<>'delivered') ORDER BY o.created_at DESC LIMIT 100`,[restaurantId])).rows;
@@ -40,26 +44,30 @@ export async function assignDriver(db,{ownerToken,restaurantId,orderId,driverId}
  if(!uuid.test(orderId||'')||!uuid.test(driverId||''))fail('Ungültige Zuweisung');
  await ownerScope(db,ownerToken,restaurantId);
  const order=(await db.query(`SELECT o.id,o.source,o.qr_ready_at,o.pickup_collected_at FROM orders o WHERE o.id=$1 AND o.restaurant_id=$2 AND ${eligible} AND o.pickup_collected_at IS NULL FOR UPDATE OF o`,[orderId,restaurantId])).rows[0];
- const driver=(await db.query('SELECT id FROM driver_accounts WHERE id=$1 AND restaurant_id=$2 AND active=true FOR SHARE',[driverId,restaurantId])).rows[0];
+ const driver=(await db.query(`SELECT id FROM driver_accounts d WHERE id=$1 AND restaurant_id=$2 AND active AND ${lockDuty} FOR SHARE`,[driverId,restaurantId])).rows[0];
  if(!order||!driver)fail('Lieferung oder Fahrer nicht verfügbar',404);
  const existing=(await db.query('SELECT driver_id,state,revision FROM driver_assignments WHERE order_id=$1 FOR UPDATE',[orderId])).rows[0];
  if(existing&&existing.driver_id!==driverId&&existing.state!=='delivered'){
-  const retired=(await db.query('SELECT id FROM driver_accounts WHERE id=$1 AND NOT active FOR SHARE',[existing.driver_id])).rows.length;
+  const retired=(await db.query(`SELECT id FROM driver_accounts d WHERE id=$1 AND (NOT active OR NOT ${onDuty}) FOR SHARE`,[existing.driver_id])).rows.length;
   if(retired)return (await db.query(`UPDATE driver_assignments SET driver_id=$2,revision=revision+1,updated_at=now()
     WHERE order_id=$1 RETURNING driver_id,state,revision`,[orderId,driverId])).rows[0];
  }
  if(existing){if(existing.driver_id!==driverId)fail('Auftrag bereits zugewiesen',409);return existing;}
  return (await db.query('INSERT INTO driver_assignments(order_id,driver_id) VALUES($1,$2) RETURNING driver_id,state,revision',[orderId,driverId])).rows[0];
 }
-async function currentDriver(db,sessionToken){
+async function currentDriver(db,sessionToken,allowOff=false){
  if(!token.test(sessionToken||''))fail('Bitte anmelden',401);
  const driver=(await db.query(`SELECT d.id,d.restaurant_id FROM driver_accounts d JOIN driver_sessions s ON s.driver_id=d.id
  WHERE s.token_hash=$1 AND s.expires_at>now() AND d.active=true FOR SHARE OF d,s`,[hash(sessionToken)])).rows[0];
- if(!driver)fail('Bitte anmelden',401);return driver;
+ if(!driver)fail('Bitte anmelden',401);
+ driver.duty=await dutyStatus(db,driver.id);
+ if(!allowOff&&!driver.duty.onDuty)fail('Bitte zuerst zum Dienst melden.',409);
+ return driver;
 }
 export async function myDriverOrders(db,sessionToken){
- const driver=await currentDriver(db,sessionToken);
- return {collections:await openRequests(db,driver.restaurant_id,driver.id),orders:(await db.query(`SELECT ${issueFields}, CASE WHEN ${live} THEN i.quote->>'phone' END AS phone,i.quote->'routeOrigin' AS origin,i.quote->'deliveryPoint' AS point,o.id,o.pickup_number AS number,a.state,a.revision,(${live}) AS paid,o.qr_ready_at IS NOT NULL AS ready,
+ const driver=await currentDriver(db,sessionToken,true);
+ if(!driver.duty.onDuty)return {duty:driver.duty,collections:[],orders:[]};
+ return {duty:driver.duty,collections:await openRequests(db,driver.restaurant_id,driver.id),orders:(await db.query(`SELECT ${issueFields}, CASE WHEN ${live} THEN i.quote->>'phone' END AS phone,i.quote->'routeOrigin' AS origin,i.quote->'deliveryPoint' AS point,o.id,o.pickup_number AS number,a.state,a.revision,(${live}) AS paid,o.qr_ready_at IS NOT NULL AS ready,
  CASE WHEN ${live} THEN (SELECT jsonb_build_array(i.quote#>>'{address,recipient}',i.quote#>>'{address,street}',i.quote->>'postcode',i.quote#>>'{address,city}')
  FROM delivery_checkout_intents i WHERE i.restaurant_id=o.restaurant_id AND i.pos_order_id=o.id AND i.state='paid' AND i.quote->>'mode'='delivery') END AS destination
  FROM driver_assignments a JOIN orders o ON o.id=a.order_id
@@ -105,8 +113,8 @@ export async function assignCollection(db,{ownerToken,restaurantId,orderId,drive
  await ownerScope(db,ownerToken,restaurantId);
  const row=(await db.query(`SELECT i.* ${available} AND i.id=$2 FOR UPDATE OF i`,[restaurantId,orderId])).rows[0];
  if(!row||!valid(row)||(row.collection_driver_id&&row.collection_driver_id!==driverId&&
-  (await db.query('SELECT id FROM driver_accounts WHERE id=$1 AND active FOR SHARE',[row.collection_driver_id])).rows.length))fail('Anfrage nicht verfügbar',409);
- if(!(await db.query('SELECT id FROM driver_accounts WHERE id=$1 AND active AND restaurant_id=$2 FOR SHARE',[driverId,restaurantId])).rows.length)fail('Fahrer nicht verfügbar',404);
+  (await db.query(`SELECT id FROM driver_accounts d WHERE id=$1 AND active AND ${lockDuty} FOR SHARE`,[row.collection_driver_id])).rows.length))fail('Anfrage nicht verfügbar',409);
+ if(!(await db.query(`SELECT id FROM driver_accounts d WHERE id=$1 AND active AND restaurant_id=$2 AND ${lockDuty} FOR SHARE`,[driverId,restaurantId])).rows.length)fail('Fahrer nicht verfügbar',404);
  await db.query('UPDATE delivery_checkout_intents SET collection_driver_id=$2 WHERE id=$1',[orderId,driverId]);
  return {assigned:true};
 }

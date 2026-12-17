@@ -4,7 +4,15 @@ let invite=/^#activate=([a-f0-9]{64})$/.exec(location.hash)?.[1];
 if(invite){history.replaceState(null,'',location.pathname);$('activation').hidden=false;$('login').hidden=true;}
 async function request(action,body){
  const response=await fetch('/api/v1/driver/'+action,{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin',cache:'no-store'});
- const data=await response.json();if(!response.ok)throw Error(data.error||'Fahrerzugang derzeit nicht verfügbar.');return data;
+ const data=await response.json();if(!response.ok){
+  if(response.status===401&&!$('dashboard').hidden){
+   closeMenu();closeQR();clearTimeout(refreshTimer);loadVersion++;signalId++;
+   $('orders').replaceChildren();$('dashboard').hidden=menu.hidden=true;
+   $('login').hidden=false;
+   $('message').textContent='Sitzung beendet. Bitte erneut anmelden.';
+  }
+  throw Error(data.error||'Fahrerzugang derzeit nicht verfügbar.');
+ }return data;
 }
 const menu=$('more');
 let key,settings,audio,known;
@@ -20,22 +28,37 @@ function saveSettings(){
  try{localStorage.setItem(key,JSON.stringify(settings))}
  catch{$('message').textContent='Speichern auf diesem Gerät nicht möglich.'}
 }
-function renderTimes(){
+function renderDuty(duty){
+ const running=duty.onDuty,last=duty.last;
  const format=ms=>new Date(ms).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
- $('times').textContent=settings.start?'Beginn '+format(settings.start):settings.last||'Noch keine Zeit notiert.';
- $('clock').textContent=settings.start?'Ende merken':'Beginn merken';
+ $('clock').hidden=running;
+ $('endDuty').hidden=!running;
+ $('paymentHint').hidden=!running;
+ $('driverName').textContent=$('driverName').dataset.name+(running?' · Im Dienst':' · Außer Dienst');
+ $('times').textContent=!last?'Noch kein Dienst erfasst.':running?
+  'Im Dienst seit '+format(last.started_at)+'\nAutomatisches Ende um '+format(last.expires_at):
+  'Letzter Dienst · '+format(last.started_at)+' – '+format(last.ended_at||last.expires_at);
+ if(!running){
+  known=null;preferred=null;position=null;signalId++;closeQR();
+  $('orders').replaceChildren();
+ }
 }
-$('clock').onclick=()=>{
- const now=Date.now();
- if(settings.start){
-  const minutes=Math.max(0,Math.floor((now-settings.start)/60000));
-  const format=ms=>new Date(ms).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
-  settings.last=format(settings.start)+' – '+format(now)+' · '+Math.floor(minutes/60)+' Std. '+minutes%60+' Min.';
-  delete settings.start;
- }else settings.start=now;
- saveSettings();
- renderTimes();
-};
+async function changeDuty(enabled){
+ const button=enabled?$('clock'):$('endDuty');
+ if(button.disabled)return;
+ button.disabled=true;
+ try{
+  const duty=await request('duty',{enabled});
+  if(menu.hidden)return;
+  closeMenu();
+  renderDuty(duty);
+  $('message').textContent=enabled?'':'Dienst beendet.';
+  await loadOrders();
+ }catch(e){closeMenu();$('message').textContent=e.message}
+ finally{button.disabled=false}
+}
+$('clock').onclick=()=>changeDuty(true);
+$('endDuty').onclick=()=>changeDuty(false);
 const controls=['soundToggle','signalTone','speechToggle','vibrationToggle'];
 function setupMenu(data){
  key='bringness.driver.'+data.id;
@@ -49,7 +72,8 @@ function setupMenu(data){
  }
  known=null;
  $('signalMessage').textContent='';
- renderTimes();
+ $('driverName').dataset.name=data.display_name;
+ $('clock').hidden=$('endDuty').hidden=true;
  menu.hidden=false;
 }
 const melodies={falling:[880,660,440],chime:[523,659,784,1047],bell:[784,523],gentle:[392,494,587],pulse:[880,880]};
@@ -309,7 +333,7 @@ function renderOrder(order,list,version){
 }
 async function loadOrders(background=false){
  clearTimeout(refreshTimer);
- if(background&&(activeQR||advancing||document.hidden||document.querySelector('.orderOptions[open]')))return scheduleRefresh();
+ if(background&&(activeQR||advancing||document.hidden))return scheduleRefresh();
  const list=$('orders');
  if(!background){
   closeQR();
@@ -320,9 +344,13 @@ async function loadOrders(background=false){
  const start=loadVersion;
  try{
   const result=await request('orders');
-  if(start!==loadVersion||background&&(activeQR||advancing||document.hidden||document.querySelector('.orderOptions[open]')))return;
+  if(start!==loadVersion||background&&(activeQR||advancing||document.hidden||result.duty?.onDuty!==false&&document.querySelector('.orderOptions[open]')))return;
   const data=JSON.stringify(result);
   if(background&&data===snapshot)return;
+  if(result.duty){
+   renderDuty(result.duty);
+   if(!result.duty.onDuty){snapshot=data;loadVersion++;return}
+  }
   checkAssignments(result);
   snapshot=data;
   const version=++loadVersion;
@@ -339,7 +367,7 @@ async function loadOrders(background=false){
 $('refreshOrders').onclick=()=>{closeMenu();return loadOrders()};
 function showDriver(data){setupMenu(data);$('driverName').textContent=data.display_name;$('dashboard').hidden=false;$('login').hidden=true;$('activation').hidden=true;void loadOrders();}
 async function submit(form,run){const button=form.querySelector('button');if(button.disabled)return;button.disabled=true;$('message').textContent='Wird geprüft …';try{await run(Object.fromEntries(new FormData(form)));}catch(e){$('message').textContent=e.message;}finally{button.disabled=false;form.querySelector('input[type=password]').value='';}}
-$('activate').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{const r=await request('activate',{token:invite,password:b.password});invite=null;$('activation').hidden=true;$('login').hidden=false;$('signIn').elements.restaurantId.value=r.restaurantId;$('message').textContent='Zugang aktiviert. Melde dich jetzt an.';});};
-$('signIn').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{await request('login',b);showDriver(await request('session'));$('message').textContent='';});};
+$('activate').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{const r=await request('activate',{token:invite,password:b.password});invite=null;$('activation').hidden=true;$('login').hidden=false;$('signIn').elements.restaurantId.value=r.restaurantId;$('signIn').elements.email.value=r.email;$('message').textContent='Zugang aktiviert. Melde dich jetzt an.';});};
+$('signIn').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{try{await request('login',b)}catch(error){$('chooseBusiness').open=true;throw error}showDriver(await request('session'));$('message').textContent='';});};
 $('logout').onclick=async()=>{closeQR();try{await request('logout',{});closeMenu();menu.hidden=true;known=null;position=null;preferred=null;signalId++;$('account').textContent='';$('times').textContent='';closeQR();clearTimeout(refreshTimer);loadVersion++;$('dashboard').hidden=true;$('orders').replaceChildren();$('login').hidden=false;$('message').textContent='Abgemeldet.';}catch(e){$('message').textContent=e.message;}};
 if(!invite)request('session').then(showDriver).catch(()=>{});

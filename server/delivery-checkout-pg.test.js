@@ -358,6 +358,8 @@ test('driver QR closes on verified payment, transfers once and requires kitchen 
   const id=created.data.intentId,driver=randomUUID(),sessionToken='c'.repeat(64);
   await f.pool.query("INSERT INTO driver_accounts(id,restaurant_id,email,display_name,active) VALUES($1,$2,'test@example.test','Test',true)",[driver,f.restaurant]);
   await f.pool.query("INSERT INTO driver_sessions VALUES($1,$2,now()+interval '10 minutes')",[createHash('sha256').update(sessionToken).digest('hex'),driver]);
+  const {setDuty}=await import('./driver-access.js');
+  await setDuty(f.pool,sessionToken,true);
   await f.pool.query("UPDATE delivery_checkout_intents SET collection_driver_id=$1 WHERE id=$2",[driver,id]);
   assert.equal((await collectionQR(f.pool,sessionToken,id)).cents,2668);
   f.changes({status:'paid'});
