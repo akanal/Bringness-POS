@@ -342,6 +342,15 @@ for (const productCategory of ['Pullover','Socken']) {
   d.querySelector('#fashionProduct .fashion-back').click();
   assert.equal(d.querySelector('#storefrontMenu').hidden,false);
   assert.equal(d.querySelector('#fashionProduct'),null);
+  open.click();
+  d.querySelector('.fashion-add').click();
+  w.setCustomerSignedIn(true);
+  d.getElementById('finishDemo').click();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(d.getElementById('orderReview').hidden,false,'Mode checkout review remains reachable');
+  assert.match(d.getElementById('orderReviewItems').textContent,/Modeartikel A/);
+  d.getElementById('orderReviewBack').click();
+  assert.equal(d.getElementById('orderReview').hidden,true);
   w.close();
 }
 
@@ -707,9 +716,10 @@ assert.equal(historyDialog.open,false);
 assert.match(testDeliveryDocument.getElementById('orderTrackingHeading').textContent,/Danke/);
 testDeliveryWindow.close();
 
+for (const shopCategory of ['essen','lebensmittel','kiosk','blumen','mode']) {
 for (const status of ['open','failed','paid','review','signedout']) {
   const {window} = new JSDOM(storefront('index.html'),{
-    url:'https://bringness.de/bestellen/#onlinezahlung='+restaurantId,
+    url:'https://bringness.de/bestellen/?category='+shopCategory+'#onlinezahlung='+restaurantId,
     runScripts:'outside-only'
   });
   window.fetch = async path => {
@@ -734,4 +744,6 @@ window.eval(storefront('preview.js'));
     assert.match(document.getElementById('testTrackingStatus').textContent,/Zugestellt/);
   }
   window.close();
+}
+
 }
