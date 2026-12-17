@@ -455,15 +455,17 @@
     if (!area || area.querySelector('[data-pos-delivery-catalog]')) return;
     const card = document.createElement('div');
     card.className = 'modulecard';
-    card.dataset.settingsGroup = 'business';
+    card.dataset.settingsGroup = 'marketplaces';
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.posDeliveryCatalog = '';
-    button.textContent = 'Lieferdienst';
+    button.textContent = 'Bringness-Liefershop';
     button.onclick = open;
     card.append(button);
     fetch("/api/v1/driver/availability",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(data=>{if(data?.enabled&&card.isConnected){const driver=document.createElement("button");driver.type="button";driver.textContent="Fahrer";driver.onclick=openDriverDispatch;card.append(driver);}}).catch(()=>{});
     area.prepend(card);
+    window.bnRenderPosMarketplaces?.(area);
     window.bnRenderSaveTaste?.(area);
   };
 })();
+
