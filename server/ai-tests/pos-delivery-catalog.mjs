@@ -317,7 +317,7 @@ window.close();
 
 for (const productCategory of ['Pullover','Socken']) {
   const page = new JSDOM(storefront('index.html'), {
-    url:'https://bringness.de/bestellen/?category=mode&mode=pickup&postcode=10551&restaurant='+restaurantId,
+    url:'https://bringness.de/bestellen/?category=mode&mode=pickup&postcode=10551&restaurant='+restaurantId+'&product='+second,
     runScripts:'outside-only'
   });
   const w=page.window;
@@ -332,6 +332,9 @@ for (const productCategory of ['Pullover','Socken']) {
   w.eval(storefront('preview.js'));
   await new Promise(resolve=>setTimeout(resolve,0));
   const d=w.document;
+  assert.match(d.querySelector('#fashionProduct').textContent,/Modeartikel B/,'Direct product URL opens exact product');
+  d.querySelector('.fashion-back').click();
+  assert.equal(new URL(w.location.href).searchParams.has('product'),false);
   assert.equal(d.querySelector('#storefrontCategories a').textContent.trim(),productCategory+'2');
   const open=d.querySelector('.shop-product button[title="Produkt ansehen"]');
   assert.ok(open,'Mode products must open their own detail page for '+productCategory);
@@ -340,6 +343,7 @@ for (const productCategory of ['Pullover','Socken']) {
   for(const entry of ['.fashion-product-name','.fashion-product-photo']) {
     d.querySelector(entry).click();
     assert.match(d.querySelector('#fashionProduct').textContent,/Modeartikel A/);
+    assert.equal(new URL(w.location.href).searchParams.get('product'),first);
     d.querySelector('.fashion-back').click();
   }
   assert.ok(d.getElementById('fashionOrders'),'Fashion order history has a visible entry');
@@ -754,4 +758,17 @@ window.eval(storefront('preview.js'));
   window.close();
 }
 
+}
+
+for(const category of ['essen','lebensmittel','kiosk','blumen']){
+  const {window:w}=new JSDOM(storefront('index.html'),{url:`https://bringness.de/bestellen/?category=${category}&restaurant=${restaurantId}&product=${second}`,runScripts:'outside-only'});
+  w.fetch=async()=>({ok:true,json:async()=>({restaurants:[{...delivery,menu:[{...delivery.menu[0],id:first,name:'Artikel A'},{...delivery.menu[0],id:second,name:'Artikel B',depositCents:25}]}]})});
+  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+  w.eval(storefront('preview.js'));await new Promise(resolve=>setTimeout(resolve,0));
+  assert.match(w.document.getElementById('fashionProduct').textContent,/Artikel B/);
+  assert.match(w.document.querySelector('.fashion-price').textContent,/Pfand/);
+  w.document.querySelector('.fashion-back').click();
+  assert.equal(new URL(w.location.href).searchParams.has('product'),false);
+  const link=w.document.querySelector('.shop-product-title a');assert.equal(new URL(link.href).searchParams.get('category'),category);assert.equal(new URL(link.href).searchParams.get('product'),first);
+  w.close();
 }
