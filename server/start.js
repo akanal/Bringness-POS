@@ -250,7 +250,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (appMode!=='ai' && await handlePosAdminOverview(req,res)) return;
       const platformUrl = new URL(req.url, 'http://local');
       if (appMode !== 'ai' && await handleDeliveryCommission(req,res,platformGatewayPool)) return;
-      if (appMode !== 'ai' && platformUrl.pathname === '/api/v1/platform/control/delivery-offer-categories') {
+      if (appMode !== 'ai' && ['/api/v1/platform/control/delivery-offer-categories','/api/v1/platform/control/delivery-legal'].includes(platformUrl.pathname)) {
         return await handlePosDeliveryCatalog(req, res, platformUrl, platformGatewayPool, {
           json(response, status, data) {
             response.writeHead(status, {'content-type':'application/json; charset=utf-8','cache-control':'no-store'});
@@ -332,7 +332,7 @@ fs.createReadStream = function patchedCreateReadStream(filePath, options) {
       if (normalized.endsWith("/apps/web/public/admin/index.html")) {
         if (!html.includes('/admin/support-center.js')) html = html.replace("</body>", '<script src="/admin/support-center.js?v=time24-complete-20261021"></script></body>');
         if (!html.includes('/admin/remote-support.js')) html = html.replace("</body>", '<script src="/admin/remote-support.js?v=online-register-20261113"></script></body>');
-        if (!html.includes('/admin/platform-hub.js')) html = html.replace("</body>", '<script src="/admin/platform-hub.js?v=delivery-commission-20261215"></script></body>');
+        if (!html.includes('/admin/platform-hub.js')) html = html.replace("</body>", '<script src="/admin/platform-hub.js?v=merchant-review-20261217"></script></body>');
         if (!html.includes('/admin/control-center.js')) html = html.replace("</body>", '<script src="/admin/control-center.js?v=time24-complete-20261021"></script></body>');
       }
       return Readable.from([Buffer.from(html, "utf8")]);

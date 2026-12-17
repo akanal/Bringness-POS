@@ -1,3 +1,4 @@
+import {requireDeliveryMerchantApproval} from './delivery-merchant-legal.js';
 import {requiresStockWorkflow} from './direct-sale-availability.js';
 import {migrateAdjustments,recordAdjustments} from './mollie-adjustments.js';
 import {randomUUID,createHash} from 'node:crypto';
@@ -66,6 +67,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
   // Existing orders remain readable when new orders are disabled. Creation
   // rechecks the saved release and binding just before the provider call.
   if(operation==='create'){
+   await requireDeliveryMerchantApproval(pool,row.restaurant_id);
    if(await requiresStockWorkflow(pool,row.restaurant_id))throw Error('LIVE_ORDER_NOT_APPROVED');
    const release=(await pool.query('SELECT * FROM delivery_online_release WHERE restaurant_id=$1 AND company_id=$2 AND active',[row.restaurant_id,row.company_id])).rows[0];
    if(!release||release.connection_id!==q.connectionId||release.merchant_id!==q.merchantId||release.profile_id!==q.profileId)throw deliveryError(409,'Online-Zahlung wurde zwischenzeitlich deaktiviert.');

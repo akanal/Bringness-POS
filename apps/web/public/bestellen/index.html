@@ -8,7 +8,7 @@
   <script>
     (() => {
       const query = new URLSearchParams(location.search);
-      if (/^\d{5}$/.test(query.get('postcode') || '') && (['delivery','pickup'].includes(query.get('mode')) || query.get('category') === 'save-taste')) document.documentElement.classList.add('results-entry');
+      document.documentElement.classList.add('results-entry');
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
@@ -109,7 +109,7 @@
     </nav>
     <section aria-labelledby="results-heading">
       <h2 id="results-heading">Restaurants <small id="searchLabel"></small></h2>
-      <p id="status" role="status">Gib eine Postleitzahl ein, um Restaurants zu finden.</p>
+      <p id="status" role="status">Shops werden geladen …</p>
       <section id="storefront" hidden aria-labelledby="storefrontName">
         <div class="shop-branding" hidden><img id="storefrontCover" alt="" hidden><img id="storefrontLogo" alt="" hidden></div>
         <h1 id="storefrontName"></h1>
@@ -288,14 +288,14 @@
     <aside class="checkout-card checkout-summary" aria-labelledby="orderReviewSummaryHeading"><h2 id="orderReviewSummaryHeading">Bestellübersicht</h2><dl id="orderReviewSummary" class="checkout-totals"></dl><button type="button" id="orderReviewConfirm" class="checkout-confirm">Bestätigen</button><p id="orderReviewNote" role="status"></p></aside>
   </div>
 </section>
-  </main>
-<script src="/bestellen/preview.js?v=delivery-checkout-20261215" defer></script>
+  </main><footer aria-label="Rechtliches des Lieferdienstes"><a href="/bestellen/impressum.html">Impressum des Portals</a> · <a href="/bestellen/datenschutz.html">Datenschutz des Portals</a></footer>
+<script src="/bestellen/preview.js?v=merchant-review-20261217" defer></script>
 <script src="/bestellen/address-search.js?v=explicit-address-20261215" defer></script>
 <script src="/bestellen/language.js?v=pages-1-5-i18n-20261215" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">
   <h2 id="cookieNoticeTitle">Cookies und Browserspeicher</h2>
   <p>Bringness speichert Einstellungen wie Sprache und Warenkorb in deinem Browser. Deine Auswahl für diesen Hinweis wird ebenfalls gespeichert.</p>
-  <a href="/rechtliches/datenschutz/">Datenschutz</a>
+  <a href="/bestellen/datenschutz.html">Datenschutz</a>
   <button type="button" id="dismissCookieNotice">Verstanden</button>
 </section>
 <script src="/bestellen/cookie-notice.js?v=dismiss-once" defer></script>

@@ -88,6 +88,17 @@
   }catch(error){if(valid())host.textContent=error.message;}
  }
 
+ async function renderDeliveryLegal(host) {
+  const session=token(),valid=()=>host.isConnected&&token()===session;
+  try {
+   const data=await api('/api/v1/platform/control/delivery-legal');if(!valid())return;
+   host.replaceChildren();
+   const notice=document.createElement('p');notice.textContent='Bis zu 200 zuletzt bearbeitete Shops, offene Prüfungen zuerst. Ohne ausdrückliche Freigabe bleiben Shops unsichtbar.';host.append(notice);
+   for(const shop of data.shops){const line=document.createElement('p'),link=document.createElement('a');link.textContent=shop.name+' · '+({pending:'Prüfung offen',approved:'Freigegeben',rejected:'Abgelehnt'}[shop.state]||shop.state);link.href='/bestellen/haendler-impressum.html?review=1&restaurantId='+encodeURIComponent(shop.id);line.append(link);host.append(line);}
+   if(!data.shops.length)host.append(document.createTextNode('Noch keine Firmendaten eingereicht.'));
+  }catch(error){if(valid())host.textContent=error.message;}
+ }
+
  async function renderDeliveryCategories(host) {
   const endpoint='/api/v1/platform/control/delivery-offer-categories';
   const labels={essen:'Restaurants',lebensmittel:'Lebensmittel',kiosk:'Kiosk & Presse',blumen:'Blumen',mode:'Mode'};
@@ -157,7 +168,8 @@
    deliveryTab.onclick=()=>{
     document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b===deliveryTab));
     document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p===delivery));
-    delivery.innerHTML='<div class="card"><h2>Lieferdienst · Bringness-Provision</h2><div data-admin-delivery-commission>Wird geladen…</div></div><div class="card"><h2>Lieferdienst · Angebotsrubriken</h2><div data-admin-delivery-categories>Wird geladen…</div></div><div class="card"><h2>Save &amp; Taste</h2><p>Bis zu 200 aktuelle Angebote und Abholungen der letzten 30 Tage. Der angezeigte Anteil ist berechnet. Bei Mollie-Zahlungen wird der Betrag online vorgemerkt und beim Abholscan eingezogen. Der Zahlungsmodus hängt von der Freigabe des Betriebs ab.</p><div data-admin-save-taste>Wird geladen…</div></div>';
+    delivery.innerHTML='<div class="card"><h2>Händler prüfen und freigeben</h2><div data-delivery-legal>Wird geladen…</div></div><div class="card"><h2>Lieferdienst · Bringness-Provision</h2><div data-admin-delivery-commission>Wird geladen…</div></div><div class="card"><h2>Lieferdienst · Angebotsrubriken</h2><div data-admin-delivery-categories>Wird geladen…</div></div><div class="card"><h2>Save &amp; Taste</h2><p>Bis zu 200 aktuelle Angebote und Abholungen der letzten 30 Tage. Der angezeigte Anteil ist berechnet. Bei Mollie-Zahlungen wird der Betrag online vorgemerkt und beim Abholscan eingezogen. Der Zahlungsmodus hängt von der Freigabe des Betriebs ab.</p><div data-admin-save-taste>Wird geladen…</div></div>';
+    void renderDeliveryLegal(delivery.querySelector('[data-delivery-legal]'));
     void renderDeliveryCommission(delivery.querySelector('[data-admin-delivery-commission]'));
     void renderDeliveryCategories(delivery.querySelector('[data-admin-delivery-categories]'));
     void renderSaveTaste(delivery.querySelector('[data-admin-save-taste]'));

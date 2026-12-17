@@ -1,3 +1,4 @@
+import {requireDeliveryMerchantApproval} from './delivery-merchant-legal.js';
 import {deliveryOpeningStatus} from './pos-delivery-catalog.js';
 import {depositQuote} from './pos-deposit.js';
 import {distanceKm} from './ai-planning-core.js';
@@ -26,6 +27,7 @@ export function deliveryCheckoutInput(input){
 }
 
 export async function quoteDeliveryCheckout(db,input){
+ await requireDeliveryMerchantApproval(db,input.restaurantId);
  const shop=(await db.query(`SELECT r.company_id,s.settings,release.connection_id,release.merchant_id,release.profile_id
   FROM restaurants r JOIN pos_delivery_catalog s ON s.restaurant_id=r.id
   JOIN delivery_online_release release ON release.restaurant_id=r.id AND release.company_id=r.company_id AND release.active

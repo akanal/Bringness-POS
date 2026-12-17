@@ -50,6 +50,7 @@ async function fixture(){
  await pool.query("INSERT INTO users VALUES($1,$2,'owner','active',false)",[owner,company]);
  await pool.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 day')",[owner,createHash('sha256').update('owner-fixture').digest('hex')]);
  await pool.query("INSERT INTO delivery_mollie_connections VALUES($1,$2,'verified','org_fixture','pfl_fixture')",[company,connection]);
+ await pool.query("INSERT INTO delivery_merchant_legal VALUES($1,$2,'{}','approved',1,now())",[restaurant,company]);
  const settings={enabled:true,pickup:true,delivery:true,category:'essen',postcode:'10551',zones:['10551'],items:{},groups:{[group]:'both'},feeCents:100,deliveryTaxRate:19,minimumCents:1000,minutes:20};
  await pool.query('INSERT INTO pos_delivery_catalog VALUES($1,$2,1)',[restaurant,settings]);
  const cookie='ab'.repeat(32),email='buyer@example.test';
@@ -376,4 +377,18 @@ test('driver QR closes on verified payment, transfers once and requires kitchen 
   else process.env.BRINGNESS_DRIVER_ACCESS_ENABLED=previous;
   await f.cleanup();
  }
+});
+
+
+test('merchant review revocation blocks new quotes and provider creation while existing intent recovery remains readable',async()=>{
+ const f=await fixture();try{
+  await f.enable();
+  const {row}=await f.runtime.store.reserve(f.email,f.input);
+  await f.pool.query("UPDATE delivery_merchant_legal SET state='pending',revision=revision+1 WHERE restaurant_id=$1",[f.restaurant]);
+  await assert.rejects(f.runtime.store.loadApprovedOrder(row.id,'create'),error=>error.status===409);
+  assert.equal((await f.runtime.store.loadApprovedOrder(row.id,'read')).id,row.id);
+  assert.equal(f.creates(),0);
+  await assert.rejects(f.runtime.store.reserve('another@example.test',{...f.input,requestId:randomUUID()}),error=>error.status===409);
+  assert.equal((await f.runtime.store.status(row.id,f.email)).intentId,row.id);
+ }finally{await f.cleanup();}
 });

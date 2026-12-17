@@ -2,6 +2,8 @@ name: Center validation
 on:
   pull_request:
     paths:
+      - 'server/delivery-discovery-browser.mjs'
+      - 'apps/web/public/bestellen/**'
       - 'server/pos-setup*'
       - 'apps/web/public/pos/setup*'
       - 'server/menu-import*'
@@ -28,6 +30,8 @@ on:
   push:
     branches: ['main', 'feat/center-mode-foundation', 'finish/**', 'staging/preview-20261016']
     paths:
+      - 'server/delivery-discovery-browser.mjs'
+      - 'apps/web/public/bestellen/**'
       - 'server/pos-setup*'
       - 'apps/web/public/pos/setup*'
       - 'server/menu-import*'
@@ -81,6 +85,9 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/center-deps" --no-save pg@8.13.1 playwright@1.62.1 pdfkit@0.17.2 qrcode@1.5.4
       - name: Install browser engine
         run: node "$RUNNER_TEMP/center-deps/node_modules/playwright/cli.js" install --with-deps ${{ matrix.browser }}
+      - name: Verify free delivery discovery and seller imprint
+        run: CENTER_TEST_BROWSER="${{ matrix.browser }}" CENTER_TEST_PLAYWRIGHT="$RUNNER_TEMP/center-deps/node_modules/playwright/index.mjs" node server/delivery-discovery-browser.mjs
+
       - name: Verify reviewed menu import and responsive layout
         run: CENTER_TEST_BROWSER="${{ matrix.browser }}" CENTER_TEST_PLAYWRIGHT="$RUNNER_TEMP/center-deps/node_modules/playwright/index.mjs" node server/menu-import-browser.mjs
 
