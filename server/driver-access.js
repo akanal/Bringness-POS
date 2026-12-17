@@ -30,7 +30,7 @@ export async function inviteDriver(db,{ownerToken,restaurantId,email,name,origin
  const result=await db.query(`INSERT INTO driver_accounts(restaurant_id,email,display_name,invitation_hash,invitation_expires_at)
  VALUES($1,$2,$3,$4,$5) ON CONFLICT(restaurant_id,email) DO NOTHING RETURNING id`,[restaurantId,email,name.trim(),hash(token),expiresAt]);
  const driver=result.rows[0];if(!driver)fail('Fahrerzugang besteht bereits',409);
- await enqueueMail(db,'driver:'+driver.id,email,{subject:'Bringness – Dein Fahrerzugang',text:'Dein Betrieb hat dich als Fahrer eingeladen. Öffne den persönlichen Link auf deinem Smartphone, aktiviere deinen Zugang und füge die Web-App zum Startbildschirm hinzu. Kein App Store erforderlich.\n\n'+link+'\n\nDer Link ist 48 Stunden gültig und nur einmal nutzbar.',expiresAt});
+ await enqueueMail(db,'driver:'+driver.id,email,{subject:'Bringness – Dein Fahrerzugang',text:'Dein Betrieb hat dich als Fahrer eingeladen. Öffne den persönlichen Link auf deinem Smartphone, aktiviere deinen Zugang und füge die Web-App zum Startbildschirm hinzu. Kein App Store erforderlich.\n\n'+link+'\n\nDer Link ist 48 Stunden gültig und nur einmal nutzbar. Bitte nicht weiterleiten.\n\nFür spätere Anmeldungen öffne '+new URL(link).origin+'/fahrer/ und verwende diese E-Mail-Adresse und dein selbst gewähltes Passwort.\nBetriebskennung: '+restaurantId,expiresAt});
  return {id:driver.id,status:'pending',mailStatus:'queued'};
 }
 export async function activateDriver(db,{token,password}){
