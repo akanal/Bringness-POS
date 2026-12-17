@@ -15,7 +15,7 @@ try {
     if(request.method()!=='GET')writes.push(url.pathname);
     if(url.pathname==='/api/v1/delivery-catalog')catalogueRequests.push(url.searchParams);
     const fashion=url.pathname==='/api/v1/delivery-catalog'&&url.searchParams.get('category')==='mode';
-    return route.fulfill({json:fashion?{restaurants:[{id:'11111111-1111-4111-8111-111111111111',name:'Mode-Testshop',pickup:true,minutes:'30',feeCents:0,minimumCents:0,onlineCheckout:true,openingStatus:{isOpen:true},menu:[{id:'22222222-2222-4222-8222-222222222222',name:'Testpullover',category:'Pullover',cents:2999,image:'/bestellen/categories/alpakasocken.webp'}]}]}:url.pathname==='/api/v1/delivery-legal'?{state:'approved',details:{legalName:'Synthetic Handel',city:'München',email:'synthetic@example.test'}}:{restaurants:[]}});
+    return route.fulfill({json:fashion?{restaurants:[{id:'11111111-1111-4111-8111-111111111111',name:'Mode-Testshop',pickup:true,minutes:'30',feeCents:0,minimumCents:0,onlineCheckout:true,openingStatus:{isOpen:true},menu:[{id:'22222222-2222-4222-8222-222222222222',name:'Testpullover',category:'Pullover',cents:2999,image:'/bestellen/categories/alpakasocken.webp'},{id:'33333333-3333-4333-8333-333333333333',name:'Zweiter Pullover',category:'Pullover',cents:1999}]}]}:url.pathname==='/api/v1/delivery-legal'?{state:'approved',details:{legalName:'Synthetic Handel',city:'München',email:'synthetic@example.test'}}:{restaurants:[]}});
    }
    let file=url.pathname.slice(1);if(file.endsWith('/'))file+='index.html';
    try{return route.fulfill({body:await readFile(new URL(file,root)),contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'application/octet-stream'});}catch{return route.abort();}
@@ -34,7 +34,7 @@ try {
   }
   assert.equal(await page.locator('#storefrontMenu').getAttribute('data-layout'),'grid');
   for(const entry of ['.fashion-product-photo','.fashion-product-name','.fashion-product-open']) {
-   await page.locator(entry).click();await page.locator('#fashionProduct').waitFor();
+   await page.locator(entry).first().click();await page.locator('#fashionProduct').waitFor();
    assert(await page.getByRole('heading',{name:'Testpullover',exact:true}).isVisible());
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    await page.locator('.fashion-back').click();
