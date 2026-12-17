@@ -314,6 +314,37 @@ assert.equal(window.document.querySelector('#storefrontCover').getAttribute('src
 assert.equal(window.document.querySelector('#storefrontLogo').getAttribute('src'),picture);
 window.close();
 
+
+for (const productCategory of ['Pullover','Socken']) {
+  const page = new JSDOM(storefront('index.html'), {
+    url:'https://bringness.de/bestellen/?category=mode&mode=pickup&postcode=10551&restaurant='+restaurantId,
+    runScripts:'outside-only'
+  });
+  const w=page.window;
+  w.fetch=async()=>({ok:true,json:async()=>({restaurants:[{
+    ...delivery,pickup:true,menu:[
+      {...delivery.menu[0],id:first,name:'Modeartikel A',category:productCategory},
+      {...delivery.menu[0],id:second,name:'Modeartikel B',category:productCategory}
+    ]
+  }]})});
+  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+  w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+  w.eval(storefront('preview.js'));
+  await new Promise(resolve=>setTimeout(resolve,0));
+  const d=w.document;
+  assert.equal(d.querySelector('#storefrontCategories a').textContent.trim(),productCategory);
+  const open=d.querySelector('.shop-product button[title="Produkt ansehen"]');
+  assert.ok(open,'Mode products must open their own detail page for '+productCategory);
+  open.click();
+  assert.equal(d.querySelector('#storefrontMenu').hidden,true);
+  assert.match(d.querySelector('#fashionProduct').textContent,/Modeartikel A/);
+  assert.ok(d.body.classList.contains('fashion-detail'));
+  d.querySelector('#fashionProduct .fashion-back').click();
+  assert.equal(d.querySelector('#storefrontMenu').hidden,false);
+  assert.equal(d.querySelector('#fashionProduct'),null);
+  w.close();
+}
+
 for (const category of ['essen','lebensmittel','kiosk','blumen','mode']) {
   for (const scenario of ['empty','found','offline']) {
     const {window} = new JSDOM(storefront('index.html'),{

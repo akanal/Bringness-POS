@@ -152,22 +152,22 @@ async function renderStorefront(restaurant, mode, postcode) {
     categories.setAttribute('aria-label', foodShop ? 'Speisekategorien' : 'Sortimentskategorien');
     const groups = new Map();
     for (const dish of menu) {
-      const category = dish.category || (foodShop ? 'Weitere Speisen' : 'Weitere Artikel');
-      if (!groups.has(category)) {
+      const productCategory = dish.category || (foodShop ? 'Weitere Speisen' : 'Weitere Artikel');
+      if (!groups.has(productCategory)) {
         const section = document.createElement('section');
         section.id = 'shop-menu-category-' + groups.size;
         const heading = document.createElement('h3');
-        heading.textContent = category;
+        heading.textContent = productCategory;
         const list = document.createElement('ul');
         section.append(heading, list);
         menuContent.append(section);
         const link = document.createElement('a');
         link.href = '#' + section.id;
-        link.textContent = category;
+        link.textContent = productCategory;
         categories.append(link);
-        groups.set(category, list);
+        groups.set(productCategory, list);
       }
-      const list = groups.get(category);
+      const list = groups.get(productCategory);
       const item = document.createElement('li');
       const title = document.createElement('strong');
       title.textContent = dish.name;
