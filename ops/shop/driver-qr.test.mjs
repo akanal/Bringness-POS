@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {JSDOM} from 'jsdom';
+
+const read=file=>readFileSync(new URL('../../apps/web/public/fahrer/'+file,import.meta.url),'utf8');
+async function phone(t){
+ const dom=new JSDOM(read('index.html'),{runScripts:'outside-only',pretendToBeVisual:true,url:'https://example.test/fahrer/'});
+ const w=dom.window;
+ t.after(()=>w.close());
+ const timers=new Map();
+ let seq=0;
+ w.setTimeout=(fn,ms)=>{timers.set(++seq,{fn,ms});return seq};
+ w.clearTimeout=id=>timers.delete(id);
+ const api={orders:{orders:[],collections:[{id:'one',cents:100},{id:'two',cents:200}]},
+  qr:({id})=>({qr:id,cents:id==='one'?100:200})};
+ w.fetch=async(path,options)=>({
+  ok:!path.endsWith('/session'),
+  json:async()=>path.endsWith('/qr')?api.qr(JSON.parse(options.body)):structuredClone(api.orders)
+ });
+ w.eval(read('app.js'));
+ await w.document.getElementById('refreshOrders').onclick();
+ return {api,buttons:w.document.querySelectorAll('#orders button'),
+  images:()=>Array.from(w.document.images,img=>img.getAttribute('src')),
+  hide:()=>w.dispatchEvent(new w.Event('pagehide')),
+  fire(ms){
+   const [id,{fn}]=[...timers].find(([,v])=>v.ms===ms);
+   timers.delete(id);
+   return fn();
+  },timers};
+}
+
+test('driver closes QR when assignment disappears and preserves the 30 second limit',async t=>{
+ const p=await phone(t);
+ await p.buttons[0].onclick();
+ await p.fire(4000);
+ assert.deepEqual(p.images(),['one']);
+ p.api.orders.collections.shift();
+ await p.fire(4000);
+ assert.deepEqual(p.images(),[]);
+ assert.equal(p.timers.size,0);
+ const q=await phone(t);
+ await q.buttons[0].onclick();
+ await q.fire(30000);
+ assert.deepEqual(q.images(),[]);
+ assert.equal(q.timers.size,0);
+});
+
+test('a late QR cannot replace the selected order or survive leaving the page',async t=>{
+ const p=await phone(t);
+ let release;
+ const first=new Promise(resolve=>{release=resolve});
+ p.api.qr=({id})=>id==='one'?first:{qr:id,cents:200};
+ const pending=p.buttons[0].onclick();
+ await p.buttons[1].onclick();
+ release({qr:'one',cents:100});
+ await pending;
+ assert.deepEqual(p.images(),['two']);
+ p.hide();
+ assert.deepEqual(p.images(),[]);
+ assert.equal(p.timers.size,0);
+});
+
+test('changed amount or failed refresh removes the QR',async t=>{
+ for(const fail of [false,true]){
+  const p=await phone(t);
+  await p.buttons[0].onclick();
+  if(fail)Object.defineProperty(p.api,'orders',{get(){throw Error('offline')}});
+  else p.api.orders.collections[0].cents++;
+  await p.fire(4000);
+  assert.deepEqual(p.images(),[]);
+  assert.equal(p.timers.size,0);
+ }
+});
