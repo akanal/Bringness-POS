@@ -830,3 +830,7 @@ Die bisherige Pflicht zu einem Händlergrundpreis ab Menge1 blockiert die gewün
 - Bestätigter Auftrag: Abrechnung unter Mehr → Einstellungen → Zahlung & Buchhaltung; ausschließlich Betriebsinhaber/Admin mit Verwaltungs-PIN, auch API-Direktaufruf prüfen. Anschließend ausdrücklicher Eigentümerauftrag: veröffentlichen. Nach bestandenen Prüfungen bestehenden Netcup-POS-Ablauf verwenden.
 - `server/delivery-accounting.js` liest vorhandene Liefer-Provisionsdaten; keine neuen Einzüge, Monatsabschlüsse oder Steuerrechnungen. Aktive Provision bleibt 0 %. Marktplatz/AI und Windows/Offline bleiben außerhalb dieses Auftrags.
 - Anleitung und Prüfgrenzen: `docs/delivery-accounting-20261216.md`. Gezielt `node server/ai-tests/delivery-accounting.mjs`, allgemeine Regression `npm test`.
+
+
+## Bestehende Lieferdienst-Shops sichtbar halten — 17.12.2026
+Neueste ausdrückliche Eigentümervorgabe: bestehende Shops dürfen bei der Veröffentlichung keinesfalls verschwinden. Freien Einstieg ohne PLZ-Seite daher separat ausliefern; die neue Händlerprüfpflicht aus PR526 bleibt im Entwurf. Keine automatische rechtliche Freigabe und keine Migration bestehender Shops in einen unsichtbaren Zustand. Veröffentlichung beauftragt, nach Tests über bestehenden Netcup-POS-Weg und mit Live-Abgleich. Details: docs/free-discovery-preserve-shops-20261217.md.

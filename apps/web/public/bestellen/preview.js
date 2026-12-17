@@ -59,6 +59,7 @@ let shopClosed = false;
 let shopBasketRestored = false;
 let shopLanguageRefresh = null;
 async function renderStorefront(restaurant, mode, postcode) {
+  if (mode === 'pickup' && /^\d{5}$/.test(restaurant?.shopPostcode || '')) { postcode = restaurant.shopPostcode; form.elements.postcode.value = postcode; }
   const requestVersion = ++storefrontRequestVersion;
   const heading = document.getElementById('storefrontName');
   const menuContent = document.getElementById('storefrontMenu');
@@ -1097,7 +1098,7 @@ function renderBasket() {
   const testDelivery = foodShop && restaurant.id === orderingTestShopId;
   finish.textContent = needsAddress ? (testDelivery ? 'Testbestellung abschließen' : 'Lieferadresse auswählen') : 'Zur Bestellübersicht';
   finish.hidden = basket.contains(form);
-  finish.disabled = addressNeedsLogin || sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && shopClosed);
+  finish.disabled = sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && shopClosed);
   if (restaurantKey) saveShopBasket();
   document.getElementById('basketPreviewNotice').hidden = !selection.basketPreview || needsAddress;
 }
@@ -1189,6 +1190,7 @@ document.getElementById('orderReviewConfirm').addEventListener('click',event=>{
 finish.addEventListener('click', event => void finishOrder(event));
 async function finishOrder(event, reviewed = false) {
   if (basket.hidden || finish.hidden || finish.disabled || sending || (restaurantKey && shopClosed)) return;
+  if (!customerSignedIn) { event.stopPropagation(); openCustomerLogin(); return; }
   if (selection.delivery && selection.restaurant.requiresDeliveryAddress) {
     event.stopPropagation();
     const current = selection;
@@ -1206,11 +1208,12 @@ async function finishOrder(event, reviewed = false) {
     if (verified) {
       const testOrder = foodShop && verified.id === orderingTestShopId;
       current.restaurant = verified;
-      current.basketPreview = !demo && !testOrder;
+      current.basketPreview = !demo && !testOrder && !verified.onlineCheckout;
+      current.onlinePickup = verified.onlineCheckout === true;
       updateStorefrontAvailability(verified.openingStatus,verified.openingHoursToday);
       basketMessage.textContent = 'Lieferadresse bestätigt.';
       renderBasket();
-      if (!testOrder || finish.disabled) return;
+      if (finish.disabled) return;
     } else {
       if (restaurantKey && customerSignedIn) {
         const input = document.getElementById('addressSearch');
@@ -1241,7 +1244,7 @@ async function finishOrder(event, reviewed = false) {
     return;
   }
 
-  if ((selection.onlinePickup || selection.mollieTestCheckout) && !customerSignedIn) {
+  if (!customerSignedIn) {
     sending = true;
     try {
       setCustomerSignedIn((await customerRequest('session')).signedIn === true);
@@ -1357,7 +1360,7 @@ if (demo) {
 
 async function searchSaveTaste(postcode) {
   try {
-    const response = await fetch('/api/v1/save-taste?' + new URLSearchParams({postcode}));
+    const response = await fetch('/api/v1/save-taste?' + new URLSearchParams({postcode,browse:'1'}));
     if (!response.ok) throw Error();
     const {offers} = await response.json();
     const shops = new Map();
@@ -1390,7 +1393,7 @@ async function searchSaveTaste(postcode) {
       terms.className = 'restaurant-terms';
       const time = new Intl.DateTimeFormat(locale,{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'});
       terms.textContent = money.format(Math.min(...items.map(item=>item.price_cents))/100) +
-        ' · ' + time.formatRange(new Date(first.pickup_start),new Date(first.pickup_end)) + ' · ' + first.distanceKm + ' km';
+        ' · ' + time.formatRange(new Date(first.pickup_start),new Date(first.pickup_end)) + (first.distanceKm == null ? ' · Standort '+first.postcode : ' · '+first.distanceKm+' km');
       link.append(cover,terms);
       card.append(link);
       results.append(card);
@@ -1473,7 +1476,7 @@ async function search() {
   const testAlias = testShops.find(shop => shop.name === restaurantKey);
   const isTestShopName = name => name === samples[0].name || name === 'Bringness Testbetrieb';
   async function loadCatalog(restaurantId, orderMode = mode, point = savedDeliveryPoint(postcode)) {
-    const query = new URLSearchParams({postcode,mode:orderMode,category});
+    const query = new URLSearchParams({postcode,mode:orderMode,category,browse:'1'});
     if (restaurantId) query.set('restaurantId',restaurantId);
     if (orderMode === 'delivery') query.set('addressPreview','1');
     if (point) {
@@ -1581,7 +1584,8 @@ async function search() {
       badge.className = 'restaurant-closed-badge';
       badge.textContent = 'Geschlossen';
       card.prepend(badge);
-    } else {
+    }
+    {
       const shopLink = document.createElement('a');
       shopLink.className = 'restaurant-shop-link';
       shopLink.href = orderingUrl({category, mode, postcode, restaurant: restaurant.id ?? restaurant.name, ...(isTestShop ? {demo:'1'} : {})});
@@ -1589,6 +1593,9 @@ async function search() {
       shopLink.append(...card.children);
       card.append(shopLink);
     }
+    const locationNotice = document.createElement('p');
+    locationNotice.textContent = 'Standort: '+(restaurant.shopPostcode || 'beim Shop erfragen')+(restaurant.deliveryAddressOutsideArea ? ' · Außerhalb des Liefergebiets' : ' · Lieferung wird beim Bestellen geprüft')+(restaurant.pickup ? ' · Abholung möglich' : '');
+    card.append(locationNotice);
     results.append(card);
   }
   setUpRestaurantControls(delivery);
@@ -1770,9 +1777,9 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   update();
 }
 
-const initialPostcode = initialSearch.get('postcode');
-const initialMode = saveTaste ? 'pickup' : initialSearch.get('mode');
-const hasSearch = /^\d{5}$/.test(initialPostcode ?? '') && ['pickup', 'delivery'].includes(initialMode);
+const initialPostcode = initialSearch.get('postcode') || '';
+const initialMode = saveTaste ? 'pickup' : (initialSearch.get('mode') || 'delivery');
+const hasSearch = true;
 if (demo) {
   form.elements.demo.disabled = false;
   document.querySelector('.brand').href = '/bestellen/?demo=1';
@@ -1825,7 +1832,7 @@ if (hasSearch) {
     attribution.hidden = false;
   }
   document.getElementById('orderingLocation').hidden = false;
-  document.getElementById('locationSummary').textContent = initialPostcode;
+  document.getElementById('locationSummary').textContent = initialPostcode || 'Lieferort wählen (optional)';
   document.getElementById('locationEditor').append(form);
   document.getElementById('locationEditor').addEventListener('toggle', event => {
     if (event.currentTarget.open && customerSignedIn) void loadCustomerProfile().catch(() => {});
@@ -2187,3 +2194,5 @@ function showShopProductInfo(dish,trigger){
   dialog.addEventListener('close',()=>{dialog.remove();trigger.focus()},{once:true});document.body.append(dialog);dialog.showModal();
 }
 
+
+if (initialSearch.get('login') === '1' && !customerSignedIn) openCustomerLogin();

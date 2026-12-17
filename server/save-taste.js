@@ -1,3 +1,4 @@
+import {storefrontCustomer} from './storefront-customer.js';
 import QRCode from 'qrcode';
 import {randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -180,16 +181,18 @@ export async function handleSaveTaste(req,res,url,db,{owner,json,payments}) {
   if (url.pathname === '/api/v1/save-taste') {
     if (req.method === 'GET') {
       const postcode = url.searchParams.get('postcode');
-      if (!postcodePattern.test(postcode ?? '')) return json(res,400,{error:'invalid_postcode'});
+      const browse = url.searchParams.get('browse') === '1';
+      if ((!browse && !postcodePattern.test(postcode ?? '')) || (postcode && !postcodePattern.test(postcode))) return json(res,400,{error:'invalid_postcode'});
       if (payments) await releaseUnconfirmedTestHolds(db);
-      const distances = nearbyPostcodes(postcode);
+      const distances = postcodePattern.test(postcode ?? '') ? nearbyPostcodes(postcode) : new Map();
       const {rows} = await db.query(`SELECT ${offerColumns} FROM save_taste_offers o JOIN restaurants r ON r.id=o.restaurant_id
-        WHERE o.postcode=ANY($1::text[]) AND ${activeOffer} ORDER BY o.pickup_start,o.id`,[[...distances.keys()]]);
-      const offers = rows.map(offer=>({...offer,paymentMode:payments ? payments.modeForRestaurant?.(offer.restaurant_id) ?? 'test' : undefined,distanceKm:Math.round(distances.get(offer.postcode)*10)/10}))
+        WHERE ($2 OR o.postcode=ANY($1::text[])) AND ${activeOffer} ORDER BY o.pickup_start,o.id`,[[...distances.keys()],browse]);
+      const offers = rows.map(offer=>({...offer,paymentMode:payments ? payments.modeForRestaurant?.(offer.restaurant_id) ?? 'test' : undefined,distanceKm:distances.has(offer.postcode)?Math.round(distances.get(offer.postcode)*10)/10:null}))
         .sort((a,b)=>a.distanceKm-b.distanceKm || a.pickup_start-b.pickup_start);
       return json(res,200,{offers});
     }
     if (req.method !== 'POST') return json(res,405,{error:'method'});
+    if (!await storefrontCustomer(db,req)) return json(res,401,{error:'Bitte als Kunde anmelden, um zu bestellen.'});
     if (!isolatedPreview() && !payments) return json(res,503,{error:'Online-Reservierung noch nicht verfügbar.'});
     if (req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res,415,{error:'content_type'});
     const {offerId,requestId,action,paymentMode} = await readJsonObject(req,{maxBytes:2048});

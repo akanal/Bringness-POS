@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
@@ -15,9 +15,12 @@ await db.query("INSERT INTO restaurants VALUES ($1,$2,'Bäckerei')",[shop,tenant
 await migrateSaveTaste({query:sql=>db.exec(sql)});
 await migrateSaveTaste({query:sql=>db.exec(sql)});
 
+const customerToken='a'.repeat(64);
+await db.exec('CREATE TABLE storefront_customer_sessions(token_hash text PRIMARY KEY,email text,expires_at timestamptz)');
+await db.query("INSERT INTO storefront_customer_sessions VALUES($1,'fixture@example.invalid',now()+interval '1 day')",[createHash('sha256').update(customerToken).digest('hex')]);
 async function call(path,body,company = tenant,payments) {
   const request = Readable.from(body ? [JSON.stringify(body)] : []);
-  request.headers = {'content-type':'application/json'};
+  request.headers = {'content-type':'application/json',cookie:'__Host-bringness-customer='+customerToken};
   request.method = body ? 'POST' : 'GET';
   let response;
   await handleSaveTaste(request,{},new URL(path,'http://test'),db,{
