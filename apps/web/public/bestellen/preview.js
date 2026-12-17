@@ -2020,7 +2020,7 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=fashion-entry-20261217';
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-cards-green-20261217';
   if (unifiedStorefront || category === 'mode') document.body.classList.add('unified-storefront');
   if (category === 'mode') document.body.classList.add('fashion-storefront'); document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
