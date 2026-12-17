@@ -236,18 +236,33 @@ assert.equal((await call(customerUrl+'session',undefined,false)).signedIn,false)
 assert.equal((await call(testOrderUrl,orderInput,false,'POST')).status,401);
 const guestHeaders = {origin:'https://bringness.de','sec-fetch-site':'same-origin'};
 await db.query("UPDATE orders SET created_at=now()-interval '2 minutes' WHERE source='shop_pickup_test'");
-assert.equal((await call(testOrderUrl,orderInput,false,'POST',null,guestHeaders)).status,409);
-const guestInput = {...inRange,requestId:randomUUID()};
-const guestOrder = await call(testOrderUrl,guestInput,false,'POST',null,guestHeaders);
-assert.equal(guestOrder.status,201);
-assert.deepEqual(await call(testOrderUrl,guestInput,false,'POST',null,guestHeaders),{...guestOrder,status:200});
-assert.equal((await db.query('SELECT count(*)::int AS count FROM storefront_customer_orders WHERE order_id=$1',[guestOrder.orderId])).rows[0].count,0);
+const beforeGuest = (await db.query('SELECT count(*)::int AS count FROM orders')).rows[0].count;
+assert.equal((await call(testOrderUrl,orderInput,false,'POST',null,guestHeaders)).status,401);
+assert.equal((await call(testOrderUrl,{...inRange,requestId:randomUUID()},false,'POST',null,guestHeaders)).status,401);
+assert.equal((await db.query('SELECT count(*)::int AS count FROM orders')).rows[0].count,beforeGuest);
+// Discovery must not require or restrict the customer's postcode.
+const browseUrl='/api/v1/delivery-catalog?category=essen&mode=pickup&browse=1&restaurantId='+restaurantId;
+assert.equal((await call(browseUrl,undefined,false,'GET',null)).status,200);
+assert.ok((await call(browseUrl,undefined,false,'GET',null)).restaurants.some(shop=>shop.id===restaurantId));
+assert.ok((await call(browseUrl+'&postcode=80331',undefined,false,'GET',null)).restaurants.some(shop=>shop.id===restaurantId));
+assert.equal((await db.query("SELECT to_regclass('delivery_merchant_legal') AS name")).rows[0].name,null);
+await db.query("UPDATE pos_delivery_catalog SET settings=jsonb_set(settings,'{enabled}','false') WHERE restaurant_id=$1",[restaurantId]);
+assert.equal((await call(browseUrl,undefined,false,'GET',null)).restaurants.length,0);
 await db.close();
 console.log('POS delivery catalogue: defaults, tenant, revision, mode rules, live prices and stock passed.');
 
 const {readFileSync} = await import('node:fs');
 const {JSDOM} = await import('jsdom');
 const storefront = path => readFileSync(new URL('../../apps/web/public/bestellen/'+path,import.meta.url),'utf8');
+const freeBrowse = new JSDOM(storefront('index.html'),{url:'https://bringness.de/bestellen/',runScripts:'outside-only'});
+let browseRequest=false;
+freeBrowse.window.fetch=async path=>{if(path.startsWith('/api/v1/delivery-catalog?')){browseRequest=true;assert.equal(new URL(path,'https://bringness.de').searchParams.get('browse'),'1');}return {ok:true,json:async()=>({restaurants:[]})};};
+freeBrowse.window.eval(storefront('preview.js'));
+await new Promise(resolve=>setTimeout(resolve,0));
+assert.ok(browseRequest);assert.equal(freeBrowse.window.document.querySelector('.shop-categories').hidden,false);
+assert.equal(freeBrowse.window.document.querySelector('section[aria-labelledby="results-heading"]').hidden,false);
+assert.equal(freeBrowse.window.document.getElementById('customerLogin').open,false);
+freeBrowse.window.close();
 const {window} = new JSDOM(storefront('index.html'),{
   url:'https://bringness.de/bestellen/?mode=delivery&postcode=10551&restaurant='+restaurantId,
   runScripts:'outside-only'
@@ -256,6 +271,8 @@ window.fetch = async path => {
   assert.match(path,/delivery-catalog/);
   return {ok:true,json:async()=>({restaurants:[{...delivery,pickup:false}]})};
 };
+window.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+window.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
 window.eval(storefront('preview.js'));
 await new Promise(resolve => setTimeout(resolve,0));
 const document = window.document;
@@ -270,10 +287,10 @@ document.querySelector('.shop-quantity button:last-child').click();
 assert.match(document.querySelector('#basketTotal').textContent,/27,18/);
 assert.equal(document.querySelector('#finishDemo').disabled,false);
 document.querySelector('#finishDemo').click();
-assert.equal(document.querySelector('#orderReview').hidden,false);
-assert.equal(document.querySelector('#orderReviewConfirm').disabled,true);
-assert.match(document.querySelector('#orderReviewSummary').textContent,/27,18/);
-document.querySelector('#orderReviewBack').click();
+await new Promise(resolve=>setTimeout(resolve,0));
+assert.equal(document.querySelector('#customerLogin').open,true);
+assert.equal(document.querySelector('#orderReview').hidden,true);
+document.querySelector('#customerLogin').close();
 assert.equal(document.querySelector('#orderReview').hidden,true);
 const viewButtons = [...window.document.querySelectorAll('.shop-view-switch button')];
 assert.equal(viewButtons[1].getAttribute('aria-pressed'),'true');
@@ -308,7 +325,9 @@ for (const category of ['essen','lebensmittel','kiosk','blumen','mode']) {
       if (scenario === 'offline') throw Error('offline');
       return {ok:true,json:async()=>({restaurants:scenario === 'found' ? [delivery] : []})};
     };
-    window.eval(storefront('preview.js'));
+    window.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+window.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
+window.eval(storefront('preview.js'));
     await new Promise(resolve => setTimeout(resolve,0));
     const document = window.document;
     for (const id of ['restaurantDiscovery','restaurantControls','restaurantToolbar','restaurantHighlights']) {
@@ -328,6 +347,8 @@ const testShopPage = new JSDOM(storefront('index.html'),{
   runScripts:'outside-only'
 });
 testShopPage.window.fetch = async () => ({ok:true,json:async()=>({restaurants:[]})});
+testShopPage.window.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+testShopPage.window.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
 testShopPage.window.eval(storefront('preview.js'));
 testShopPage.window.eval(storefront('language.js'));
 await new Promise(resolve => setTimeout(resolve,0));
@@ -360,6 +381,8 @@ aliasPage.window.fetch = async path => {
   catalogRequests.push(requestedId);
   return {ok:true,json:async()=>({restaurants:[{...delivery,name:'Bringness Testbetrieb'}]})};
 };
+aliasPage.window.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+aliasPage.window.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
 aliasPage.window.eval(storefront('preview.js'));
 await new Promise(resolve => setTimeout(resolve,0));
 assert.deepEqual(catalogRequests,[null,restaurantId]);
@@ -376,6 +399,8 @@ directoryPage.window.fetch = async path => {
   assert.equal(params.get('addressPreview'),'1');
   return {ok:true,json:async()=>({restaurants:radiusList})};
 };
+directoryPage.window.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+directoryPage.window.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
 directoryPage.window.eval(storefront('preview.js'));
 await new Promise(resolve => setTimeout(resolve,0));
 const directoryDocument = directoryPage.window.document;
@@ -396,6 +421,8 @@ deliveryOnlyWindow.fetch = async path => {
   assert.equal(params.get('addressPreview'),'1');
   return {ok:true,json:async()=>({restaurants:[radiusPreview]})};
 };
+deliveryOnlyWindow.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+deliveryOnlyWindow.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
 deliveryOnlyWindow.eval(storefront('preview.js'));
 await new Promise(resolve => setTimeout(resolve,0));
 const deliveryOnlyDocument = deliveryOnlyWindow.document;
@@ -417,7 +444,7 @@ assert.equal(addBeforeAddress.disabled,false);
 addBeforeAddress.click();
 assert.match(deliveryOnlyDocument.getElementById('basketTotal').textContent,/Gesamt/);
 const finishWithoutAddress = deliveryOnlyDocument.getElementById('finishDemo');
-assert.equal(finishWithoutAddress.disabled,true);
+assert.equal(finishWithoutAddress.disabled,false);
 assert.equal(finishWithoutAddress.textContent,'Lieferadresse auswählen');
 assert.equal(deliveryOnlyDocument.getElementById('basketAddressLoginNotice').hidden,false);
 assert.equal(deliveryOnlyDocument.getElementById('locationEditor').open,false);
@@ -443,10 +470,12 @@ const closedPage = new JSDOM(storefront('index.html'),{
   runScripts:'outside-only'
 });
 closedPage.window.fetch = async () => ({ok:true,json:async()=>({restaurants:[{...delivery,openingStatus:{isOpen:false}}]})});
+closedPage.window.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+closedPage.window.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
 closedPage.window.eval(storefront('preview.js'));
 await new Promise(resolve => setTimeout(resolve,0));
 assert.equal(closedPage.window.document.querySelector('.restaurant-closed-badge').textContent,'Geschlossen');
-assert.equal(closedPage.window.document.querySelector('.restaurant-shop-link'),null);
+assert.ok(closedPage.window.document.querySelector('.restaurant-shop-link'),'Closed shops remain browsable');
 closedPage.window.close();
 
 const settingsPage = new JSDOM('<select id="restaurant"><option value="test">Test</option></select><div id="settings"></div>',{
@@ -512,7 +541,9 @@ for (const url of [aliasUrl, aliasUrl.replace('Bringness-Testbetrieb',restaurant
   unavailableMode.window.testLocation = {
     search:new URL(url).search, hash:'', replace:path => { target = new URL(path,url); }
   };
-  unavailableMode.window.eval('(location => {' + storefront('preview.js') + '\n})(testLocation)');
+  unavailableMode.window.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+unavailableMode.window.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
+unavailableMode.window.eval('(location => {' + storefront('preview.js') + '\n})(testLocation)');
   await new Promise(resolve => setTimeout(resolve,0));
   target ??= new URL(unavailableMode.window.location.href);
   assert.equal(target.searchParams.get('restaurant'),restaurantId);
@@ -523,7 +554,9 @@ for (const url of [aliasUrl, aliasUrl.replace('Bringness-Testbetrieb',restaurant
 
   const pickupPage = new JSDOM(storefront('index.html'),{url:target.href,runScripts:'outside-only'});
   pickupPage.window.fetch = pickupCatalog;
-  pickupPage.window.eval(storefront('preview.js'));
+  pickupPage.window.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+pickupPage.window.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
+pickupPage.window.eval(storefront('preview.js'));
   await new Promise(resolve => setTimeout(resolve,0));
   const pickupDocument = pickupPage.window.document;
   assert.match(pickupDocument.querySelector('#storefrontMenu').textContent,/Artikel A/);
@@ -538,8 +571,9 @@ const {window: testPickupWindow} = new JSDOM(storefront('index.html'),{
   runScripts:'outside-only'
 });
 let sentOrder;
+let pickupSignedIn = false;
 testPickupWindow.fetch = async (path,options) => {
-  if (path === customerUrl+'session') return {ok:true,json:async()=>({signedIn:false})};
+  if (path === customerUrl+'session') return {ok:true,json:async()=>({signedIn:pickupSignedIn})};
   if (path === testOrderUrl) {
     assert.equal(options.headers.authorization,undefined);
     sentOrder = JSON.parse(options.body);
@@ -548,6 +582,8 @@ testPickupWindow.fetch = async (path,options) => {
   assert.match(path,/delivery-catalog/);
   return {ok:true,json:async()=>({restaurants:[{...pickupShop,id:testId}]})};
 };
+testPickupWindow.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+testPickupWindow.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
 testPickupWindow.eval(storefront('preview.js'));
 await new Promise(resolve=>setTimeout(resolve,0));
 const testPickupDocument = testPickupWindow.document;
@@ -563,10 +599,16 @@ testPickupWindow.HTMLDialogElement.prototype.close = function () { this.open = f
 testPickupDocument.querySelector('#finishDemo').click();
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(sentOrder,undefined);
-assert.equal(testPickupDocument.getElementById('orderReview').hidden,false);
+assert.equal(testPickupDocument.getElementById('orderReview').hidden,true);
+assert.equal(loginDialog.open,true);
+assert.equal(sentOrder,undefined);
+pickupSignedIn = true;
+testPickupWindow.setCustomerSignedIn(true);
+loginDialog.close();
+testPickupDocument.querySelector('#finishDemo').click();
+await new Promise(resolve=>setTimeout(resolve,0));
 testPickupDocument.getElementById('orderReviewConfirm').click();
 await new Promise(resolve=>setTimeout(resolve,0));
-assert.equal(loginDialog.open,false);
 assert.equal(sentOrder.restaurantId,testId);
 assert.equal(sentOrder.mode,'pickup');
 assert.equal(testPickupDocument.querySelector('#testTracking').hidden,false);
@@ -600,6 +642,8 @@ testDeliveryWindow.fetch = async (path,options) => {
   }
   return {ok:true,json:async()=>({restaurants:[{...delivery,id:testId}]})};
 };
+testDeliveryWindow.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+testDeliveryWindow.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
 testDeliveryWindow.eval(storefront('preview.js'));
 await new Promise(resolve=>setTimeout(resolve,0));
 const testDeliveryDocument = testDeliveryWindow.document;
@@ -608,6 +652,7 @@ const finishDelivery = testDeliveryDocument.getElementById('finishDemo');
 assert.equal(finishDelivery.disabled,false);
 testDeliveryWindow.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
 testDeliveryWindow.HTMLDialogElement.prototype.close = function () { this.open = false; };
+testDeliveryWindow.setCustomerSignedIn(true);
 finishDelivery.click();
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(sentDelivery,undefined);
@@ -641,7 +686,9 @@ for (const status of ['open','failed','paid','review','signedout']) {
     return {ok:status!=='signedout',status:status==='signedout'?401:200,json:async()=>({status,orderId:first,orderNumber:'B-42',fulfillmentStatus:'delivered'})};
   };
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
-  window.eval(storefront('preview.js'));
+  window.HTMLDialogElement.prototype.showModal ??= function(){this.open=true;};
+window.HTMLDialogElement.prototype.close ??= function(){this.open=false;};
+window.eval(storefront('preview.js'));
   await new Promise(resolve=>setTimeout(resolve,0));
   const document = window.document;
   assert.equal(document.getElementById('orderTrackingNumber').hidden,status !== 'paid');

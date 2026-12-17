@@ -123,7 +123,7 @@ function render() {
 
 async function load() {
   try {
-    const response = await fetch('/api/v1/save-taste?' + new URLSearchParams({postcode}));
+    const response = await fetch('/api/v1/save-taste?' + new URLSearchParams({postcode,browse:'1'}));
     if (!response.ok) throw Error();
     const data = await response.json();
     offers = data.offers.filter(item=>item.restaurant_id === requestedShop);
@@ -185,6 +185,7 @@ async function reserve(offer,control) {
     const response = await fetch('/api/v1/save-taste',{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offerId:offer.id,requestId,paymentMode:offer.paymentMode})
     });
+    if (response.status === 401) { location.assign(overview+'&login=1'); return; }
     if (response.status === 409) {
       requests.delete(offer.id);
       await load();
@@ -246,7 +247,7 @@ function checkReturn() {
 }
 render();
 if (returnedOffer && returnedReservation) checkReturn();
-else if (requestedShop && /^\d{5}$/.test(postcode)) load();
+else if (requestedShop) load();
 else {
   statusKey = 'error';
   render();
