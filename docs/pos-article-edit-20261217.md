@@ -1,0 +1,11 @@
+# Existing POS article editing — 17 December 2026
+
+The owner reported that price, name and other master fields of every existing article were disabled. This was an explicit limitation of the November article-entry implementation, rather than a failure of the owner's role. This release adds owner/admin editing of name, gross price, category and VAT rate in the existing article form, preserving its layout and separate image editor.
+
+A scoped GET/PUT `/api/v1/products/:id/details` reads the current state and applies changes under current active owner/admin session, restaurant and product locks. Category must belong to the same restaurant and be active. A digest of the master fields prevents overwriting changes from another editor. An identical retry is accepted without creating another audit event; write and audit share a transaction. No orders, receipts, historical unit prices, photos, translations, inventory or offline catalogs are rewritten. Existing automatic-price cancellation on manual price changes remains effective.
+
+The form uses the authoritative loaded state, enables editable fields only after loading, sends integer cents, checks the confirmation, and retains the identical pending change after uncertain replies. A confirmed rejection of the first master-data step allows selecting the article again. Unchanged master fields do not trigger a write. Existing photo and supplementary-detail behavior, new-article recovery and the Windows/download guard are preserved.
+
+Local verification: article-entry JSDOM tests, product-photo JSDOM tests and product-details PGlite SQL tests passed. Coverage includes repeated edits, lost acknowledgement, stale writer recovery, tenant/category isolation, current session/role revocation, strict validation, retained historical prices/photos and rollback if audit fails. Native Chromium/WebKit coverage extends the existing real-photo flow with existing-article price editing and reload. The SQL test is included in POS/AI and pre-deployment checks. Native and CI outcomes must be recorded only after the actual runs.
+
+The separately reported recurring POS-SAVE-REQUEST has not yet been reproduced in the available authenticated browser. The supplied diagnostic contains no operation or exact status. No claim is made that this separate recurring error is fixed by the article editor change.
