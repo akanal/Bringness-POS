@@ -357,6 +357,16 @@ test('driver QR closes on verified payment, transfers once and requires kitchen 
   await f.pool.query("INSERT INTO driver_sessions VALUES($1,$2,now()+interval '10 minutes')",[createHash('sha256').update(sessionToken).digest('hex'),driver]);
   await f.pool.query("UPDATE delivery_checkout_intents SET collection_driver_id=$1 WHERE id=$2",[driver,id]);
   assert.equal((await collectionQR(f.pool,sessionToken,id)).cents,2668);
+  for(const [status,expected] of [['pending','pending'],['open','pending'],['authorized','authorized'],['pending','authorized'],['open','authorized']]){
+   f.changes({status});
+   await f.wake(id);
+   await f.runtime.reconcile(id);
+   const current=await f.runtime.store.status(id,f.email);
+   assert.equal(current.status,expected);
+   assert.equal(current.checkoutUrl,null);
+   assert.equal(current.orderId,null);
+   await assert.rejects(collectionQR(f.pool,sessionToken,id),{status:409});
+  }
   f.changes({status:'paid'});
   for(let n=0;n<2;n++){await f.wake(id);await f.runtime.reconcile(id)}
   assert.equal(f.creates(),1);
