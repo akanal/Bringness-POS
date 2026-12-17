@@ -59,7 +59,7 @@ async function currentDriver(db,sessionToken){
 }
 export async function myDriverOrders(db,sessionToken){
  const driver=await currentDriver(db,sessionToken);
- return {collections:await openRequests(db,driver.restaurant_id,driver.id),orders:(await db.query(`SELECT ${issueFields}, i.quote->'routeOrigin' AS origin,i.quote->'deliveryPoint' AS point,o.id,o.pickup_number AS number,a.state,a.revision,(${live}) AS paid,o.qr_ready_at IS NOT NULL AS ready,
+ return {collections:await openRequests(db,driver.restaurant_id,driver.id),orders:(await db.query(`SELECT ${issueFields}, CASE WHEN ${live} THEN i.quote->>'phone' END AS phone,i.quote->'routeOrigin' AS origin,i.quote->'deliveryPoint' AS point,o.id,o.pickup_number AS number,a.state,a.revision,(${live}) AS paid,o.qr_ready_at IS NOT NULL AS ready,
  CASE WHEN ${live} THEN (SELECT jsonb_build_array(i.quote#>>'{address,recipient}',i.quote#>>'{address,street}',i.quote->>'postcode',i.quote#>>'{address,city}')
  FROM delivery_checkout_intents i WHERE i.restaurant_id=o.restaurant_id AND i.pos_order_id=o.id AND i.state='paid' AND i.quote->>'mode'='delivery') END AS destination
  FROM driver_assignments a JOIN orders o ON o.id=a.order_id

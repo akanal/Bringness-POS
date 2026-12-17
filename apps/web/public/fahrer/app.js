@@ -203,6 +203,16 @@ function route(orders){
  }
  return out;
 }
+document.addEventListener('click',event=>{
+ document.querySelectorAll('.orderOptions[open]').forEach(item=>{
+  if(!item.contains(event.target))item.open=false;
+ });
+});
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape')return;
+ const item=document.querySelector('.orderOptions[open]');
+ if(item){item.open=false;item.querySelector('summary').focus()}
+});
 function options(order,row,version){
  if(order.issue||order.previous_issue){
   const warning=document.createElement('p');
@@ -210,7 +220,11 @@ function options(order,row,version){
   row.append(warning);
  }
  const more=document.createElement('details'),summary=document.createElement('summary');
- summary.textContent='Optionen';
+ summary.setAttribute('aria-label','Optionen für Bestellung '+(order.number??order.id));
+ summary.append(menu.querySelector('svg').cloneNode(true));
+ const panel=document.createElement('div');
+ panel.className='orderPanel';
+ more.name='orderMenu';
  more.className='orderOptions';
  more.append(summary);
  const first=document.createElement('button');
@@ -219,9 +233,11 @@ function options(order,row,version){
   preferred=preferred===order.id?null:order.id;
   void loadOrders();
  };
- more.append(first);
+ panel.append(first);
  if(order.paid&&order.state==='dispatched'&&!order.issue){
-  summary.textContent='Optionen · Problem melden';
+  const heading=document.createElement('strong');
+  heading.textContent='Problem melden';
+  panel.append(heading);
   const form=document.createElement('form');
   form.innerHTML='<select aria-label="Lieferproblem" required><option value="">Problem auswählen</option><option>Kunde nicht da</option><option>Nicht erreichbar</option><option>Adresse unklar</option><option>Zugang versperrt</option><option>Sonstiges</option></select><input aria-label="Eigene Notiz" placeholder="Eigene Notiz (optional)" maxlength="300"><button>Problem melden</button><p role="status"></p>';
   const note=form.querySelector('input'),reason=form.querySelector('select'),save=form.querySelector('button');
@@ -235,8 +251,9 @@ function options(order,row,version){
    }catch(error){form.querySelector('p').textContent=error.message;save.disabled=false}
   };
   note.oninput=()=>{if(!reason.value&&note.value.trim())reason.value='Sonstiges'};
-  more.append(form);
+  panel.append(form);
  }
+ more.append(panel);
  row.append(more);
 }
 function renderOrder(order,list,version){
@@ -245,6 +262,14 @@ function renderOrder(order,list,version){
  status.textContent=[labels[order.state],order.paid?'Online bezahlt':'Testauftrag',...(order.destination||[])].filter(Boolean).join(' · ');
  if(order.paid&&!order.ready)status.textContent+=' · Küche bereitet vor';
  row.append(title,status);
+ if(typeof order.phone==='string'&&/^\+?\d{5,15}$/.test(order.phone)){
+  const phone=document.createElement('a');
+  phone.className='driverPhone';
+  phone.href='tel:'+order.phone;
+  phone.textContent=order.phone;
+  phone.setAttribute('aria-label','Kunden anrufen '+order.phone);
+  row.append(phone);
+ }
  if(next[order.state]&&!waiting(order)){
   const b=document.createElement('button');
   b.type='button';

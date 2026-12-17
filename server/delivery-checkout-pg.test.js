@@ -351,7 +351,10 @@ test('driver QR closes on verified payment, transfers once and requires kitchen 
   process.env.BRINGNESS_DRIVER_ACCESS_ENABLED='true';
   await migrateDriverAccess({query:f.exec});await migrateDriverDispatch(f.pool);
   await f.enable();
-  const created=await f.call('/api/v1/delivery-portal/checkout',{body:f.input});
+  assert.throws(()=>deliveryCheckoutInput({...f.input,phone:'12345;ext=999'}),{status:400});
+  assert.equal(deliveryCheckoutInput(f.input).phone,undefined);
+  const created=await f.call('/api/v1/delivery-portal/checkout',{body:{...f.input,phone:'+49 30 23125-000'}});
+  assert.equal(created.data.phone,undefined);
   const id=created.data.intentId,driver=randomUUID(),sessionToken='c'.repeat(64);
   await f.pool.query("INSERT INTO driver_accounts(id,restaurant_id,email,display_name,active) VALUES($1,$2,'test@example.test','Test',true)",[driver,f.restaurant]);
   await f.pool.query("INSERT INTO driver_sessions VALUES($1,$2,now()+interval '10 minutes')",[createHash('sha256').update(sessionToken).digest('hex'),driver]);
@@ -370,11 +373,13 @@ test('driver QR closes on verified payment, transfers once and requires kitchen 
   await move(2,'dispatched');
   assert.equal((await f.runtime.store.status(id,f.email)).fulfillmentStatus,'dispatched');
   const {reportIssue,myDriverOrders}=await import('./driver-dispatch.js');
+  assert.equal((await myDriverOrders(f.pool,sessionToken)).orders[0].phone,'+493023125000');
   const issue={sessionToken,orderId:id,revision:3,reason:'Kunde nicht da',note:'Klingel defekt'};
   await assert.rejects(reportIssue(f.pool,{...issue,revision:2}),{status:409});
   await reportIssue(f.pool,issue);
   assert.equal((await myDriverOrders(f.pool,sessionToken)).orders[0].issue.note,issue.note);
   await move(3,'delivered');
+  assert.deepEqual((await myDriverOrders(f.pool,sessionToken)).orders,[]);
   await assert.rejects(reportIssue(f.pool,issue),{status:409});
   f.changes({status:'open'});
   const again=await f.call('/api/v1/delivery-portal/checkout',{body:{...f.input,requestId:randomUUID()}});

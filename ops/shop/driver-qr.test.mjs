@@ -21,7 +21,7 @@ async function phone(t){
  w.eval(read('app.js')+'\nwindow.showDriver=showDriver;');
  await w.document.getElementById('refreshOrders').onclick();
  return {api,doc:w.document,buttons:w.document.querySelectorAll('#orders button'),
-  images:()=>Array.from(w.document.images,img=>img.getAttribute('src')),
+  images:()=>Array.from(w.document.querySelectorAll('#orders img'),img=>img.getAttribute('src')),
   hide:()=>w.dispatchEvent(new w.Event('pagehide')),
   fire(ms){
    const [id,{fn}]=[...timers].find(([,v])=>v.ms===ms);
@@ -174,4 +174,20 @@ test('driver rings, waits two seconds, speaks and waits two seconds after speech
  await p.fire(2000);await flush();
  assert.deepEqual(events.slice(4),['tone','tone','tone']);
  await p.fire(660);await done;
+});
+
+test('driver order menu and click to call are scoped to each stop',async t=>{
+ const p=await phone(t);
+ p.api.orders={collections:[],orders:['+493023125000',null,'javascript:bad'].map((phone,i)=>({
+  id:String(i),number:i+1,state:'dispatched',ready:true,paid:true,phone
+ }))};
+ await p.doc.getElementById('refreshOrders').onclick();
+ assert.deepEqual([...p.doc.querySelectorAll('#orders a')].map(link=>link.href),['tel:+493023125000']);
+ const menus=p.doc.querySelectorAll('.orderOptions');
+ assert.equal(menus.length,3);
+ menus[0].querySelector('summary').click();
+ assert.equal(menus[0].open,true);
+ assert.equal(menus[0].querySelector('strong').textContent,'Problem melden');
+ p.doc.body.click();
+ assert.equal(menus[0].open,false);
 });
