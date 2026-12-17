@@ -28,3 +28,5 @@ header>span{margin-left:auto}
 .orderOptions button{background:#edf4ee;color:#174b35}
 .orderOptions select{width:100%;font:inherit;border:1px solid #b8c9bc;border-radius:10px;padding:12px;background:white}
 #orders section{overflow-wrap:anywhere}
+
+.orderPanel .driverPhone{margin:0;justify-content:center}

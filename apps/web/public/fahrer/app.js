@@ -234,7 +234,21 @@ function options(order,row,version){
   void loadOrders();
  };
  panel.append(first);
- if(order.paid&&order.state==='dispatched'&&!order.issue){
+ const point=order.point;
+ if(Number.isFinite(point?.latitude)&&Number.isFinite(point?.longitude)){
+  const maps=document.createElement('a');
+  maps.href='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(point.latitude+','+point.longitude);
+  maps.target='_blank';
+  maps.rel='noopener noreferrer';
+  maps.className='driverPhone';
+  maps.textContent='Route in Google Maps';
+  panel.prepend(maps);
+ }
+ if(order.issue){
+  const reported=document.createElement('p');
+  reported.textContent=['Problem gemeldet',order.issue.reason,order.issue.note].filter(Boolean).join(' · ');
+  panel.append(reported);
+ }else if(order.paid&&['assigned','accepted','dispatched'].includes(order.state)){
   const heading=document.createElement('strong');
   heading.textContent='Problem melden';
   panel.append(heading);

@@ -179,12 +179,16 @@ test('driver rings, waits two seconds, speaks and waits two seconds after speech
 test('driver order menu and click to call are scoped to each stop',async t=>{
  const p=await phone(t);
  p.api.orders={collections:[],orders:['+493023125000',null,'javascript:bad'].map((phone,i)=>({
-  id:String(i),number:i+1,state:'dispatched',ready:true,paid:true,phone
+  id:String(i),number:i+1,state:['assigned','accepted','dispatched'][i],point:{latitude:52,longitude:13},ready:true,paid:true,phone
  }))};
  await p.doc.getElementById('refreshOrders').onclick();
- assert.deepEqual([...p.doc.querySelectorAll('#orders a')].map(link=>link.href),['tel:+493023125000']);
+ assert.deepEqual([...p.doc.querySelectorAll('#orders a[href^=tel]')].map(link=>link.href),['tel:+493023125000']);
  const menus=p.doc.querySelectorAll('.orderOptions');
  assert.equal(menus.length,3);
+ for(const menu of menus){
+  assert.ok(menu.querySelector('form'));
+  assert.equal(new URL(menu.querySelector('a').href).searchParams.get('destination'),'52,13');
+ }
  menus[0].querySelector('summary').click();
  assert.equal(menus[0].open,true);
  assert.equal(menus[0].querySelector('strong').textContent,'Problem melden');

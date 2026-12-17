@@ -126,7 +126,7 @@ export async function reportIssue(db,{sessionToken,orderId,reason,note='',revisi
  const result=await db.query(`INSERT INTO delivery_issues(order_id,driver_id,reason,note)
  SELECT o.id,a.driver_id,$5,$6 FROM orders o JOIN driver_assignments a ON a.order_id=o.id
  WHERE o.id=$1 AND o.restaurant_id=$2 AND a.driver_id=$3 AND a.revision=$4
- AND a.state='dispatched' AND o.pickup_collected_at IS NULL AND ${live} AND ${eligible}
+ AND a.state IN ('assigned','accepted','dispatched') AND o.pickup_collected_at IS NULL AND ${live} AND ${eligible}
  FOR UPDATE OF o,a ON CONFLICT(order_id) DO NOTHING RETURNING order_id`,
  [orderId,driver.restaurant_id,driver.id,revision,reason,note.trim()]);
  if(!result.rows.length)fail('Auftrag geändert oder Problem bereits gemeldet.',409);
