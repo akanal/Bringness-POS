@@ -360,3 +360,15 @@
 }
 
 @media(min-width:701px) and (max-width:1000px){.unified-storefront .shop-hero .shop-branding:has(#storefrontCover:not([hidden]))+.unified-shop-caption{position:relative;inset:auto;padding:12px 68px 12px 18px;background:#173e27;text-shadow:none}.unified-storefront .shop-hero .shop-branding:has(#storefrontCover:not([hidden])) #storefrontCover{border-radius:12px 12px 0 0}}
+
+/* Fashion catalogue: visible routes into the existing product and order pages. */
+.fashion-storefront #storefrontMenu li>.fashion-product-open{position:static;inset:auto;order:3;align-self:stretch;width:auto;height:auto;min-height:44px;padding:10px 12px;border-radius:8px;font-size:.85rem;font-weight:600}
+.fashion-storefront #storefrontMenu .fashion-product-name{grid-column:2;min-width:0;padding:0;background:none;color:#163619;text-align:start;font:inherit;line-height:1.4;overflow-wrap:anywhere;border:0;border-radius:0}
+.fashion-storefront #storefrontMenu .fashion-product-name:hover{text-decoration:underline}
+.fashion-storefront #storefrontMenu li>.fashion-product-photo{position:static;inset:auto;order:-1;align-self:stretch;width:100%;height:auto;min-height:0;padding:0;background:#f8f8f5;border:0;border-radius:8px;overflow:hidden}
+.fashion-storefront #storefrontMenu .fashion-product-photo img{display:block;width:100%;height:clamp(180px,23vw,300px);object-fit:contain}
+.fashion-storefront #storefrontMenu[data-layout=grid] li.has-image{padding-top:10px}
+.fashion-storefront #storefrontMenu[data-layout=list] .fashion-product-photo{max-width:230px}
+.fashion-storefront #fashionOrders{display:block;margin:0 0 16px auto;padding:10px 14px;min-height:44px;border:1px solid #cdd7cf;background:#fff;color:#31574b;border-radius:8px;font:inherit;font-size:.85rem}
+.fashion-detail #fashionOrders{display:block}
+.fashion-storefront #storefrontMenu :is(.fashion-product-name,.fashion-product-photo,.fashion-product-open):focus-visible{outline:3px solid #31574b;outline-offset:3px}
