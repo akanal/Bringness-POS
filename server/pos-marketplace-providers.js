@@ -51,7 +51,7 @@ async function jsonRequest(fetchImpl,url,options,signal) {
     await response.body?.cancel().catch(()=>{});
     const s=response.status;
     throw providerError(s===429?'RATE_LIMIT':s===401||s===403?'AUTHORIZATION':s>=500?'PROVIDER_UNAVAILABLE':'PROVIDER_REQUEST',
-      s===429?429:502,s===401||s===403?'merchant':s>=500||s===429?'provider':'bringness');
+      s===429?429:502,s===401||s===403?'connection':s>=500||s===429?'provider':'bringness');
   }
   // Do not copy upstream error strings, URLs, credentials or customer data.
   const chunks=[];let size=0;

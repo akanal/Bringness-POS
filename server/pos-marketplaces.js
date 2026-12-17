@@ -6,7 +6,7 @@ const fail=(message,status=400,code='REQUEST')=>{throw Object.assign(Error(messa
 const path='/api/v1/pos/marketplaces';
 const messages={
   CONFIGURATION:'Die technische Einrichtung muss von Bringness ergänzt oder geprüft werden.',
-  AUTHORIZATION:'Die Plattform hat den Zugriff abgelehnt. Bitte die App-Freigabe und das Händlerkonto im Händlerportal prüfen.',
+  AUTHORIZATION:'Die Plattform hat den Zugriff abgelehnt. Bitte die Kontofreigabe im Händlerportal prüfen. Bei bestehender Freigabe muss Bringness die technische App-Berechtigung prüfen.',
   RATE_LIMIT:'Die Plattform erlaubt momentan keine weitere Abfrage. Bitte später erneut versuchen.',
   CONNECTION:'Die Plattform ist gerade nicht erreichbar. Bitte später erneut versuchen.',
   PROVIDER_UNAVAILABLE:'Die Plattform ist vorübergehend nicht verfügbar.',

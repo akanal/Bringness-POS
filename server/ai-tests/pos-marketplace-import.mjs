@@ -93,7 +93,7 @@ try {
   const status=await call();assert.equal(status.data.channels[0].orders.find(o=>o.externalId==='order-fixture').updatedAt,since,'older provider snapshots cannot overwrite a newer Amazon header');
   assert.ok(!JSON.stringify(status).includes('PRIVATE_FIXTURE'));
   for(const secret of ['SECRET_FIXTURE','ACCESS_FIXTURE','REFRESH_FIXTURE','ROTATED_FIXTURE','NEXT_FIXTURE'])assert.ok(!JSON.stringify(status).includes(secret));
-  mode='error';r=await call('check',body());assert.equal(r.status,502);assert.equal(r.data.code,'AUTHORIZATION');assert.equal(r.data.responsibility,'merchant');
+  mode='error';r=await call('check',body());assert.equal(r.status,502);assert.equal(r.data.code,'AUTHORIZATION');assert.equal(r.data.responsibility,'connection');
   assert.ok(!JSON.stringify(r).includes('SECRET_FIXTURE'));
   mode='invalid';const beforeRequests=await count('pos_marketplace_requests');
   assert.equal((await call('import',body({since}))).status,502);assert.equal(await count('pos_marketplace_requests'),beforeRequests);

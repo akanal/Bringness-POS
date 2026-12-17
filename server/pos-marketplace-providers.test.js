@@ -65,7 +65,7 @@ test('OTTO uses developer and installation credentials, scopes only orders and c
 });
 
 test('live destinations stay separate and upstream failures never expose bodies, tokens or automatic retries',async()=>{
-  for(const [status,code,responsibility] of [[401,'AUTHORIZATION','merchant'],[403,'AUTHORIZATION','merchant'],[429,'RATE_LIMIT','provider'],[500,'PROVIDER_UNAVAILABLE','provider'],[400,'PROVIDER_REQUEST','bringness']]) {
+  for(const [status,code,responsibility] of [[401,'AUTHORIZATION','connection'],[403,'AUTHORIZATION','connection'],[429,'RATE_LIMIT','provider'],[500,'PROVIDER_UNAVAILABLE','provider'],[400,'PROVIDER_REQUEST','bringness']]) {
     let calls=0;
     await assert.rejects(()=>fetchMarketplacePage(amazon(),{since,fetchImpl:async()=>{calls++;return new Response('SECRET_FIXTURE',{status});}}),e=>e.code===code&&e.responsibility===responsibility&&!e.message.includes('SECRET_FIXTURE'));
     assert.equal(calls,1);
