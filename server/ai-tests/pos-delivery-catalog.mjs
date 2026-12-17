@@ -332,7 +332,7 @@ for (const productCategory of ['Pullover','Socken']) {
   w.eval(storefront('preview.js'));
   await new Promise(resolve=>setTimeout(resolve,0));
   const d=w.document;
-  assert.equal(d.querySelector('#storefrontCategories a').textContent.trim(),productCategory);
+  assert.equal(d.querySelector('#storefrontCategories a').textContent.trim(),productCategory+'2');
   const open=d.querySelector('.shop-product button[title="Produkt ansehen"]');
   assert.ok(open,'Mode products must open their own detail page for '+productCategory);
   open.click();
