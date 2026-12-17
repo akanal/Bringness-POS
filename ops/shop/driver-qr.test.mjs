@@ -20,7 +20,7 @@ async function phone(t){
  });
  w.eval(read('app.js'));
  await w.document.getElementById('refreshOrders').onclick();
- return {api,buttons:w.document.querySelectorAll('#orders button'),
+ return {api,doc:w.document,buttons:w.document.querySelectorAll('#orders button'),
   images:()=>Array.from(w.document.images,img=>img.getAttribute('src')),
   hide:()=>w.dispatchEvent(new w.Event('pagehide')),
   fire(ms){
@@ -71,4 +71,44 @@ test('changed amount or failed refresh removes the QR',async t=>{
   assert.deepEqual(p.images(),[]);
   assert.equal(p.timers.size,0);
  }
+});
+
+test('driver sees kitchen release without refresh and advances once per tap',async t=>{
+ const p=await phone(t);
+ const order={id:'a',number:5,state:'accepted',paid:true,ready:false,revision:2};
+ p.doc.getElementById('dashboard').hidden=false;
+ p.api.orders={orders:[order],collections:[]};
+ await p.doc.getElementById('refreshOrders').onclick();
+ const action=()=>p.doc.querySelector('#orders button');
+ assert.equal(action(),null);
+ order.ready=true;
+ await p.fire(10000);
+ assert.equal(action().textContent,'Losfahren');
+ const button=action();
+ await p.fire(10000);
+ assert.equal(action(),button);
+ const sent=[];
+ const w=p.doc.defaultView,fetch=w.fetch;
+ w.fetch=async(path,options)=>{
+  if(path.endsWith('/advance')){
+   sent.push(JSON.parse(options.body));
+   order.state='dispatched';
+  }
+  return fetch(path,options);
+ };
+ await Promise.all([button.onclick(),button.onclick()]);
+ assert.deepEqual(sent,[{orderId:'a',state:'dispatched',revision:2}]);
+ assert.equal(action().textContent,'Zustellung bestätigen');
+});
+
+test('active deliveries come first and background checks leave an open QR intact',async t=>{
+ const p=await phone(t);
+ p.doc.getElementById('dashboard').hidden=false;
+ p.api.orders.orders=['accepted','assigned','accepted','dispatched'].map((state,i)=>({state,number:i,paid:true,ready:i!==0}));
+ await p.doc.getElementById('refreshOrders').onclick();
+ assert.deepEqual(Array.from(p.doc.querySelectorAll('#orders h2'),h=>h.textContent),[3,2,1,0].map(n=>'Bestellung '+n));
+ assert.equal(p.doc.querySelectorAll('#orders section button')[2].textContent,'Annehmen');
+ await p.doc.querySelector('#orders > button').onclick();
+ await p.fire(10000);
+ assert.deepEqual(p.images(),['one']);
 });
