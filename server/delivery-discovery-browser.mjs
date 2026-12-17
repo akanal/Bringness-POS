@@ -40,7 +40,7 @@ try {
    await page.locator('.fashion-back').click();
   }
   const photoBox=await page.locator('.fashion-product-photo').boundingBox();
-  const openBox=await page.locator('.fashion-product-open').boundingBox();
+  const openBox=await page.locator('.fashion-product-open').first().boundingBox();
   assert(photoBox.height>150);assert(openBox.y>=photoBox.y+photoBox.height,'Product action must not cover the image');
   await page.locator('#fashionOrders').click();
   await page.waitForFunction(()=>document.getElementById('customerLogin')?.open);
