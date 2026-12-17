@@ -116,7 +116,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     updateStorefrontAvailability(restaurant.openingStatus,restaurant.openingHoursToday);
     form.dataset.requireDeliveryAddress = String(needsAddress);
     if (needsAddress) form.querySelector('.search-row > button').textContent = 'Lieferadresse prüfen';
-    document.querySelector('.shop-checkout-note').textContent = needsAddress ? 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : checkout.onlinePickup ? 'Online-Bestellung: Zahlung direkt über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
+    document.querySelector('.shop-checkout-note').textContent = needsAddress ? (category === 'mode' ? 'Du kannst Artikel sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.') : checkout.onlinePickup ? 'Online-Bestellung: Zahlung direkt über den Anbieter des Shops.' : checkout.basketPreview ? 'Warenkorb-Vorschau: Bestellungen und Online-Zahlung sind für diesen Shop derzeit nicht verfügbar.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     document.getElementById('shopBasketPostcode').textContent = postcode;
     renderBasket();
     const cover = document.getElementById('storefrontCover');
@@ -202,6 +202,7 @@ async function renderStorefront(restaurant, mode, postcode) {
         image.loading = 'lazy';
         image.decoding = 'async';
         image.addEventListener('error', () => {
+          image.closest('.fashion-product-photo')?.remove();
           image.remove();
           item.classList.remove('has-image');
         }, {once:true});
@@ -224,9 +225,22 @@ async function renderStorefront(restaurant, mode, postcode) {
       const alternatives = !foodShop && document.body.dataset.category === 'mode' && dish.modeVariant?.family
         ? menu.filter(other => other.modeVariant?.family === dish.modeVariant.family) : [];
       if (category === 'mode') {
+        add.textContent = 'Produkt ansehen';
+        add.className = 'fashion-product-open';
         add.title = 'Produkt ansehen';
         add.setAttribute('aria-label',dish.name+' · Produkt ansehen');
         add.onclick = () => showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout);
+        const nameButton = document.createElement('button');
+        nameButton.type = 'button';nameButton.className = 'fashion-product-name';
+        nameButton.setAttribute('aria-label',dish.name+' · Produktdetails öffnen');
+        title.replaceWith(nameButton);nameButton.append(title);nameButton.onclick=add.onclick;
+        const image = item.querySelector(':scope > img');
+        if (image) {
+          const photoButton = document.createElement('button');
+          photoButton.type = 'button';photoButton.className = 'fashion-product-photo';
+          photoButton.setAttribute('aria-label',dish.name+' · Produktbild öffnen');
+          image.replaceWith(photoButton);photoButton.append(image);photoButton.onclick=add.onclick;
+        }
       } else if (alternatives.length > 1) {
         const choose = document.createElement('dialog');
         choose.className = 'shop-product-dialog mode-variant-dialog';
@@ -1996,7 +2010,7 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=complete-product-photos-20261214';
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=fashion-entry-20261217';
   if (unifiedStorefront || category === 'mode') document.body.classList.add('unified-storefront');
   if (category === 'mode') document.body.classList.add('fashion-storefront'); document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';
@@ -2047,7 +2061,7 @@ function setupStorefrontUI() {
   views.className = 'shop-view-switch';
   views.setAttribute('role','group');
   views.setAttribute('aria-label','Ansicht');
-  const initialView = unifiedStorefront ? 'grid' : 'list';
+  const initialView = unifiedStorefront || category === 'mode' ? 'grid' : 'list';
   document.getElementById('storefrontMenu').dataset.layout = initialView;
   for (const [view,label] of [['list','Liste'],['grid','Kacheln']]) {
     const button = document.createElement('button');
@@ -2066,6 +2080,10 @@ function setupStorefrontUI() {
     const menuHeading=document.getElementById('storefrontMenuHeading');
     const assortmentTop=document.createElement('div');assortmentTop.className='shop-assortment-top';
     menuHeading.before(assortmentTop);assortmentTop.append(menuHeading,shopSearch);
+    if (category === 'mode') {
+      const orders = document.createElement('button');orders.type='button';orders.id='fashionOrders';
+      orders.textContent='Bestellungen & Status';orders.onclick=openOrderHistory;assortmentTop.after(orders);
+    }
     const categoryNav=document.getElementById('storefrontCategories');
     const filters=document.createElement('div');filters.className='shop-filter-row';
     categoryNav.before(filters);filters.append(categoryNav,toolbar);

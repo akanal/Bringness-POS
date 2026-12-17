@@ -14,7 +14,8 @@ try {
    if(url.pathname.startsWith('/api/')) {
     if(request.method()!=='GET')writes.push(url.pathname);
     if(url.pathname==='/api/v1/delivery-catalog')catalogueRequests.push(url.searchParams);
-    return route.fulfill({json:url.pathname==='/api/v1/delivery-legal'?{state:'approved',details:{legalName:'Synthetic Handel',city:'München',email:'synthetic@example.test'}}:{restaurants:[]}});
+    const fashion=url.pathname==='/api/v1/delivery-catalog'&&url.searchParams.get('category')==='mode';
+    return route.fulfill({json:fashion?{restaurants:[{id:'11111111-1111-4111-8111-111111111111',name:'Mode-Testshop',pickup:true,minutes:'30',feeCents:0,minimumCents:0,onlineCheckout:true,openingStatus:{isOpen:true},menu:[{id:'22222222-2222-4222-8222-222222222222',name:'Testpullover',category:'Pullover',cents:2999,image:'/bestellen/categories/alpakasocken.webp'},{id:'33333333-3333-4333-8333-333333333333',name:'Zweiter Pullover',category:'Pullover',cents:1999}]}]}:url.pathname==='/api/v1/delivery-legal'?{state:'approved',details:{legalName:'Synthetic Handel',city:'München',email:'synthetic@example.test'}}:{restaurants:[]}});
    }
    let file=url.pathname.slice(1);if(file.endsWith('/'))file+='index.html';
    try{return route.fulfill({body:await readFile(new URL(file,root)),contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'application/octet-stream'});}catch{return route.abort();}
@@ -25,6 +26,24 @@ try {
   assert.equal(await page.locator('#customerLogin').evaluate(e=>e.open),false);
   assert(catalogueRequests.some(params=>params.get('browse')==='1'&&!params.get('postcode')));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await page.goto(origin+'/bestellen/?category=mode&mode=pickup&restaurant=11111111-1111-4111-8111-111111111111');
+  try { await page.locator('.fashion-product-photo').waitFor(); }
+  catch(error) {
+   console.log('Fashion visibility',JSON.stringify(await page.locator('.fashion-product-photo').evaluate(e=>{const out=[];for(let n=e;n;n=n.parentElement){const s=getComputedStyle(n),r=n.getBoundingClientRect();out.push({tag:n.tagName,id:n.id,cls:n.className,hidden:n.hidden,display:s.display,visibility:s.visibility,width:r.width,height:r.height})}return out})));
+   console.log('Fashion page',await page.locator('body').innerText());throw error;
+  }
+  assert.equal(await page.locator('#storefrontMenu').getAttribute('data-layout'),'grid');
+  for(const entry of ['.fashion-product-photo','.fashion-product-name','.fashion-product-open']) {
+   await page.locator(entry).first().click();await page.locator('#fashionProduct').waitFor();
+   assert(await page.getByRole('heading',{name:'Testpullover',exact:true}).isVisible());
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   await page.locator('.fashion-back').click();
+  }
+  const photoBox=await page.locator('.fashion-product-photo').boundingBox();
+  const openBox=await page.locator('.fashion-product-open').first().boundingBox();
+  assert(photoBox.height>150);assert(openBox.y>=photoBox.y+photoBox.height,'Product action must not cover the image');
+  await page.locator('#fashionOrders').click();
+  await page.waitForFunction(()=>document.getElementById('customerLogin')?.open);
   await page.goto(origin+'/bestellen/?login=1');
   await page.waitForFunction(()=>document.getElementById('customerLogin')?.open);
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await page.close();

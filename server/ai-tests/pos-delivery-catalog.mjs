@@ -323,7 +323,7 @@ for (const productCategory of ['Pullover','Socken']) {
   const w=page.window;
   w.fetch=async()=>({ok:true,json:async()=>({restaurants:[{
     ...delivery,pickup:true,menu:[
-      {...delivery.menu[0],id:first,name:'Modeartikel A',category:productCategory},
+      {...delivery.menu[0],id:first,name:'Modeartikel A',category:productCategory,image:picture},
       {...delivery.menu[0],id:second,name:'Modeartikel B',category:productCategory}
     ]
   }]})});
@@ -335,6 +335,14 @@ for (const productCategory of ['Pullover','Socken']) {
   assert.equal(d.querySelector('#storefrontCategories a').textContent.trim(),productCategory+'2');
   const open=d.querySelector('.shop-product button[title="Produkt ansehen"]');
   assert.ok(open,'Mode products must open their own detail page for '+productCategory);
+  assert.equal(d.querySelector('#storefrontMenu').dataset.layout,'grid','Fashion opens its product catalogue, not restaurant rows');
+  assert.equal(open.textContent,'Produkt ansehen');
+  for(const entry of ['.fashion-product-name','.fashion-product-photo']) {
+    d.querySelector(entry).click();
+    assert.match(d.querySelector('#fashionProduct').textContent,/Modeartikel A/);
+    d.querySelector('.fashion-back').click();
+  }
+  assert.ok(d.getElementById('fashionOrders'),'Fashion order history has a visible entry');
   open.click();
   assert.equal(d.querySelector('#storefrontMenu').hidden,true);
   assert.match(d.querySelector('#fashionProduct').textContent,/Modeartikel A/);
