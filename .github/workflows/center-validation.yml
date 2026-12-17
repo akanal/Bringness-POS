@@ -23,6 +23,8 @@ on:
       - 'server/start.js'
       - 'server/index.js'
       - 'apps/web/public/center/**'
+      - 'apps/web/public/bestellen/**'
+      - 'server/delivery-discovery-browser.mjs'
       - 'apps/web/public/receipt-print.js'
       - '.github/workflows/center-validation.yml'
   push:
@@ -49,6 +51,8 @@ on:
       - 'server/start.js'
       - 'server/index.js'
       - 'apps/web/public/center/**'
+      - 'apps/web/public/bestellen/**'
+      - 'server/delivery-discovery-browser.mjs'
       - 'apps/web/public/receipt-print.js'
       - '.github/workflows/center-validation.yml'
 permissions:
