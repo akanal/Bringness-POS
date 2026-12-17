@@ -34,10 +34,19 @@ export function createStorefrontSeo(db,{catalog=handlePosDeliveryCatalog,templat
     if(!['GET','HEAD'].includes(req.method))return send(req,res,405,'Methode nicht erlaubt.');
     try{
       if(sitemap){
-        const shops=await read();if(shops.length>100)throw Error('Sitemap limit');
+        const shopId=url.searchParams.get('restaurant');
+        if(shopId){
+          if(!uuid.test(shopId)||!categories.includes(category))return send(req,res,404,'Nicht gefunden.');
+          const shop=(await read(shopId,category)).find(s=>s.id===shopId);
+          if(!shop)return send(req,res,404,'Nicht gefunden.');
+          const urls=(shop.menu??[]).map(item=>productUrl(shop.id,item.id,category));
+          if(urls.length>50000)throw Error('Sitemap URL limit');
+          return send(req,res,200,'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.map(u=>'<url><loc>'+escapeMarkup(u)+'</loc></url>').join('')+'</urlset>','application/xml; charset=utf-8');
+        }
         const urls=[];
-        for(const entry of shops){const shop=(await read(entry.id))[0];if(!shop)continue;urls.push(productUrl(shop.id,null,category));for(const item of shop.menu??[])urls.push(productUrl(shop.id,item.id,shop.category));}
-        return send(req,res,200,'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.map(u=>'<url><loc>'+escapeMarkup(u)+'</loc></url>').join('')+'</urlset>','application/xml; charset=utf-8');
+        for(const category of categories)for(const shop of await read(null,category))urls.push(origin+'/product-sitemap.xml?'+new URLSearchParams({category,restaurant:shop.id}));
+        if(urls.length>50000)throw Error('Sitemap index limit');
+        return send(req,res,200,'<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.map(u=>'<sitemap><loc>'+escapeMarkup(u)+'</loc></sitemap>').join('')+'</sitemapindex>','application/xml; charset=utf-8');
       }
       const shopId=url.searchParams.get('restaurant'),itemId=url.searchParams.get('product');
       if(!categories.includes(category)||!uuid.test(shopId??'')||(itemId!==null&&!uuid.test(itemId)))return send(req,res,404,'Produkt oder Shop nicht gefunden.');
