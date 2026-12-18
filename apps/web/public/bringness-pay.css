@@ -1,0 +1,27 @@
+.pay-page header>a:last-child{margin-left:auto;color:white;font-size:14px}
+.pay-page section{padding:clamp(36px,5vw,76px) max(5%,calc((100vw - 1120px)/2))}
+.pay-intro{display:grid;grid-template-columns:1.35fr 1fr;align-items:center;background:var(--navy);color:white;gap:3vw}
+.pay-intro svg{width:100%;max-width:460px;margin:auto}
+.pay-intro strong,.pay-intro h1 span{color:#ff9957}
+.pay-page h1{font-size:clamp(38px,5.25vw,73px);line-height:1.05}
+.pay-page p,.pay-page label span{font-size:17px;line-height:1.6;max-width:76ch;color:var(--muted)}
+.pay-intro p{color:#dbe5ed;max-width:51ch}
+.pay-page .btn{color:var(--navy);cursor:pointer;font-size:16px;border:0}
+#auswahl{scroll-margin-top:80px}
+#pay-options fieldset{margin:28px 0 18px;padding:0;border:none;display:grid;grid-template-columns:repeat(6,1fr);gap:14px;min-width:0}
+#pay-options legend{position:absolute;clip-path:inset(50%)}
+#pay-options fieldset label{grid-column:span 2;background:white;border-radius:18px;border:2px solid #dfe6ee;padding:22px;cursor:pointer}
+#pay-options fieldset label:nth-last-child(-n+2){grid-column:span 3}
+#pay-options fieldset label:has(:checked){background:var(--cream);border-color:var(--orange)}
+#pay-options fieldset label:focus-within{outline:3px solid #2478ac;outline-offset:2px}
+#pay-options label span{display:block;font-size:16px;margin-top:12px}
+#pay-options input{accent-color:var(--navy);margin:0 10px 0 0}
+#pay-options input[type=radio]{height:17px;width:17px;vertical-align:-2px}
+#pay-options b,.pay-page h3{font-size:20px;letter-spacing:-.03em}
+.pay-draft{display:flex;align-items:center;justify-content:space-between;background:var(--navy2);color:white;padding:28px;gap:18px;border-radius:18px;margin-bottom:42px}
+.pay-draft h3{margin:0 0 15px}
+.pay-draft p{font-size:15px;color:#dbe5ed;margin-bottom:0;max-width:55ch}
+.pay-draft a{color:white}
+#units{width:78px;border:0;border-radius:6px;padding:9px;font-size:16px}
+@media(max-width:850px){.pay-intro{grid-template-columns:1fr}.pay-intro svg{max-width:260px}.pay-draft{display:block;padding:20px}
+#pay-options fieldset{display:flex;flex-direction:column}.pay-page header>a:last-child{font-size:12px}.pay-page h2{font-size:32px}.pay-page h1{overflow-wrap:anywhere}}
