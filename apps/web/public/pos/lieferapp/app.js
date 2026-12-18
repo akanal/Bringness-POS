@@ -1,7 +1,8 @@
 (()=>{
  const $=id=>document.getElementById(id);
  const token=()=>{try{return localStorage.getItem('bringness-pos-token');}catch{return null;}};
- let key=null, generation=0, busy=false, installPrompt=null, authorized=false;
+ let key=null, generation=0, busy=false, installPrompt=null, authorized=false, installed=false;
+ const standalone=()=>Boolean(navigator.standalone||window.matchMedia?.('(display-mode: standalone)').matches||window.matchMedia?.('(display-mode: window-controls-overlay)').matches);
  const session=token();
  const preference='bringness-owner-app-business';
  function rememberBusiness(){if(!authorized||!current())return;try{localStorage.setItem(preference,$('business').value);}catch{}updateNavigation();}
@@ -13,7 +14,7 @@
   const data=await response.json();if(!current())throw Error('Bitte neu anmelden.');
   if(!response.ok)throw Object.assign(Error(data.error||'Anfrage fehlgeschlagen.'),{status:response.status});return data;
  }
- function loggedOut(){authorized=false;installPrompt=null;document.querySelector('link[rel=manifest]')?.remove();$('install').hidden=true;generation++;$('orders').replaceChildren();$('controls').hidden=true;$('login').hidden=false;if($('ownerLogin'))$('ownerLogin').hidden=false;$('status').textContent='Bitte mit deinem Betriebsinhaberkonto anmelden. Die App bleibt dabei geöffnet.';}
+ function loggedOut(){authorized=false;installPrompt=null;document.querySelector('link[rel=manifest]')?.remove();$('installPanel').hidden=true;$('install').hidden=true;generation++;$('orders').replaceChildren();$('controls').hidden=true;$('login').hidden=false;if($('ownerLogin'))$('ownerLogin').hidden=false;$('status').textContent='Bitte mit deinem Betriebsinhaberkonto anmelden. Die App bleibt dabei geöffnet.';}
  function error(e){if(!current()||[401,403].includes(e.status))loggedOut();else {$('status').textContent=e.message;if(!authorized&&$('retryEntry'))$('retryEntry').hidden=false;}}
  // A standalone app can have a separate storage context (e.g. on iPhone).
  // Authenticate on this very origin, without moving credentials or session tokens through URLs.
@@ -66,7 +67,7 @@
   }catch(e){if(request===generation){$('orders').replaceChildren();error(e);}}
  }
  const decode=value=>Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(value.length/4)*4,'=')),c=>c.charCodeAt(0));
- async function registration(){if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))throw Error('Push wird von diesem Browser nicht unterstützt. Auf iPhone die App zunächst zum Home-Bildschirm hinzufügen.');await navigator.serviceWorker.register('./sw.js');return navigator.serviceWorker.ready;}
+ async function registration(){if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))throw Error('Push wird von diesem Browser nicht unterstützt. Auf iPhone die App zunächst zum Home-Bildschirm hinzufügen.');const reg=await navigator.serviceWorker.register('./sw.js');if(reg.active)return reg;const worker=reg.installing||reg.waiting;if(!worker)throw Error('App-Dienst noch nicht bereit. Bitte erneut versuchen.');await new Promise((resolve,reject)=>{const check=()=>{if(reg.active||worker.state==='activated'){worker.removeEventListener('statechange',check);resolve();}else if(worker.state==='redundant'){worker.removeEventListener('statechange',check);reject(Error('App-Dienst konnte nicht gestartet werden.'));}};worker.addEventListener('statechange',check);check();});return reg;}
  $('enable').onclick=async()=>{
   const rid=$('business').value;$('enable').disabled=true;
   let sub;
@@ -90,14 +91,53 @@
  $('refresh').onclick=refresh;
  if($('retryEntry'))$('retryEntry').onclick=()=>location.reload();
  window.addEventListener('storage',()=>{if(!current())loggedOut();});
- window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();if(!authorized)return;installPrompt=e;$('install').hidden=false;});
- $('install').onclick=async()=>{if(authorized&&current()&&installPrompt){await installPrompt.prompt();installPrompt=null;$('install').hidden=true;}};
+ function installState(){
+  if(!authorized||!current())return;
+  $('installPanel').hidden=false;
+  const active=standalone()||installed;
+  $('install').hidden=active;
+  $('installHelp').hidden=true;
+  $('installStatus').textContent=active?'Die Betreiber-App ist installiert bzw. im App-Fenster geöffnet.':'Installiere Bringness POS auf diesem Gerät. Das App-Symbol öffnet deine Kasse direkt.';
+ }
+ function showInstallHelp(){
+  const apple=/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  $('installHelp').textContent=apple?'In Safari: Teilen → Zum Home-Bildschirm → Hinzufügen. Öffne anschließend das Bringness-POS-Symbol.':'In Chrome oder Edge: Browsermenü (⋮/…) → App installieren bzw. Zum Startbildschirm hinzufügen. Auf Android bei Bedarf die Option „Installieren“ statt einer einfachen Verknüpfung wählen. Falls diese Option fehlt, öffne diese Seite in Chrome oder Edge (nicht im Inkognito-/Privatmodus).';
+  $('installHelp').hidden=false;
+ }
+ // Capture the browser's install event even when owner verification is still running.
+ // It is only actionable after the existing owner API has confirmed access.
+ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;if(authorized&&current())installState();});
+ window.addEventListener('appinstalled',()=>{installed=true;installPrompt=null;installState();});
+ $('install').onclick=async()=>{
+  if(!authorized||!current()||standalone()||installed)return;
+  if(!installPrompt){showInstallHelp();return;}
+  const prompt=installPrompt;installPrompt=null;$('install').disabled=true;
+  try{
+   await prompt.prompt();
+   const choice=await prompt.userChoice;
+   if(!authorized||!current())return;
+   if(choice?.outcome==='accepted'){installed=true;installState();}
+   else showInstallHelp();
+  }catch{if(authorized&&current())showInstallHelp();}
+  finally{$('install').disabled=false;}
+ };
+ async function prepareApp(){
+  const manifest=document.querySelector('link[rel=manifest]')||document.createElement('link');
+  manifest.rel='manifest';manifest.href='./manifest.webmanifest';document.head.append(manifest);
+  installState();
+  if(!('serviceWorker' in navigator))return;
+  // POS-wide navigation worker is online-only. Keep the existing, more specific
+  // delivery worker registration and its push subscriptions intact.
+  try{
+   await navigator.serviceWorker.register('/pos/owner-app-sw.js',{scope:'/pos/'});
+   await navigator.serviceWorker.register('./sw.js');
+  }catch{if(authorized&&current())$('installStatus').textContent='Der App-Dienst konnte nicht geladen werden. Bitte lade die Seite erneut oder nutze Chrome, Edge oder Safari.';}
+ }
  setInterval(()=>{if(!document.hidden&&!busy&&!$('controls').hidden)refresh();},12000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&!$('controls').hidden)refresh();});
  (async()=>{if(!session)return loggedOut();try{
   const data=await api('delivery-push');key=data.publicKey;authorized=true;
-  const manifest=document.createElement('link');manifest.rel='manifest';manifest.href='./manifest.webmanifest';document.head.append(manifest);
-  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  void prepareApp();
   if(!data.restaurants.length){$('status').textContent='Kein Betrieb vorhanden.';return;}
   for(const r of data.restaurants){const option=element('option',r.name);option.value=r.id;$('business').append(option);}
   let remembered='';try{remembered=localStorage.getItem(preference)||'';}catch{}

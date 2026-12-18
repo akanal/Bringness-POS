@@ -13,3 +13,10 @@ self.addEventListener('notificationclick',event=>{
   await self.clients.openWindow(url);
  })());
 });
+
+// Never cache financial, customer or session data. Keep existing push scope.
+self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+self.addEventListener('fetch',event=>{
+ if(event.request.mode==='navigate'&&new URL(event.request.url).origin===self.location.origin)event.respondWith(fetch(event.request));
+});

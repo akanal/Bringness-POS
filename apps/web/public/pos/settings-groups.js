@@ -72,7 +72,7 @@
    const summary=document.createElement('summary');summary.textContent='Apps';
    const body=document.createElement('div');body.className='pos-settings-group-body';
    const entries=[
-    ['Betreiber-App','Eigene Kasse und Lieferbestellungen unterwegs öffnen.','/pos/lieferapp/index.html','Betreiber-App öffnen / installieren'],
+    ['Betreiber-App','Installierbare Bringness-POS-App mit der gewohnten Kassenoberfläche und Lieferbestellungen.','/pos/lieferapp/index.html','Betreiber-App öffnen / installieren'],
     ['Kellner-App','Persönlichen Servicezugang einladen oder Installationslink versenden.','/service/','Kellner-App öffnen'],
     ['Fahrer-App','Persönlichen Fahrerzugang einladen oder Installationslink versenden.','/fahrer/','Fahrer-App öffnen']
    ];
@@ -82,12 +82,13 @@
     const info=document.createElement('p');info.textContent=description;
     const link=document.createElement('a');link.textContent=path.includes('/lieferapp/')?'Kasse öffnen':label;link.href=path;
     link.onclick=e=>{if(!current()){e.preventDefault();group.remove();return;}if(path.includes('/lieferapp/')){const id=document.getElementById('restaurant')?.value;if(data.restaurants.some(r=>r.id===id))link.href=path+'?restaurantId='+encodeURIComponent(id);}};
-    const install=document.createElement('p');install.className='muted';install.textContent='Auf dem jeweiligen Smartphone öffnen und im Browsermenü zum Home-Bildschirm hinzufügen bzw. installieren. Persönliche Anmeldung erforderlich.';
+    const install=document.createElement('p');install.className='muted';install.textContent=path.includes('/lieferapp/')?'Auf diesem Gerät installieren und anschließend über das Bringness-POS-App-Symbol starten.':'Auf dem jeweiligen Smartphone öffnen und im Browsermenü zum Home-Bildschirm hinzufügen bzw. installieren. Persönliche Anmeldung erforderlich.';
     card.append(heading,info,link,install);
     if(path.includes('/lieferapp/')){
-     const setup=document.createElement('a');setup.textContent='Kassen-App installieren / Benachrichtigungen';setup.href=path+'?install=1';
+     const setup=document.createElement('a');setup.textContent='Betreiber-App installieren';setup.className='primary';setup.style.display='inline-block';setup.style.padding='12px 16px';setup.style.borderRadius='10px';setup.style.background='#12633b';setup.style.color='#fff';setup.style.fontWeight='650';setup.href=path+'?install=1';
      setup.onclick=e=>{if(!current()){e.preventDefault();group.remove();return;}const id=document.getElementById('restaurant')?.value;setup.href=path+'?install=1'+(data.restaurants.some(r=>r.id===id)?'&restaurantId='+encodeURIComponent(id):'');};
      card.append(setup);
+     const notifications=document.createElement('a');notifications.textContent='Lieferbestellungen & Benachrichtigungen';notifications.href=path+'?view=lieferungen';notifications.style.display='block';notifications.style.marginTop='10px';notifications.onclick=e=>{if(!current()){e.preventDefault();group.remove();return;}const id=document.getElementById('restaurant')?.value;notifications.href=path+'?view=lieferungen'+(data.restaurants.some(r=>r.id===id)?'&restaurantId='+encodeURIComponent(id):'');};card.append(notifications);
     }else addAppSending(card,{title,path,session,current,restaurants:data.restaurants});
     body.append(card);
    }

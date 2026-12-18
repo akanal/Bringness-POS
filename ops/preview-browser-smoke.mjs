@@ -42,6 +42,16 @@ try{
  await settingsDisplay.locator('#display-lines').filter({hasText:'2 × Vorschau Kaffee'}).waitFor();assert.match(await settingsDisplay.locator('#display-total').textContent(),/5,00/);
  await page.evaluate(()=>{cart=[];renderCart();});await settingsDisplay.locator('#display-welcome').waitFor();await settingsDisplay.close();
  console.log('Actual POS customer display passed: real bootstrap, PIN/settings activation, live product clicks, quantity change and reload without sender polling; no payment made.');
+ // The owner app must use the same real cash register and authenticated POS session.
+ const ownerApp=await context.newPage();ownerApp.on('pageerror',error=>errors.push(error.message));
+ await ownerApp.goto(origin+'/pos/lieferapp/index.html?install=1');
+ await ownerApp.locator('#install').waitFor({state:'visible'});
+ await ownerApp.locator('[data-pos-view="kasse"]').click();
+ await ownerApp.waitForURL(url=>url.pathname==='/pos/');
+ await ownerApp.waitForSelector('#workspace.show');
+ await ownerApp.locator('#products button.product').filter({hasText:'Vorschau Kaffee'}).waitFor();
+ await ownerApp.close();
+ console.log('Actual owner app installation page and cash launch passed with existing owner session.');
  const aiResponse=await context.request.post(origin+'/api/ai/login',{data:{email:'preview@example.test',password:env.PREVIEW_OWNER_PASSWORD}});assert.equal(aiResponse.status(),200);const token=(await aiResponse.json()).token;secrets.push(token);
  await page.evaluate(token=>sessionStorage.setItem('bringness-ai-session',token),token);await page.goto(origin+'/ai-workspace.html');
  await page.waitForFunction(()=>!document.getElementById('workspace').hidden&&document.getElementById('identity').textContent.includes('Vorschau'));
