@@ -55,6 +55,7 @@
    const waiter=result.user?.role==='waiter';let stored=false;
    try{localStorage.setItem(waiter?'bringness-waiter-token':'bringness-pos-token',result.token);stored=true;}catch{/* The active register can keep this session in memory. */}
    if(waiter){if(!stored)throw fault('Der Browser blockiert den Sitzungsspeicher. Bitte Speicherung für Bringness erlauben.','STORAGE');location.replace('/service/');return;}
+   if(stored&&new URL(location.href).searchParams.get('returnTo')==='owner-app'){location.replace('/pos/lieferapp/index.html');return;}
    if(acceptSession){window.bnPosDiagnostics?.clear();await acceptSession(result);}
    else{
     if(!stored)throw fault('Das Kassenprogramm konnte nicht geladen werden und der Browser blockiert den Sitzungsspeicher. [POS-START]','STORAGE');

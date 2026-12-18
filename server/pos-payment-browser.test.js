@@ -842,7 +842,7 @@ test('quiet waiter tasks stay collapsed, retry a lost help request and keep swap
 test('kitchen service questions and owner swap approval remain explicit and compact',async()=>{
  const browser=await engine.launch({headless:true}),page=await browser.newPage(),errors=[],posts=[];page.on('pageerror',e=>errors.push(e.message));const source=await readFile(new URL('../apps/web/public/pos/service-team.js',import.meta.url),'utf8'),css=await readFile(new URL('../apps/web/public/pos/service-team.css',import.meta.url),'utf8');let approved=false;
  const owner='dddddddd-dddd-4ddd-8ddd-dddddddddddd',swap='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',snapshot={id:swap,from_name:'Anna',target_name:'Mehmet',from_start:'2099-01-05T08:00Z',from_end:'2099-01-05T16:00Z',target_start:'2099-01-06T08:00Z',target_end:'2099-01-06T16:00Z',state:'consented',revision:2};
- await page.addInitScript(()=>localStorage.setItem('bringness-pos-token','fixture-owner'));
+ await page.addInitScript(()=>{if(!localStorage.getItem('apps-fixture-initialized')){localStorage.setItem('bringness-pos-token','fixture-owner');localStorage.setItem('apps-fixture-initialized','1');}});
  await page.route('https://team-pos.test/**',async route=>{const path=new URL(route.request().url()).pathname;if(path==='/pos/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px system-ui;margin:12px}*{box-sizing:border-box}article{max-width:650px}textarea{width:100%}details{padding:12px;border:1px solid #ddd}</style><select id="restaurant"><option value="'+restaurant+'">Fixture</option></select><div id="area"><article data-team-order="'+product+'"><div class="kitchenfoot">Terrasse · Tisch 1</div></article></div><link rel="stylesheet" href="/team.css"><script src="/team.js"></script><script>bnTeamPos.mountKitchen(document.getElementById("area"),"'+restaurant+'",[{id:"'+product+'",table_id:"'+restaurant+'",status:"preparing",qr_service_mode:"restaurant"}]);bnTeamPos.mountSwaps(document.getElementById("area"),"'+restaurant+'");</script>'});if(path==='/team.js')return route.fulfill({contentType:'text/javascript',body:source});if(path==='/team.css')return route.fulfill({contentType:'text/css',body:css});if(path==='/api/v1/service-team'){if(route.request().method()==='GET')return serviceJson(route,{restaurantId:restaurant,userId:owner,messages:[{order_id:product,body:'Rückfrage',read_at:'2026-11-12T10:00Z',read_name:'Anna'}],swaps:[{...snapshot,state:approved?'approved':'consented'}]});const b=route.request().postDataJSON();posts.push(b);if(b.action==='swap-approve')approved=true;return serviceJson(route,{requestId:b.requestId,action:b.action});}return route.abort();});
  try{
   await page.goto('https://team-pos.test/pos/');assert.equal(posts.length,0);assert.equal(await page.locator('[data-team-kitchen]').getAttribute('open'),null);assert.equal(await page.locator('#serviceSwapRequests').getAttribute('open'),null);await page.locator('[data-team-kitchen] > summary').click();await page.locator('[data-team-delivery]').filter({hasText:'Gesehen von Anna'}).waitFor();await page.locator('textarea').fill('Rückfrage zur Beilage');await page.locator('[data-team-kitchen-form] button[type=submit]').click();await page.waitForFunction(()=>document.querySelector('textarea').value==='');assert.equal(posts[0].action,'message-create');await page.locator('#serviceSwapRequests > summary').click();await page.locator('[data-swap-action=swap-approve]').click();await page.waitForFunction(()=>document.querySelector('#serviceSwapBody').textContent.includes('Freigegeben'));assert.equal(posts[1].action,'swap-approve');assert.equal(posts[1].revision,2);
@@ -1117,4 +1117,44 @@ test('terminal sale uses existing card selector, retains the key and waits for s
   assert.equal(sent.length,2);assert.deepEqual(sent[0],sent[1]);assert.equal(sent[0].payments[0].method,'card');
   assert.equal(await f.page.evaluate(()=>cart.length),0);
  }finally{await f.browser.close();}
+});
+
+test('Apps keeps owner entry open, returns from login and invites each staff role from settings',async()=>{
+ const browser=await engine.launch({headless:true}),root=new URL('../apps/web/public/',import.meta.url);
+ try{for(const width of [390,1280]){
+  const page=await browser.newPage({viewport:{width,height:1000}}),writes=[],errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{if(!localStorage.getItem('apps-fixture-initialized')){localStorage.setItem('bringness-pos-token','fixture-owner');localStorage.setItem('apps-fixture-initialized','1');}});
+  await page.route('https://apps.test/**',async route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path==='/api/v1/auth/login')return route.fulfill({json:{token:'fixture-owner-new',user:{role:'owner'}}});
+   if(path==='/api/v1/pos/delivery-push')return route.fulfill({json:{restaurants:[{id:restaurant,name:'Testbetrieb'}],publicKey:null}});
+   if(path==='/api/v1/pos/delivery-app/orders')return route.fulfill({json:{orders:[]}});
+   if(path==='/api/v1/waiters'||path==='/api/v1/driver/invite'){
+    writes.push({path,body:route.request().postDataJSON(),auth:route.request().headers().authorization});return route.fulfill({status:201,json:{mailStatus:'queued'}});
+   }
+   if(path==='/settings-fixture')return route.fulfill({contentType:'text/html',body:`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body data-pos-view="einstellungen"><select id="restaurant"><option value="${restaurant}">Testbetrieb</option></select><div id="moduleBody"></div><script src="/pos/settings-groups.js"></script><script>bnGroupPosSettings(document.getElementById('moduleBody'))</script>`});
+   const file=path==='/pos/'?'pos/index.html':path.slice(1);
+   try{
+    let body=await readFile(new URL(file,root));
+    // Isolate the actual early authentication script from unrelated register extensions.
+    if(path==='/pos/')body=body.toString().replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')+'<script src="/pos/auth.js"></script>';
+    return route.fulfill({body,contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'application/octet-stream'});
+   }catch{return route.abort();}
+  });
+  await page.goto('https://apps.test/pos/lieferapp/index.html');await page.locator('#controls').waitFor({state:'visible'});
+  assert.equal(new URL(page.url()).pathname,'/pos/lieferapp/index.html');assert.match(await page.locator('[data-pos-view=kasse]').getAttribute('href'),/ownerApp=1/);
+  await page.evaluate(()=>localStorage.removeItem('bringness-pos-token'));await page.reload();await page.locator('#login').waitFor({state:'visible'});
+  await page.locator('#login').click();await page.locator('#email').fill('owner@example.test');await page.locator('#password').fill('synthetic-password');await page.locator('#authSubmit').click();
+  await page.waitForURL('https://apps.test/pos/lieferapp/index.html');await page.locator('#controls').waitFor({state:'visible'});
+  await page.goto('https://apps.test/settings-fixture');await page.locator('[data-settings-section=apps] > summary').click();
+  for(const role of ['waiter','driver']){
+   const form=page.locator('[data-app-invitation='+role+']');await form.locator('input[name=email]').fill(role+'@example.test');
+   if(role==='driver')await form.locator('input[name=name]').fill('Test Fahrer');
+   await form.getByRole('button',{name:'Einladung senden'}).click();await form.getByRole('status').filter({hasText:'für den E-Mail-Versand gespeichert'}).waitFor();
+  }
+  assert.equal(writes.length,2);assert.equal(writes[0].path,'/api/v1/waiters');assert.equal(writes[1].path,'/api/v1/driver/invite');
+  assert(writes.every(w=>w.body.restaurantId===restaurant&&w.auth==='Bearer fixture-owner-new'&&!('password' in w.body)));
+  assert.deepEqual(errors,[]);await page.close();
+ }}finally{await browser.close();}
 });

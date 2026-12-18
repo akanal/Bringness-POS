@@ -19,14 +19,14 @@
    const body=document.createElement('div');body.className='pos-settings-group-body';
    const entries=[
     ['Betreiber-App','Eigene Kasse und Lieferbestellungen unterwegs öffnen.','/pos/lieferapp/index.html','Betreiber-App öffnen / installieren'],
-    ['Kellner-App','Persönlicher Servicezugang für Kellner. Einladungen und Rechte unter Mitarbeiter & Zugriff verwalten.','/service/','Kellner-App öffnen'],
-    ['Fahrer-App','Persönlicher Fahrerzugang für zugewiesene Lieferungen. Bestehende Fahrereinladungen verwenden.','/fahrer/','Fahrer-App öffnen']
+    ['Kellner-App','Kellner per E-Mail zu diesem Betrieb einladen.','/service/','Kellner-App öffnen'],
+    ['Fahrer-App','Fahrer per E-Mail zu diesem Betrieb einladen.','/fahrer/','Fahrer-App öffnen']
    ];
    for(const [title,description,path,label] of entries){
     const card=document.createElement('div');card.className='modulecard';
     const heading=document.createElement('h3');heading.textContent=title;
     const info=document.createElement('p');info.textContent=description;
-    const link=document.createElement('a');link.textContent=path.includes('/lieferapp/')?'Kasse öffnen':label;link.href=path;
+    const link=document.createElement('a');link.textContent=label;link.href=path;
     link.onclick=e=>{if(!current()){e.preventDefault();group.remove();return;}if(path.includes('/lieferapp/')){const id=document.getElementById('restaurant')?.value;if(data.restaurants.some(r=>r.id===id))link.href=path+'?restaurantId='+encodeURIComponent(id);}};
     const install=document.createElement('p');install.className='muted';install.textContent='Auf dem jeweiligen Smartphone öffnen und im Browsermenü zum Home-Bildschirm hinzufügen bzw. installieren. Persönliche Anmeldung erforderlich.';
     card.append(heading,info,link,install);
@@ -34,6 +34,34 @@
      const setup=document.createElement('a');setup.textContent='Kassen-App installieren / Benachrichtigungen';setup.href=path+'?install=1';
      setup.onclick=e=>{if(!current()){e.preventDefault();group.remove();return;}const id=document.getElementById('restaurant')?.value;setup.href=path+'?install=1'+(data.restaurants.some(r=>r.id===id)?'&restaurantId='+encodeURIComponent(id):'');};
      card.append(setup);
+    }
+    if(!path.includes('/lieferapp/')){
+     const driver=path==='/fahrer/';
+     const form=document.createElement('form');form.dataset.appInvitation=driver?'driver':'waiter';
+     const emailLabel=document.createElement('label');emailLabel.textContent='E-Mail-Adresse';
+     const email=document.createElement('input');email.type='email';email.required=true;email.autocomplete='email';email.name='email';email.maxLength=254;emailLabel.append(email);form.append(emailLabel);
+     let name;
+     if(driver){const nameLabel=document.createElement('label');nameLabel.textContent='Name des Fahrers';name=document.createElement('input');name.required=true;name.minLength=2;name.maxLength=100;name.name='name';nameLabel.append(name);form.append(nameLabel);}
+     const send=document.createElement('button');send.type='submit';send.textContent='Einladung senden';
+     const status=document.createElement('p');status.setAttribute('role','status');form.append(send,status);
+     let busy=false,uncertain=false;
+     form.onsubmit=async event=>{
+      event.preventDefault();if(busy||uncertain||!form.reportValidity())return;
+      if(!current()){group.remove();return;}
+      const restaurantId=document.getElementById('restaurant')?.value;
+      if(!data.restaurants.some(r=>r.id===restaurantId)){status.textContent='Bitte zuerst einen eigenen Betrieb auswählen.';return;}
+      busy=true;send.disabled=true;status.textContent='Einladung wird angefordert …';
+      try{
+       const response=await fetch(driver?'/api/v1/driver/invite':'/api/v1/waiters',{method:'POST',headers:{authorization:'Bearer '+session,'content-type':'application/json'},body:JSON.stringify({restaurantId,email:email.value.trim(),...(driver?{name:name.value.trim()}:{})})});
+       if(!current()||restaurantId!==document.getElementById('restaurant')?.value){group.remove();return;}
+       let result;try{result=await response.json();}catch{uncertain=true;throw Error('Versandstatus unklar. Bitte den bestehenden Mitarbeiterzugang prüfen, bevor du erneut einlädst.');}
+       if(!response.ok){if(response.status>=500)uncertain=true;throw Error(result.error||'Einladung konnte nicht bestätigt werden.');}
+       status.textContent='Einladung für den E-Mail-Versand gespeichert. Der persönliche Link ist 48 Stunden gültig. Der Mitarbeiter öffnet ihn auf seinem Handy und legt sein eigenes Passwort fest.';
+       email.value='';if(name)name.value='';
+      }catch(error){if(!current()||restaurantId!==document.getElementById('restaurant')?.value){group.remove();return;}if(error instanceof TypeError)uncertain=true;status.textContent=uncertain?'Versandstatus unklar. Bitte den bestehenden Mitarbeiterzugang prüfen, bevor du erneut einlädst.':error.message;}
+      finally{busy=false;send.disabled=uncertain;}
+     };
+     card.append(form);
     }
     body.append(card);
    }

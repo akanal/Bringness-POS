@@ -13,7 +13,7 @@
   const data=await response.json();if(!current())throw Error('Bitte neu anmelden.');
   if(!response.ok)throw Object.assign(Error(data.error||'Anfrage fehlgeschlagen.'),{status:response.status});return data;
  }
- function loggedOut(){authorized=false;installPrompt=null;document.querySelector('link[rel=manifest]')?.remove();$('install').hidden=true;generation++;$('orders').replaceChildren();$('controls').hidden=true;$('login').hidden=false;$('status').textContent='Diese App ist nur für Betriebsinhaber verfügbar. Bitte mit dem Inhaberkonto anmelden.';}
+ function loggedOut(){$('login').href='/pos/?returnTo=owner-app';authorized=false;installPrompt=null;document.querySelector('link[rel=manifest]')?.remove();$('install').hidden=true;generation++;$('orders').replaceChildren();$('controls').hidden=true;$('login').hidden=false;$('status').textContent='Diese App ist nur für Betriebsinhaber verfügbar. Bitte mit dem Inhaberkonto anmelden.';}
  function error(e){if(!current()||[401,403].includes(e.status))loggedOut();else $('status').textContent=e.message;}
  const element=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e;};
  async function refresh(){
@@ -79,12 +79,6 @@
   for(const r of data.restaurants){const option=element('option',r.name);option.value=r.id;$('business').append(option);}
   let remembered='';try{remembered=localStorage.getItem(preference)||'';}catch{}
   const requested=new URL(location.href).searchParams.get('restaurantId');const selected=[requested,remembered].find(id=>data.restaurants.some(r=>r.id===id));if(selected)$('business').value=selected;rememberBusiness();
-  const entry=new URL(location.href);
-  if(entry.searchParams.get('install')!=='1'&&entry.searchParams.get('view')!=='lieferungen'){
-   if(!authorized||!current())return loggedOut();
-   const cash=new URL('/pos/',location.origin);cash.searchParams.set('view','kasse');cash.searchParams.set('restaurantId',$('business').value);cash.searchParams.set('ownerApp','1');
-   location.replace(cash.pathname+cash.search);return;
-  }
   $('controls').hidden=false;$('enable').disabled=!key;await refresh();
  }catch(e){error(e);}})();
 })();
