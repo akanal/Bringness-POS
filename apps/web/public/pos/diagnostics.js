@@ -29,6 +29,10 @@
     if(Number.isInteger(details.status)&&details.status>=400&&details.status<500)extra.httpStatus=details.status;
     if(['/bootstrap','/billing/status','/profile','/ai-price-actions','/orders/new-count','/guest/presence/count','/orders/list','/qr-service/queue','/tables'].includes(details.diagnosticOperation))extra.operation=details.diagnosticOperation;
    }
+   if(scope==='PERSONNEL'&&personnelOperations.has(details.diagnosticOperation)){
+    extra.operation=details.diagnosticOperation;
+    if(Number.isInteger(details.status)&&details.status>=400&&details.status<=599)extra.httpStatus=details.status;
+   }
    const record=Object.freeze({code,time:new Date().toISOString(),version,online:navigator.onLine===true,...extra});
    try{window.bnPosDiagnosticDelivery?.enqueue(record);}catch{}
    // Report background faults without replacing a specific action's local diagnosis.
@@ -37,6 +41,17 @@
    mount();output.hidden=true;output.value='';status.textContent='Fehlercode: '+code+'.'+(record.operation?' Aufruf: '+record.operation+'.':'')+(record.httpStatus?' HTTP '+record.httpStatus+'.':'')+' Bitte bei Rückfragen angeben.';
   }catch{/* Diagnostics must never prevent a business action from completing. */}
   return code;
+ }
+ const personnelOperations=new Set(['/access','/touch','/release','/lock','/owner-app-unlock','/unlock','/setup','/people','/clock','/employees','/entries','/correct','/report','/schedules','/pin','/my-pin','/my-report']);
+ function personnelOperation(url){
+  try{const parsed=new URL(url,location.href);if(parsed.origin!==location.origin||!parsed.pathname.startsWith('/api/v1/personnel/'))return null;const route=parsed.pathname.slice('/api/v1/personnel'.length);return personnelOperations.has(route)?route:null;}catch{return null;}
+ }
+ function handledPersonnelDenial(operation,status){
+  // Normal credential/lease rejections are shown in the owning dialog or renewal UI.
+  // They are not unexpected application faults and must not survive as a stale banner.
+  if(['/touch','/release','/lock'].includes(operation))return [401,403].includes(status);
+  if(['/owner-app-unlock','/unlock','/setup'].includes(operation))return [400,403,429].includes(status);
+  return false;
  }
  function classify(error){
   if(kinds.has(error?.diagnosticKind))return error.diagnosticKind;
@@ -67,6 +82,11 @@
    // A missing response never proves that a write was rolled back.
    if(writing&&(['NETWORK','TIMEOUT','RESPONSE'].includes(error.diagnosticKind)||error.status>=500))error.message+=' Der Speicherstatus ist unklar. Bitte zuerst den vorhandenen Vorgang abgleichen; nicht als neuen Vorgang wiederholen.';
    if(initial===null||context()!==initial)throw error;
+   if(scope==='PERSONNEL'){
+    const operation=personnelOperation(url);
+    if(handledPersonnelDenial(operation,error.status))throw error;
+    if(operation)error.diagnosticOperation=operation;
+   }
    throw decorate(error,scope);
   }
  }

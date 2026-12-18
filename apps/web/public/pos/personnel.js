@@ -9,33 +9,119 @@ function localDateTime(date,time){
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const rid=()=>document.getElementById('restaurant')?.value||'';
  const auth=()=>localStorage.getItem('bringness-pos-token');
- let unlockToken='',lastActivity=0,currentView='',gate=null,ownerAppUntil=0,appGrantSession=null;
+ let unlockToken='',lastActivity=0,currentView='',gate=null,ownerAppUntil=0,grantSession=null,grantGeneration=0,lastTouch=0,pendingTouch=null,locking=null;
  const installedOwnerApp=()=>Boolean(navigator.standalone||window.matchMedia?.('(display-mode: standalone)').matches||window.matchMedia?.('(display-mode: window-controls-overlay)').matches);
  const appGrantKey='bringness-owner-app-admin';
- function clearAppGrant(){ownerAppUntil=0;appGrantSession=null;try{sessionStorage.removeItem(appGrantKey)}catch{}}
- function rememberAppGrant(j){const until=Date.parse(j.expiresAt);if(!/^[a-f0-9]{64}$/.test(j.unlockToken||'')||!Number.isFinite(until)||until<=Date.now())throw Error('Verwaltungsfreigabe nicht verfügbar');unlockToken=j.unlockToken;ownerAppUntil=until;appGrantSession=auth();lastActivity=Date.now();try{sessionStorage.setItem(appGrantKey,JSON.stringify({unlockToken,expiresAt:j.expiresAt}));}catch{}}
- function appGrantActive(){return installedOwnerApp()&&ownerAppUntil>Date.now()&&appGrantSession===auth()&&Boolean(unlockToken)}
- async function restoreAppGrant(){if(!installedOwnerApp())return false;try{const grant=JSON.parse(sessionStorage.getItem(appGrantKey)||'null');if(!grant||! /^[a-f0-9]{64}$/.test(grant.unlockToken||'')||Date.parse(grant.expiresAt)<=Date.now())return false;const session=auth();unlockToken=grant.unlockToken;ownerAppUntil=0;lastActivity=0;await api('/touch',{});if(auth()!==session)throw Error('Anmeldung geändert');rememberAppGrant(grant);return true;}catch{unlockToken='';clearAppGrant();return false;}}
- 
+ function clearLocalGrant(){unlockToken='';lastActivity=0;lastTouch=0;ownerAppUntil=0;grantSession=null;pendingTouch=null;grantGeneration++;try{sessionStorage.removeItem(appGrantKey)}catch{}}
+ function rememberGrant(j,session,app=false){
+  const until=app?Date.parse(j.expiresAt):0;
+  if(auth()!==session||!session)throw Error('Anmeldung geändert. Bitte erneut freigeben.');
+  if(typeof j.unlockToken!=='string'||!j.unlockToken||app&&(!/^[a-f0-9]{64}$/.test(j.unlockToken)||!Number.isFinite(until)||until<=Date.now()))throw Error('Verwaltungsfreigabe nicht verfügbar');
+  clearLocalGrant();unlockToken=j.unlockToken;ownerAppUntil=until;grantSession=session;lastActivity=lastTouch=Date.now();
+  if(app)try{sessionStorage.setItem(appGrantKey,JSON.stringify({unlockToken,expiresAt:j.expiresAt}));}catch{}
+ }
+ function grantActive(){return Boolean(unlockToken&&grantSession===auth()&&(ownerAppUntil?installedOwnerApp()&&ownerAppUntil>Date.now():Date.now()-lastActivity<180000))}
+ function appGrantActive(){return Boolean(ownerAppUntil&&grantActive())}
+ async function restoreAppGrant(session){
+  if(!installedOwnerApp())return false;
+  let grant;try{grant=JSON.parse(sessionStorage.getItem(appGrantKey)||'null')}catch{return false}
+  if(!grant||! /^[a-f0-9]{64}$/.test(grant.unlockToken||'')||!Number.isFinite(Date.parse(grant.expiresAt))||Date.parse(grant.expiresAt)<=Date.now()){clearLocalGrant();return false;}
+  const generation=grantGeneration;
+  // Validate privately: never expose an unverified cached grant to the fetch wrapper,
+  // activity timer or other requests while the server is checking it.
+  try{await api('/touch',{},'POST',{session,grant:grant.unlockToken});}
+  catch(e){if(generation!==grantGeneration||auth()!==session)return false;if([401,403].includes(e.status)){clearLocalGrant();return false;}throw e;}
+  if(generation!==grantGeneration||auth()!==session)return false;
+  rememberGrant(grant,session,true);return true;
+ }
  const administrativeViews=new Set(['einstellungen','betriebe','displays','lizenz','tse','personalmanagement','personalservice','dienstplan','zeiterfassung','stunden']);
  const originalFetch=window.fetch.bind(window);
- window.fetch=(input,init={})=>{const url=new URL(typeof input==='string'?input:input.url,location.href);if(url.origin===location.origin&&url.pathname.startsWith('/api/v1/')&&unlockToken&&(!ownerAppUntil||appGrantActive())){const headers=new Headers(init.headers||(typeof input!=='string'?input.headers:undefined));headers.set('x-personnel-unlock',unlockToken);init={...init,headers}}return originalFetch(input,init)};
- async function api(path,body,method){if(window.bnPosDiagnostics?.jsonRequest)return window.bnPosDiagnostics.jsonRequest('PERSONNEL','/api/v1/personnel'+path,{method:method||(body?'POST':'GET'),headers:{'content-type':'application/json',authorization:'Bearer '+auth()},...(body?{body:JSON.stringify(body)}:{})});const res=await fetch('/api/v1/personnel'+path,{method:method||(body?'POST':'GET'),headers:{'content-type':'application/json',authorization:'Bearer '+auth()},...(body?{body:JSON.stringify(body)}:{})});const j=await res.json();if(!res.ok){const error=Error(j.error||'Fehler');error.status=res.status;throw error}return j}
+ window.fetch=(input,init={})=>{
+  const url=new URL(typeof input==='string'?input:input.url,location.href);
+  if(url.origin===location.origin&&url.pathname.startsWith('/api/v1/')&&grantActive()){
+   const headers=new Headers(init.headers||(typeof input!=='string'?input.headers:undefined));
+   if(!headers.has('x-personnel-unlock')&&headers.get('authorization')==='Bearer '+grantSession){headers.set('x-personnel-unlock',unlockToken);init={...init,headers}}
+  }
+  return originalFetch(input,init)
+ };
+ async function api(path,body,method,{session=auth(),grant}={}){
+  const headers={'content-type':'application/json',authorization:'Bearer '+session};
+  if(grant)headers['x-personnel-unlock']=grant;
+  const options={method:method||(body?'POST':'GET'),headers,...(body?{body:JSON.stringify(body)}:{})};
+  if(window.bnPosDiagnostics?.jsonRequest)return window.bnPosDiagnostics.jsonRequest('PERSONNEL','/api/v1/personnel'+path,options);
+  const res=await fetch('/api/v1/personnel'+path,options),j=await res.json();
+  if(!res.ok){const error=Error(j.error||'Fehler');error.status=res.status;throw error}return j
+ }
  const style=document.createElement('style');style.textContent='.personnel-home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}.personnel-home-tile{display:flex;align-items:center;gap:16px;text-align:left;padding:22px;border:1px solid #dce5ee;border-radius:14px;background:#fff;color:#10263c;cursor:pointer;min-height:110px}.personnel-home-tile:hover,.personnel-home-tile:focus-visible{border-color:#ff7628;background:#fffaf6}.personnel-home-tile svg{width:36px;height:36px;flex-shrink:0;fill:none;stroke:#e65e0d;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.personnel-home-tile strong{display:block;font-size:18px}.personnel-home-tile small{display:block;color:#587085;margin-top:7px;font-size:14px}.personnel-home-tile>span:last-child{margin-left:auto;font-size:24px}.personnel-home-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:#587085}.personnel-home-footer button{padding:12px}@media(max-width:600px){.personnel-home-grid{grid-template-columns:1fr;gap:10px}.personnel-home-tile{padding:18px;min-height:92px}}.personnel-overlay{position:fixed;inset:0;z-index:12000;background:#07182c88;display:grid;place-items:center;padding:16px}.personnel-dialog{background:white;color:#10263c;border-radius:16px;padding:22px;width:min(480px,100%);max-height:85vh;overflow:auto;box-sizing:border-box}.personnel-dialog form{display:grid;gap:12px}.personnel-dialog label{display:grid;gap:5px}.personnel-dialog input,.personnel-dialog select,.personnel-form input,.personnel-form select{padding:12px;font:inherit;min-width:0;box-sizing:border-box}.personnel-dialog button,.personnel-actions button{min-height:46px;padding:12px}.personnel-actions{display:flex;gap:10px;flex-wrap:wrap}.personnel-table{overflow:auto}.personnel-table table{width:100%;border-collapse:collapse}.personnel-table td,.personnel-table th{padding:10px;border-bottom:1px solid #e1e7ef;text-align:left}.personnel-form{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}#legalMenu summary{padding:12px;cursor:pointer;font-weight:700;font-size:13px}#legalMenu button{width:100%}';document.head.appendChild(style);
  function dialog(title){const overlay=document.createElement('div');overlay.className='personnel-overlay';overlay.innerHTML='<section class="personnel-dialog" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><div style="display:flex;justify-content:space-between;align-items:center"><h2>'+esc(title)+'</h2><button type="button" data-close aria-label="Schließen">×</button></div><div data-content></div><p role="status" data-message></p></section>';(document.querySelector('dialog[open]')||document.body).appendChild(overlay);const previous=document.activeElement;const close=()=>{overlay.querySelectorAll('input[type="password"]').forEach(input=>input.value='');overlay.remove();document.removeEventListener('keydown',keys);previous?.focus()};const keys=e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const focus=[...overlay.querySelectorAll('button,input,select')].filter(x=>!x.disabled);if(e.shiftKey&&document.activeElement===focus[0]){e.preventDefault();focus.at(-1)?.focus()}else if(!e.shiftKey&&document.activeElement===focus.at(-1)){e.preventDefault();focus[0]?.focus()}}};document.addEventListener('keydown',keys);overlay.querySelector('[data-close]').onclick=close;overlay.onclick=e=>{if(e.target===overlay)close()};return {overlay,content:overlay.querySelector('[data-content]'),message:overlay.querySelector('[data-message]'),close}}
- async function lock({expired=false}={}){unlockToken='';lastActivity=0;clearAppGrant();api('/lock',{}).catch(()=>{});if(administrativeViews.has(currentView)){if(currentView==='displays')window.clearDisplayPreviews?.();if(expired){const area=document.getElementById('moduleBody'),view=currentView;if(area){area.innerHTML='<p>Die Verwaltungsfreigabe ist abgelaufen. Bitte erneut freigeben.</p><button type="button" data-unlock>Erneut freigeben</button>';area.querySelector('[data-unlock]').onclick=()=>window.showModule(view)}}else await window.showModule('kasse')} }
- window.addEventListener('storage',e=>{if(e.key==='bringness-pos-token'||e.key===null){unlockToken='';lastActivity=0;clearAppGrant();}});
- window.personnelViewChanged=v=>{if(administrativeViews.has(currentView)&&!administrativeViews.has(v)&&!appGrantActive()){unlockToken='';clearAppGrant();api('/lock',{}).catch(()=>{})}currentView=v};
- let lastTouch=0;for(const event of ['pointerdown','keydown'])document.addEventListener(event,()=>{if(unlockToken){lastActivity=Date.now();if(lastActivity-lastTouch>30000){lastTouch=lastActivity;api('/touch',{}).catch(error=>{if(error.status===401||error.status===403)lock({expired:true})})}}});setInterval(()=>{if(unlockToken&&(ownerAppUntil?Date.now()>=ownerAppUntil:Date.now()-lastActivity>180000))lock({expired:true})},5000);
- window.ensurePersonnelAccess=async()=>{if(appGrantActive()||unlockToken&&!ownerAppUntil&&Date.now()-lastActivity<180000)return true;if(gate)return gate;if(ownerAppUntil){unlockToken='';clearAppGrant();}gate=(async()=>{let access;try{access=await api('/access')}catch(e){alert(e.message);return false}if(!access.canManage){alert('Dieser Bereich ist nur für die Restaurantverwaltung freigegeben.');return false}
+ function releaseLocalGrant(){
+  const session=grantSession,grant=unlockToken;clearLocalGrant();
+  // Automatic navigation/expiration only retires this grant, not every grant
+  // attached to the same login (another POS tab or the installed owner app).
+  if(session&&grant&&auth()===session)void api('/release',{},'POST',{session,grant}).catch(()=>{});
+ }
+ function expireGrant(){
+  releaseLocalGrant();
+  if(administrativeViews.has(currentView)){
+   if(currentView==='displays')window.clearDisplayPreviews?.();
+   const area=document.getElementById('moduleBody'),view=currentView;
+   if(area){area.innerHTML='<p>Die Verwaltungsfreigabe ist abgelaufen. Bitte erneut freigeben.</p><button type="button" data-unlock>Erneut freigeben</button>';area.querySelector('[data-unlock]').onclick=()=>window.showModule(view)}
+  }
+ }
+ async function lock(){
+  const session=auth();clearLocalGrant();
+  // An explicit lock remains session-wide.
+  if(session){
+   const request=api('/lock',{},'POST',{session}).catch(()=>{});
+   locking=request;try{await request}finally{if(locking===request)locking=null;}
+  }
+  if(auth()===session&&administrativeViews.has(currentView)){if(currentView==='displays')window.clearDisplayPreviews?.();await window.showModule('kasse')}
+ }
+ window.addEventListener('storage',e=>{if(e.key==='bringness-pos-token'||e.key===null)clearLocalGrant()});
+ window.personnelViewChanged=v=>{if(administrativeViews.has(currentView)&&!administrativeViews.has(v)&&!appGrantActive())releaseLocalGrant();currentView=v};
+ async function verifyGrant(force=false){
+  if(!grantActive()){if(unlockToken)expireGrant();return false}
+  if(pendingTouch)return pendingTouch;
+  if(!force&&Date.now()-lastTouch<30000)return true;
+  const session=grantSession,grant=unlockToken,generation=grantGeneration;lastTouch=Date.now();
+  const same=()=>generation===grantGeneration&&auth()===session&&unlockToken===grant;
+  const request=api('/touch',{},'POST',{session,grant}).then(()=>same()&&grantActive()).catch(e=>{
+   if(!same())return false;
+   if([401,403].includes(e.status)){expireGrant();return false;}
+   throw e;
+  }).finally(()=>{if(pendingTouch===request)pendingTouch=null});
+  pendingTouch=request;return request;
+ }
+ function onActivity(){
+  if(!unlockToken)return;
+  if(!grantActive()){expireGrant();return;}
+  lastActivity=Date.now();void verifyGrant().catch(()=>{});
+ }
+ for(const event of ['pointerdown','keydown'])document.addEventListener(event,onActivity);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&unlockToken)void verifyGrant(true).catch(()=>{})});
+ setInterval(()=>{if(unlockToken&&!grantActive())expireGrant()},5000);
+ window.ensurePersonnelAccess=async()=>{
+  if(gate)return gate;
+  if(!ownerAppUntil&&grantActive())return true;
+  const session=auth();
+  gate=(async()=>{
+   if(!session)return false;
+   if(locking)await locking;
+   if(auth()!==session)return false;
+   if(appGrantActive()){try{if(await verifyGrant(true))return true;}catch(e){alert(e.message);return false}}
+   else if(unlockToken)releaseLocalGrant();
+   if(auth()!==session)return false;
+   let access;try{access=await api('/access',undefined,undefined,{session})}catch(e){alert(e.message);return false}
+   if(auth()!==session)return false;
+   if(!access.canManage){alert('Dieser Bereich ist nur für die Restaurantverwaltung freigegeben.');return false}
  if(installedOwnerApp()&&access.ownerAppEligible){
-  if(await restoreAppGrant())return true;
+  try{if(await restoreAppGrant(session))return true;}catch(e){alert(e.message);return false;}if(auth()!==session)return false;
   return new Promise(resolve=>{const d=dialog('Betreiber-App freigeben');d.content.innerHTML='<p>Einmal mit deinem Kontokennwort bestätigen. Danach ist auf diesem Gerät für bis zu 8 Stunden keine Verwaltungs-PIN nötig.</p><form autocomplete="off"><label>Kontokennwort<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label><button type="submit">Freigeben</button></form>';
    const close=d.close;d.close=()=>{close();resolve(false)};d.overlay.querySelector('[data-close]').onclick=d.close;d.overlay.onclick=e=>{if(e.target===d.overlay)d.close()};d.overlay.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();d.close()}});
-   d.content.querySelector('form').onsubmit=async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');if(button.disabled)return;button.disabled=true;try{rememberAppGrant(await api('/owner-app-unlock',formValues(e.currentTarget)));close();resolve(true);}catch(err){d.message.textContent=err.message;button.disabled=false;}};d.content.querySelector('input')?.focus();});
+   d.content.querySelector('form').onsubmit=async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');if(button.disabled)return;button.disabled=true;try{rememberGrant(await api('/owner-app-unlock',formValues(e.currentTarget),'POST',{session}),session,true);close();resolve(true);}catch(err){d.message.textContent=err.message;button.disabled=false;}};d.content.querySelector('input')?.focus();});
  }
- return new Promise(resolve=>{const d=dialog(access.configured?'Verwaltungs-PIN':'Verwaltungs-PIN einrichten');d.content.innerHTML='<p>'+(!access.configured?'Bestätige dein Kontokennwort und lege deine eigene Verwaltungs-PIN fest.':'Gib deine persönliche Verwaltungs-PIN ein.')+'</p><form autocomplete="off">'+(!access.configured?'<label>Kontokennwort<input name="password" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore="true" required></label>':'')+'<label>'+(!access.configured?'Neue PIN':'PIN')+'<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" required autocomplete="one-time-code" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false"></label><button type="submit">Freigeben</button></form>'+(access.configured?'<button type="button" data-reset title="PIN mit Kontokennwort neu setzen">PIN vergessen?</button>':'');const close=d.close;d.close=()=>{close();resolve(false)};d.overlay.querySelector('[data-close]').onclick=d.close;d.overlay.onclick=e=>{if(e.target===d.overlay)d.close()};d.overlay.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();d.close()}});d.content.querySelector('[data-reset]')?.addEventListener('click',()=>{d.close();gate=null;const oldApi=access;oldApi.configured=false;resetPin().catch(e=>alert(e.message))});d.content.querySelector('form').onsubmit=async e=>{e.preventDefault();const submit=e.currentTarget.querySelector('button');submit.disabled=true;try{const b=formValues(e.currentTarget),j=await api(access.configured?'/unlock':'/setup',b);unlockToken=j.unlockToken;lastActivity=Date.now();close();resolve(true)}catch(err){d.message.textContent=err.message;submit.disabled=false}};d.content.querySelector('input')?.focus()})})();try{return await gate}finally{gate=null}};
- async function resetPin(){const d=dialog('Verwaltungs-PIN neu setzen');d.content.innerHTML='<form autocomplete="off"><label>Kontokennwort<input name="password" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore="true" required></label><label>Neue PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6,8}" maxlength="8" required autocomplete="one-time-code" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false"></label><button>PIN speichern</button></form>';d.content.querySelector('form').onsubmit=async e=>{e.preventDefault();try{const j=await api('/setup',formValues(e.currentTarget));unlockToken=j.unlockToken;lastActivity=Date.now();d.close();await window.showModule('personalmanagement')}catch(err){d.message.textContent=err.message}}}
+ return new Promise(resolve=>{const d=dialog(access.configured?'Verwaltungs-PIN':'Verwaltungs-PIN einrichten');d.content.innerHTML='<p>'+(!access.configured?'Bestätige dein Kontokennwort und lege deine eigene Verwaltungs-PIN fest.':'Gib deine persönliche Verwaltungs-PIN ein.')+'</p><form autocomplete="off">'+(!access.configured?'<label>Kontokennwort<input name="password" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore="true" required></label>':'')+'<label>'+(!access.configured?'Neue PIN':'PIN')+'<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" required autocomplete="one-time-code" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false"></label><button type="submit">Freigeben</button></form>'+(access.configured?'<button type="button" data-reset title="PIN mit Kontokennwort neu setzen">PIN vergessen?</button>':'');const close=d.close;d.close=()=>{close();resolve(false)};d.overlay.querySelector('[data-close]').onclick=d.close;d.overlay.onclick=e=>{if(e.target===d.overlay)d.close()};d.overlay.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();d.close()}});d.content.querySelector('[data-reset]')?.addEventListener('click',()=>{d.close();gate=null;const oldApi=access;oldApi.configured=false;resetPin().catch(e=>alert(e.message))});d.content.querySelector('form').onsubmit=async e=>{e.preventDefault();const submit=e.currentTarget.querySelector('button');submit.disabled=true;try{const b=formValues(e.currentTarget),j=await api(access.configured?'/unlock':'/setup',b,'POST',{session});rememberGrant(j,session);close();resolve(true)}catch(err){d.message.textContent=err.message;submit.disabled=false}};d.content.querySelector('input')?.focus()})})();try{return await gate}finally{gate=null}};
+ async function resetPin(){const session=auth();const d=dialog('Verwaltungs-PIN neu setzen');d.content.innerHTML='<form autocomplete="off"><label>Kontokennwort<input name="password" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore="true" required></label><label>Neue PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6,8}" maxlength="8" required autocomplete="one-time-code" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false"></label><button>PIN speichern</button></form>';d.content.querySelector('form').onsubmit=async e=>{e.preventDefault();try{const j=await api('/setup',formValues(e.currentTarget),'POST',{session});rememberGrant(j,session);d.close();await window.showModule('personalmanagement')}catch(err){d.message.textContent=err.message}}}
  function formValues(form){const values=Object.fromEntries(new FormData(form));form.querySelectorAll('input[type="password"]').forEach(input=>input.value='');return values}
  const labels={start:'Arbeitsbeginn',pause:'Pause beginnen',resume:'Pause beenden',end:'Arbeitsende'},states={off:'Nicht im Dienst',working:'Bei der Arbeit',paused:'In Pause'};
  document.getElementById('personnelBtn').onclick=async()=>{if(!rid()||!auth()){alert('Bitte zuerst einen Betrieb anmelden und auswählen.');return}const d=dialog('Stempeluhr'),restaurantId=rid();try{const j=await api('/people?restaurantId='+encodeURIComponent(restaurantId));d.content.innerHTML='<p>PIN bestätigen: Dienst beginnen oder einen laufenden Dienst beenden. Während einer Pause werden keine neuen Tischaufträge freigegeben.</p><form autocomplete="off"><label>Name<select name="employeeId" required><option value="">Mitarbeiter wählen</option>'+j.people.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.display_name)+'</option>').join('')+'</select></label><label>Persönliche PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" required autocomplete="one-time-code" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false"></label><label>Was möchtest du buchen?<select name="action"><option value="toggle">Dienst beginnen oder beenden</option><option value="pause">Pause beginnen</option><option value="resume">Pause beenden</option></select></label><button>PIN bestätigen</button></form>';d.content.querySelector('select').focus();let requestId=crypto.randomUUID(),busy=false;d.content.querySelector('form').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const form=e.currentTarget,submit=form.querySelector('button'),b={restaurantId,...formValues(form),requestId};submit.disabled=true;try{const status=await api('/clock',b);b.pin='';d.content.innerHTML='<p><b>'+esc(j.people.find(p=>p.id===b.employeeId)?.display_name)+'</b> · '+states[status.state]+'</p>';d.message.textContent=status.state==='off'?'Dienst beendet. Zeiterfassung gestoppt; keine neuen Tischaufträge aufs Handy.':'Buchung gespeichert.';if(status.openTables?.length)d.content.innerHTML+='<p>Offene Tische an die Leitung oder einen anderen Mitarbeiter übergeben: '+status.openTables.map(t=>esc(t.name)).join(', ')+'. Bestellungen bleiben erhalten.</p>';}catch(err){d.message.textContent=err.message;submit.disabled=false;busy=false;/* A retry of an uncertain network result keeps the same booking ID. */}};d.content.querySelector('form').oninput=()=>{if(!busy)requestId=crypto.randomUUID()};}catch(err){d.message.textContent=err.message}};

@@ -58,6 +58,11 @@ export function createPersonnel(pool){
   await audit(pool,u,'personnel.owner_app.unlocked',u.id,{});
   return send(res,200,{unlockToken:raw,expiresAt:result.rows[0].expires_at});
  }
+ if(route==='/release'&&req.method==='POST'){
+  const raw=String(req.headers['x-personnel-unlock']||'');
+  if(raw)await pool.query('DELETE FROM personnel_unlocks WHERE token_hash=$1 AND session_hash=$2 AND user_id=$3',[digest(raw),u.session_hash,u.id]);
+  return send(res,200,{ok:true});
+ }
  if(route==='/lock'&&req.method==='POST'){await pool.query('DELETE FROM personnel_unlocks WHERE session_hash=$1',[u.session_hash]);return send(res,200,{ok:true})}
  if((route==='/setup'||route==='/unlock')&&req.method==='POST'){
   if(!['owner','admin'].includes(u.role))fail('Keine Verwaltungsberechtigung',403);const key='admin:'+u.id;await attempt(key);
