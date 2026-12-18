@@ -32,7 +32,7 @@ export async function migrateDeliveryOrderPush(pool){
    SELECT NEW.pos_order_id,p.endpoint FROM delivery_push_subscriptions p
    JOIN sessions s ON s.token_hash=p.token_hash AND s.expires_at>now()
    JOIN users u ON u.id=s.user_id AND u.company_id=NEW.company_id AND u.status='active'
-   AND u.role IN ('owner','admin','manager') AND NOT coalesce(u.must_change_password,false)
+   AND u.role='owner' AND NOT coalesce(u.must_change_password,false)
    JOIN restaurants r ON r.id=p.restaurant_id AND r.company_id=u.company_id
    JOIN orders o ON o.id=NEW.pos_order_id AND o.restaurant_id=r.id AND o.source='shop_delivery_live' AND o.status='paid'
    WHERE p.restaurant_id=NEW.restaurant_id ON CONFLICT DO NOTHING;
@@ -44,7 +44,7 @@ export async function migrateDeliveryOrderPush(pool){
 }
 const eligible=`FROM delivery_order_push p JOIN delivery_push_subscriptions d ON d.endpoint=p.endpoint
  JOIN sessions s ON s.token_hash=d.token_hash AND s.expires_at>now()
- JOIN users u ON u.id=s.user_id AND u.status='active' AND u.role IN ('owner','admin','manager') AND NOT coalesce(u.must_change_password,false)
+ JOIN users u ON u.id=s.user_id AND u.status='active' AND u.role='owner' AND NOT coalesce(u.must_change_password,false)
  JOIN restaurants r ON r.id=d.restaurant_id AND r.company_id=u.company_id
  JOIN orders o ON o.id=p.order_id AND o.restaurant_id=r.id AND o.source='shop_delivery_live' AND o.status='paid' AND o.qr_ready_at IS NULL AND o.pickup_collected_at IS NULL
  JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=r.company_id AND i.state='paid'`;
@@ -55,7 +55,7 @@ export function createDeliveryOrderPush(pool,{env=process.env,enabled=true,send=
   busy=true;
   try{
    await pool.query("DELETE FROM delivery_order_push WHERE created_at<now()-interval '1 day'");
-   await pool.query("DELETE FROM delivery_push_subscriptions d WHERE NOT EXISTS (SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id JOIN restaurants r ON r.id=d.restaurant_id AND r.company_id=u.company_id WHERE s.token_hash=d.token_hash AND s.expires_at>now() AND u.status='active' AND u.role IN ('owner','admin','manager') AND NOT coalesce(u.must_change_password,false))");
+   await pool.query("DELETE FROM delivery_push_subscriptions d WHERE NOT EXISTS (SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id JOIN restaurants r ON r.id=d.restaurant_id AND r.company_id=u.company_id WHERE s.token_hash=d.token_hash AND s.expires_at>now() AND u.status='active' AND u.role='owner' AND NOT coalesce(u.must_change_password,false))");
    const rows=(await pool.query(`SELECT p.order_id,p.endpoint ${eligible} WHERE p.state='pending' AND p.next_at<=now() AND p.created_at>now()-interval '15 minutes' ORDER BY p.next_at LIMIT 20`)).rows;
    for(const row of rows){
     const claim=(await pool.query(`UPDATE delivery_order_push SET attempts=attempts+1,next_at=now()+interval '60 seconds'
@@ -84,15 +84,17 @@ export function createDeliveryOrderPush(pool,{env=process.env,enabled=true,send=
   if(req.method!=='GET'&&!['https://bringness.de','https://bringness-pos.de'].includes(req.headers.origin))return reply(403,{error:'Ungültiger Ursprung.'});
   try{
    const hash=sessionHash(token);
-   const actor=(await pool.query("SELECT u.company_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active' AND u.role IN ('owner','admin','manager') AND NOT coalesce(u.must_change_password,false)",[hash])).rows[0];
+   const actor=(await pool.query("SELECT u.company_id,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active' AND u.role IN ('owner','admin','manager') AND NOT coalesce(u.must_change_password,false)",[hash])).rows[0];
    if(!actor)return reply(403,{error:'Kein Zugriff auf Lieferbestellungen.'});
+   const badgeOnly=req.method==='GET'&&url.searchParams.has('restaurantId');
+   if(!badgeOnly&&actor.role!=='owner')return reply(403,{error:'Die mobile Liefer-App ist nur für Betriebsinhaber verfügbar.'});
    if(req.method==='GET'){
     const restaurants=(await pool.query('SELECT id,name FROM restaurants WHERE company_id=$1 ORDER BY name,id',[actor.company_id])).rows;
     const rid=url.searchParams.get('restaurantId');
     if(rid&&!restaurants.some(r=>r.id===rid))return reply(404,{error:'Betrieb nicht gefunden.'});
     const pending=rid?(await pool.query(`SELECT o.id FROM orders o JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=$2 AND i.state='paid'
       WHERE o.restaurant_id=$1 AND o.source='shop_delivery_live' AND o.status='paid' AND o.qr_ready_at IS NULL AND o.pickup_collected_at IS NULL ORDER BY o.created_at DESC LIMIT 200`,[rid,actor.company_id])).rows:[];
-    return reply(200,{restaurants,pending:pending.map(r=>r.id),publicKey:enabled?env.VAPID_PUBLIC_KEY||null:null});
+    return reply(200,{restaurants,pending:pending.map(r=>r.id),publicKey:!badgeOnly&&enabled?env.VAPID_PUBLIC_KEY||null:null});
    }
    const input=await readJsonObject(req,{maxBytes:4096});
    if(req.method==='DELETE'){
@@ -107,7 +109,7 @@ export function createDeliveryOrderPush(pool,{env=process.env,enabled=true,send=
     await db.query('BEGIN');
     const allowed=(await db.query(`SELECT r.id FROM restaurants r JOIN users u ON u.company_id=r.company_id
      JOIN sessions s ON s.user_id=u.id WHERE r.id=$1 AND s.token_hash=$2 AND s.expires_at>now()
-     AND u.status='active' AND u.role IN ('owner','admin','manager') AND NOT coalesce(u.must_change_password,false) FOR SHARE OF r,u,s`,[input.restaurantId,hash])).rows[0];
+     AND u.status='active' AND u.role='owner' AND NOT coalesce(u.must_change_password,false) FOR SHARE OF r,u,s`,[input.restaurantId,hash])).rows[0];
     if(!allowed){await db.query('ROLLBACK');return reply(404,{error:'Betrieb nicht gefunden.'});}
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[sub.endpoint]);
     const previous=(await db.query('SELECT restaurant_id,token_hash,subscription FROM delivery_push_subscriptions WHERE endpoint=$1 FOR UPDATE',[sub.endpoint])).rows[0];
