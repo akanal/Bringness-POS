@@ -108,3 +108,60 @@ console.log('Stock/trade diagnostics passed: uncertain count replay, stock polli
   }
  }finally{w.close();}
 }
+
+{
+ const {w,el}=fixture();try{
+  const owner='test-owner-session',saved='a'.repeat(64),fresh='b'.repeat(64),next='c'.repeat(64),expiry=new Date(Date.now()+3600000).toISOString();
+  const area=w.document.createElement('div');area.id='moduleBody';w.document.body.append(area);
+  w.localStorage.setItem('bringness-pos-token',owner);w.sessionStorage.setItem('bringness-owner-app-admin',JSON.stringify({unlockToken:saved,expiresAt:expiry}));
+  w.matchMedia=()=>({matches:true});w.alert=()=>assert.fail('Unexpected alert');
+  const calls=[];let resolveRestore,restoring=true,wrong=true,revoked=false;
+  const response=(status,body)=>({ok:status<400,status,json:async()=>body});
+  w.fetch=async(path,options={})=>{
+   const grant=new w.Headers(options.headers).get('x-personnel-unlock');calls.push({path,grant});
+   if(path==='/api/v1/personnel/access')return response(200,{configured:true,canManage:true,ownerAppEligible:true});
+   if(path==='/api/v1/personnel/touch'){
+    if(restoring){restoring=false;return new Promise(resolve=>{resolveRestore=resolve;});}
+    return revoked?response(403,{error:'Verwaltungs-PIN erforderlich'}):response(200,{ok:true});
+   }
+   if(path==='/api/v1/personnel/owner-app-unlock')return wrong?response(403,{error:'Kontokennwort stimmt nicht'}):response(200,{unlockToken:revoked?next:fresh,expiresAt:expiry});
+   return response(200,{ok:true});
+  };
+  w.eval(read('apps/web/public/pos/personnel.js'));
+  const opening=w.ensurePersonnelAccess();await tick();assert(resolveRestore);
+  await w.fetch('/api/v1/billing/profile',{headers:{authorization:'Bearer '+owner}});
+  assert.equal(calls.at(-1).grant,null,'unverified restored token must never reach another API');
+  resolveRestore(response(403,{error:'Verwaltungs-PIN erforderlich'}));await tick();
+  const submit=async password=>{const form=w.document.querySelector('.personnel-dialog form');assert(form);form.querySelector('input').value=password;form.dispatchEvent(new w.Event('submit',{cancelable:true}));await tick();};
+  assert.equal(el('posDiagnostic'),null,'expired saved grant is normal renewal, not a global fault');
+  await submit('incorrect');assert.match(w.document.querySelector('.personnel-dialog [data-message]').textContent,/Kontokennwort stimmt nicht/);
+  assert.equal(el('posDiagnostic'),null,'incorrect password belongs to its own dialog');
+  wrong=false;await submit('synthetic');assert.equal(await opening,true);
+  assert.equal(JSON.parse(w.sessionStorage.getItem('bringness-owner-app-admin')).unlockToken,fresh);
+  assert.equal(el('posDiagnostic'),null);
+  w.personnelViewChanged('einstellungen');w.personnelViewChanged('kasse');
+  assert(!calls.some(c=>c.path.endsWith('/lock')||c.path.endsWith('/release')));
+  assert.equal(await w.ensurePersonnelAccess(),true);
+  w.personnelViewChanged('einstellungen');revoked=true;
+  const reopened=w.ensurePersonnelAccess();await tick();
+  assert.equal(el('posDiagnostic'),null);assert.match(el('moduleBody').textContent,/erneut freigeben/i);
+  assert(calls.some(c=>c.path.endsWith('/release')&&c.grant===fresh));await submit('synthetic');assert.equal(await reopened,true);
+  assert.equal(JSON.parse(w.sessionStorage.getItem('bringness-owner-app-admin')).unlockToken,next);
+  // Real authorization failures elsewhere remain visible, with only allowlisted operation and status.
+  w.fetch=async()=>response(403,{error:'Keine Berechtigung'});
+  await assert.rejects(w.bnPosDiagnostics.jsonRequest('PERSONNEL','/api/v1/personnel/employees?restaurantId=private-id'),/POS-PERSONNEL-ACCESS/);
+  assert.match(el('posDiagnostic').textContent,/Aufruf: \/employees/);assert.match(el('posDiagnostic').textContent,/HTTP 403/);assert(!el('posDiagnostic').textContent.includes('private-id'));
+ }finally{w.close();}
+}
+{
+ const {w}=fixture();try{
+  w.localStorage.setItem('bringness-pos-token','test-owner');w.matchMedia=()=>({matches:false});w.alert=()=>assert.fail('Unexpected alert');
+  const calls=[],pinGrant='d'.repeat(64);
+  w.fetch=async(path,options={})=>{calls.push({path,grant:new w.Headers(options.headers).get('x-personnel-unlock')});return {ok:true,status:200,json:async()=>path.endsWith('/access')?{configured:true,canManage:true,ownerAppEligible:true}:path.endsWith('/unlock')?{unlockToken:pinGrant}:{ok:true}};};
+  w.eval(read('apps/web/public/pos/personnel.js'));const opening=w.ensurePersonnelAccess();await tick();
+  const form=w.document.querySelector('.personnel-dialog form');assert(form);form.querySelector('input').value='123456';form.dispatchEvent(new w.Event('submit',{cancelable:true}));assert.equal(await opening,true);
+  w.personnelViewChanged('einstellungen');w.personnelViewChanged('kasse');await tick();
+  assert(calls.some(c=>c.path.endsWith('/release')&&c.grant===pinGrant));assert(!calls.some(c=>c.path.endsWith('/lock')));
+ }finally{w.close();}
+}
+console.log('Personnel access recovery passed: no unverified token leakage, expired/revoked grant recovery, password feedback, isolated automatic release and safe actionable diagnostics.');

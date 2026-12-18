@@ -17,6 +17,13 @@ assert.equal((await call('/personnel/touch',{},'owner',appGrant.unlockToken)).st
 assert.deepEqual((await query('SELECT expires_at FROM personnel_unlocks WHERE token_hash=$1',[hash(appGrant.unlockToken)])).rows[0].expires_at,appExpiry);
 await query("UPDATE personnel_unlocks SET expires_at=now()-interval '1 second' WHERE token_hash=$1",[hash(appGrant.unlockToken)]);
 assert.equal((await call('/personnel/touch',{},'owner',appGrant.unlockToken)).status,403);
+// Automatic release must not revoke a separate app/window grant linked to the same login.
+const firstGrant=await call('/personnel/owner-app-unlock',{password:'AccountPass!'},'owner'),secondGrant=await call('/personnel/owner-app-unlock',{password:'AccountPass!'},'owner');
+assert.equal((await call('/personnel/release',{},'other',firstGrant.unlockToken)).status,200);
+assert.equal((await call('/personnel/touch',{},'owner',firstGrant.unlockToken)).status,200);
+assert.equal((await call('/personnel/release',{},'owner',firstGrant.unlockToken)).status,200);
+assert.equal((await call('/personnel/touch',{},'owner',firstGrant.unlockToken)).status,403);
+assert.equal((await call('/personnel/touch',{},'owner',secondGrant.unlockToken)).status,200);
 const lockGrant=await call('/personnel/owner-app-unlock',{password:'AccountPass!'},'owner');
 await call('/personnel/lock',{});assert.equal((await call('/personnel/touch',{},'owner',lockGrant.unlockToken)).status,403);
 let unlocked=await call('/personnel/setup',{password:'AccountPass!',pin:'123456'});assert.equal(unlocked.status,200);const key=unlocked.unlockToken;assert.equal((await call('/billing/profile',{},'owner',key)).handled,false);assert.equal((await call('/billing/profile',{},'other',key)).status,403);
