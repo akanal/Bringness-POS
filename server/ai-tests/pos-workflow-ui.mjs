@@ -46,3 +46,49 @@ for(const role of ['owner','manager','waiter','customer']){
   if(group){assert.equal(group.querySelector('summary').textContent,'Apps');assert.match(group.querySelector('a').href,/\/pos\/lieferapp\/index.html$/);w.bnGroupPosSettings(w.document.getElementById('moduleBody'));await tick();assert.equal(w.document.querySelectorAll('[data-settings-section=apps]').length,1);}
  }finally{w.close()}
 }
+
+// Invitations use the existing role-specific server routes and never the owner's password.
+for(const role of ['driver','waiter']){
+ const w=new JSDOM('<body data-pos-view="einstellungen"><select id="restaurant"><option value="shop">Test</option></select><div id="moduleBody"></div></body>',{url:'https://pos.test/pos/',runScripts:'outside-only'}).window;
+ try{
+  w.localStorage.setItem('bringness-pos-token','fixture');let release;const requests=[];
+  w.fetch=async(path,options)=>{
+   if(!options?.method)return {ok:true,json:async()=>({restaurants:[{id:'shop'}]})};
+   requests.push({path,options});return new Promise(resolve=>release=()=>resolve({ok:true,status:201,json:async()=>({mailStatus:'queued'})}));
+  };
+  w.eval(read('settings-groups.js'));w.bnGroupPosSettings(w.document.getElementById('moduleBody'));await tick();
+  const form=w.document.querySelector('[data-app-invitation="'+role+'"]');assert(form);
+  form.elements.email.value='person@example.test';if(role==='driver')form.elements.name.value='Test Fahrer';
+  const first=form.onsubmit({preventDefault(){}});await form.onsubmit({preventDefault(){}});assert.equal(requests.length,1);
+  assert.equal(requests[0].path,role==='driver'?'/api/v1/driver/invite':'/api/v1/waiters');
+  assert.deepEqual(JSON.parse(requests[0].options.body),{restaurantId:'shop',email:'person@example.test',...(role==='driver'?{name:'Test Fahrer'}:{})});
+  release();await first;assert.match(form.textContent,/für den E-Mail-Versand gespeichert/);assert.match(form.textContent,/48 Stunden/);assert.equal(form.elements.email.value,'');
+  // An unconfirmed write is not automatically repeated or presented as sent.
+  w.fetch=async()=>{throw new w.TypeError('offline')};form.elements.email.value='other@example.test';if(role==='driver')form.elements.name.value='Test Fahrer';
+  await form.onsubmit({preventDefault(){}});assert.match(form.textContent,/Versandstatus unklar/);assert(form.querySelector('button').disabled);
+ }finally{w.close()}
+}
+{
+ const w=new JSDOM('<body data-pos-view="einstellungen"><select id="restaurant"><option value="shop">Test</option><option value="other">Andere</option></select><div id="moduleBody"></div></body>',{url:'https://pos.test/pos/',runScripts:'outside-only'}).window;
+ try{
+  w.localStorage.setItem('bringness-pos-token','fixture');let release;
+  w.fetch=async(path,options)=>options?.method?new Promise(resolve=>release=()=>resolve({ok:true,status:201,json:async()=>({})})):({ok:true,json:async()=>({restaurants:[{id:'shop'},{id:'other'}]})});
+  w.eval(read('settings-groups.js'));w.bnGroupPosSettings(w.document.getElementById('moduleBody'));await tick();
+  const form=w.document.querySelector('[data-app-invitation=waiter]');form.elements.email.value='person@example.test';const pending=form.onsubmit({preventDefault(){}});
+  w.document.getElementById('restaurant').value='other';release();await pending;assert.equal(w.document.querySelector('[data-settings-section=apps]'),null);
+ }finally{w.close()}
+}
+// A direct owner-app entry stays on that page; sign-in offers a fixed return path.
+for(const signedIn of [true,false]){
+ const w=new JSDOM(read('lieferapp/index.html'),{url:'https://pos.test/pos/lieferapp/index.html',runScripts:'outside-only'}).window;
+ try{
+  if(signedIn)w.localStorage.setItem('bringness-pos-token','fixture');
+  w.fetch=async path=>({ok:true,json:async()=>String(path).endsWith('delivery-push')?{publicKey:null,restaurants:[{id:'shop',name:'Test'}]}:{orders:[]}});
+  w.eval(read('lieferapp/app.js'));await tick();await tick();
+  assert.equal(w.location.pathname,'/pos/lieferapp/index.html');
+  assert.equal(w.document.getElementById('controls').hidden,!signedIn);
+  if(signedIn){assert.match(w.document.querySelector('[data-pos-view=kasse]').href,/restaurantId=shop/);assert.equal(w.document.getElementById('enable').disabled,true);}
+  else assert.equal(w.document.getElementById('login').getAttribute('href'),'/pos/?returnTo=owner-app');
+ }finally{w.close()}
+}
+console.log('Apps passed: owner page stays open, fixed login return, role-bound email invitations, duplicate guards, queued/uncertain status and stale-business isolation.');

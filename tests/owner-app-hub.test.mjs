@@ -7,6 +7,7 @@ const source=path=>readFileSync(new URL(path,root),'utf8');
 class Element{
  constructor(tag='div'){this.tagName=tag;this.children=[];this.dataset={};this.hidden=false;this.value='';this.isConnected=true;}
  append(...nodes){this.children.push(...nodes);if(this.tagName==='select'&&!this.value)this.value=nodes[0]?.value||'';}
+ setAttribute(name,value){this[name]=value;}
  replaceChildren(...nodes){this.children=[...nodes];}
  remove(){this.isConnected=false;}
 }
@@ -60,17 +61,17 @@ test('POS entry honors only known views and retains the existing licence gate',a
  assert.deepEqual((await entry('arbitrary')).views,['kasse']);assert.deepEqual((await entry('belege',false)).views,['lizenz']);
 });
 
-test('normal and installed owner app starts in cash only after owner authorization',async()=>{
+test('normal and installed owner app stays on its authorized overview without bouncing through cash',async()=>{
  const normal=await mobile({entry:''});
- assert.deepEqual(normal.redirects,['/pos/?view=kasse&restaurantId=b&ownerApp=1']);
- assert.ok(!normal.calls.some(p=>p.includes('delivery-app/orders')));
+ assert.deepEqual(normal.redirects,[]);assert.equal(normal.nodes.controls.hidden,false);
+ assert.ok(normal.calls.some(p=>p.includes('delivery-app/orders')));
  const denied=await mobile({entry:'',denied:true});assert.deepEqual(denied.redirects,[]);assert.equal(denied.nodes.login.hidden,false);
  const empty=await mobile({entry:'',restaurants:[]});assert.deepEqual(empty.redirects,[]);
  assert.deepEqual((await mobile({entry:'install=1'})).redirects,[]);
  assert.deepEqual((await mobile({entry:'view=lieferungen'})).redirects,[]);
- assert.deepEqual((await mobile({entry:'',requested:'foreign',saved:'foreign'})).redirects,['/pos/?view=kasse&restaurantId=a&ownerApp=1']);
+ assert.deepEqual((await mobile({entry:'',requested:'foreign',saved:'foreign'})).redirects,[]);
 });
-test('notification opens delivery overview while normal app launch opens cash',()=>{
+test('notification and normal app entry retain the owner app overview',()=>{
  const sw=source('apps/web/public/pos/lieferapp/sw.js');assert.equal(sw.match(/index.html\?view=lieferungen/g)?.length,2);
  const manifest=JSON.parse(source('apps/web/public/pos/lieferapp/manifest.webmanifest'));
  assert.equal(manifest.id,'/pos/lieferapp/index.html');assert.equal(manifest.start_url,'/pos/lieferapp/index.html');assert.equal(manifest.scope,'/pos/');

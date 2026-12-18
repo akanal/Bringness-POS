@@ -1,5 +1,11 @@
 # Bringness project continuity
 
+## Apps: Betreiber-Einstieg und Einladungen — 18.12.2026
+- Aktueller Eigentümerauftrag: Betreiber-App darf beim Öffnen nicht zur Kasse/Passwortabfrage zurückspringen. Erzwungenen Kassensprung entfernt, geschützte Übersicht mit explizitem Kassenlink erhalten; POS-Anmeldung mit festem Rückweg zur Betreiber-App. Konkreten Sitzungsverlust auf dem Nutzergerät nicht als unabhängig reproduziert behaupten.
+- Einstellungen → Apps: Kellner direkt per E-Mail, Fahrer gemäß bestehender API mit Name/E-Mail einladen. Bestehende Rollen-/Betriebsprüfung, 48h-Einmallinks und Mailwarteschlange verwenden; keine Betreiberpasswörter versenden, keine SMTP-/Fahrerfreigaben umgehen. Warteschlangenannahme ist keine bestätigte Zustellung. Unklaren Versand nicht automatisch wiederholen; veraltete Betriebs-/Sitzungsantworten verwerfen.
+- Anleitung, Tests und Grenzen: docs/app-invitations-20261218.md. Windows/Offline bleiben gesperrt. Keine echten Personal-/Mail-/Finanzfixtures zur Abnahme.
+
+
 ## POS-Marktplätze: Kunden bei der Kontoeinrichtung begleiten — 18.12.2026
 - Neuer ausdrücklicher Eigentümerauftrag: POS-Marktplätze optimieren, Einrichtungslogik ergänzen und Kunden beim Eröffnen/Einrichten ihrer Plattformkonten helfen. Geführter Assistent mit getrennten Wegen für neue/vorhandene Konten, offizieller Registrierungshilfe, gespeichertem Fortschritt und konkretem nächsten Schritt. Details docs/pos-marketplace-setup-20261218.md.
 - Kundenangaben sind Selbstauskünfte. Plattformprüfung und technische Bringness-Freischaltung getrennt darstellen; kein Häkchen schaltet Verkauf oder Buchungen frei. Aktuelle Bestell-Leseprüfung an tatsächliche Verbindung binden, bei Berechtigungsablehnung entwerten.
