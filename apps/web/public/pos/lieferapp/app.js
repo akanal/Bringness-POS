@@ -5,7 +5,7 @@
  const session=token();
  const preference='bringness-owner-app-business';
  function rememberBusiness(){if(!authorized||!current())return;try{localStorage.setItem(preference,$('business').value);}catch{}updateNavigation();}
- function updateNavigation(){for(const link of document.querySelectorAll('[data-pos-view]')){const url=new URL('/pos/',location.origin);url.searchParams.set('view',link.dataset.posView);url.searchParams.set('restaurantId',$('business').value);link.href=url.pathname+url.search;}}
+ function updateNavigation(){for(const link of document.querySelectorAll('[data-pos-view]')){const url=new URL('/pos/',location.origin);url.searchParams.set('view',link.dataset.posView);url.searchParams.set('restaurantId',$('business').value);url.searchParams.set('ownerApp','1');link.href=url.pathname+url.search;}}
  const current=()=>session===token();
  async function api(path,method='GET',body){
   if(!session||!current())throw Error('Bitte neu anmelden.');

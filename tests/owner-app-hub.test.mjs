@@ -24,9 +24,9 @@ async function mobile({saved='b',requested='',restaurants=[{id:'a',name:'A'},{id
 test('mobile owner entry restores an authorized business and binds cash navigation',async()=>{
  const {nodes,links,calls,storage}=await mobile();
  assert.equal(nodes.business.value,'b');assert.ok(calls.some(p=>p.endsWith('restaurantId=b')));
- assert.equal(links[1].href,'/pos/?view=belege&restaurantId=b');
+ assert.equal(links[1].href,'/pos/?view=belege&restaurantId=b&ownerApp=1');
  nodes.business.value='a';nodes.business.onchange();await new Promise(r=>setImmediate(r));
- assert.equal(storage.get('bringness-owner-app-business'),'a');assert.ok(links.every(l=>l.href.endsWith('restaurantId=a')));
+ assert.equal(storage.get('bringness-owner-app-business'),'a');assert.ok(links.every(l=>new URL(l.href,'https://example.test').searchParams.get('restaurantId')==='a'));
  assert.ok([...storage.keys()].every(k=>!k.includes('synthetic-session')));
 });
 test('explicit authorized business wins; foreign or stale preferences do not',async()=>{
@@ -50,11 +50,12 @@ test('settings hub exposes the three existing role entry points only after owner
 test('POS entry honors only known views and retains the existing licence gate',async()=>{
  const src=source('apps/web/public/pos/app.js');
  const fn=src.slice(src.indexOf('async function load(preferredRestaurantId)'),src.indexOf('\nfunction render(preferredRestaurantId)'));
- async function entry(view,licensed=true){
+ async function entry(view,licensed=true,ownerApp=true){
   const views=[],businesses=[],nodes=new Map();const get=id=>{if(!nodes.has(id))nodes.set(id,{style:{},classList:{add(){},remove(){}}});return nodes.get(id);};
-  const context={token:'session',posLoadGeneration:0,posIdentitySession:null,posAvatarRevision:0,initialViewSelected:false,data:null,window:{bnPosAiPrices:{refresh(){}}},document:{body:{classList:{add(){},remove(){}}}},$:get,setPosUserAvatar(){},api:async path=>path==='/bootstrap'?{user:{id:'u',name:'Owner'},restaurants:[]}:path==='/profile'?{id:'u'}:{features:{pos_base:licensed}},render:id=>businesses.push(id),showModule:async v=>views.push(v),location:{href:'https://example.test/pos/?view='+view+'&restaurantId=b'},URL,history:{replaceState(){}},console};
+  const context={token:'session',posLoadGeneration:0,posIdentitySession:null,posAvatarRevision:0,initialViewSelected:false,data:null,window:{bnPosAiPrices:{refresh(){}}},document:{body:{classList:{add(){},remove(){}}}},$:get,setPosUserAvatar(){},api:async path=>path==='/bootstrap'?{user:{id:'u',name:'Owner'},restaurants:[]}:path==='/profile'?{id:'u'}:{features:{pos_base:licensed}},render:id=>businesses.push(id),showModule:async v=>views.push(v),location:{href:'https://example.test/pos/?view='+view+'&restaurantId=b'+(ownerApp?'&ownerApp=1':'')},URL,history:{replaceState(){}},console};
   vm.runInNewContext(fn+';globalThis.run=load;',context);assert.equal(await context.run(),true);return {views,businesses};
  }
  assert.deepEqual((await entry('belege')).views,['belege']);assert.deepEqual((await entry('belege')).businesses,['b']);
+ assert.deepEqual((await entry('einstellungen',true,false)).views,['kasse']);
  assert.deepEqual((await entry('arbitrary')).views,['kasse']);assert.deepEqual((await entry('belege',false)).views,['lizenz']);
 });
