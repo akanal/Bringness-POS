@@ -32,7 +32,7 @@ const fingerprint=input=>createHash('sha256').update(JSON.stringify(input)).dige
 export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
  async function tx(fn){const db=await pool.connect();try{await db.query('BEGIN');await db.query("SET LOCAL statement_timeout='10s'");const value=await fn(db);await db.query('COMMIT');return value;}catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}}
  async function load(id){if(!deliveryUuid(id))throw deliveryError(400,'Bestellkennung ist ungültig.');return (await pool.query('SELECT * FROM delivery_checkout_intents WHERE id=$1',[id])).rows[0];}
- function view(row){return {intentId:row.id,status:row.state,checkoutUrl:['open','pending','authorized'].includes(row.state)?row.checkout_url:null,orderId:row.pos_order_id,mode:row.quote.mode};}
+ function view(row){return {intentId:row.id,status:row.state,checkoutUrl:row.state==='open'&&safeCheckoutUrl(row.checkout_url)?row.checkout_url:null,orderId:row.pos_order_id,mode:row.quote.mode};}
  async function reserve(email,raw){
   const input=deliveryCheckoutInput(raw),hash=fingerprint(input);
   return tx(async db=>{
@@ -92,6 +92,10 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
     await recordAdjustments(db,receipt.id,proof.paymentId,proof.adjustments,q.mode==='delivery'?{restaurantId:row.restaurant_id,orderId:id}:null);
     return (await db.query("UPDATE delivery_checkout_intents SET state='review',adjustment=$2 WHERE id=$1 RETURNING *",[id,proof.adjustments])).rows[0];
    }
+   // Concurrent provider reads can finish out of order. Never reopen a checkout
+   // after processing starts or discard an authorization on a stale read.
+   if(proof.status==='open'&&['pending','authorized'].includes(row.state))return row;
+   if(proof.status==='pending'&&row.state==='authorized')return row;
    if(row.state==='paid')return row;
    if(['failed','expired','canceled','review'].includes(row.state)){
     if(row.state!=='review'&&proof.status==='paid')throw Object.assign(deliveryError(409,'Widersprüchliche Zahlungsbestätigung. Bitte abgleichen.'),{code:'DELIVERY_PAYMENT_CONFLICT'});
@@ -126,7 +130,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
    }
    return (await db.query(`UPDATE delivery_checkout_intents SET provider_payment_id=$2,state=$3,checkout_url=$4,
     paid_at=$5,pos_order_id=$6,next_check_at=clock_timestamp()+interval '30 seconds' WHERE id=$1 RETURNING *`,
-    [id,proof.paymentId,proof.status,proof.checkoutUrl,proof.status==='paid'?proof.paidAt:null,proof.status==='paid'?id:null])).rows[0];
+    [id,proof.paymentId,proof.status,proof.status==='open'?proof.checkoutUrl:null,proof.status==='paid'?proof.paidAt:null,proof.status==='paid'?id:null])).rows[0];
   });
  }
  async function commission(row){
