@@ -1617,9 +1617,11 @@ async function search() {
       shopLink.append(...card.children);
       card.append(shopLink);
     }
-    const locationNotice = document.createElement('p');
-    locationNotice.textContent = 'Standort: '+(restaurant.shopPostcode || 'beim Shop erfragen')+(restaurant.deliveryAddressOutsideArea ? ' · Außerhalb des Liefergebiets' : ' · Lieferung wird beim Bestellen geprüft')+(restaurant.pickup ? ' · Abholung möglich' : '');
-    card.append(locationNotice);
+    if (restaurant.deliveryAddressOutsideArea) {
+      const locationNotice = document.createElement('p');
+      locationNotice.textContent = 'Außerhalb des Liefergebiets';
+      card.append(locationNotice);
+    }
     results.append(card);
   }
   setUpRestaurantControls(delivery);
