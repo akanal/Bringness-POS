@@ -59,9 +59,11 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
  async function handle(req,res){
   const url=new URL(req.url,'http://local'),path=url.pathname;
   const base='/api/v1/delivery-portal/';
-  const list=path==='/api/v1/pos/delivery-orders';
-  const fulfillment=/^\/api\/v1\/pos\/delivery-orders\/([a-f0-9-]{36})\/fulfillment$/.exec(path);
-  const details=/^\/api\/v1\/pos\/delivery-orders\/([a-f0-9-]{36})$/.exec(path);
+  const mobile=path.startsWith('/api/v1/pos/delivery-app/');
+  const orderPath=mobile?path.replace('/api/v1/pos/delivery-app/orders','/api/v1/pos/delivery-orders'):path;
+  const list=orderPath==='/api/v1/pos/delivery-orders';
+  const fulfillment=/^\/api\/v1\/pos\/delivery-orders\/([a-f0-9-]{36})\/fulfillment$/.exec(orderPath);
+  const details=/^\/api\/v1\/pos\/delivery-orders\/([a-f0-9-]{36})$/.exec(orderPath);
   if(![base+'checkout',base+'payment-status',base+'payment-notification'].includes(path)&&!fulfillment&&!details&&!list)return false;
   const send=(status,data)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(data));return true;};
   try{
@@ -76,7 +78,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
      const actor=(await db.query(`SELECT u.company_id,u.role FROM sessions s JOIN users u ON u.id=s.user_id
       WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND u.status='active'
       AND NOT coalesce(u.must_change_password,false) FOR SHARE OF s,u`,[sessionHash(token)])).rows[0];
-     if(!actor||!['owner','admin','manager'].includes(actor.role))throw deliveryError(403,'Kein Zugriff auf Lieferbestellungen.');
+     if(!actor||(mobile?actor.role!=='owner':!['owner','admin','manager'].includes(actor.role)))throw deliveryError(403,'Kein Zugriff auf Lieferbestellungen.');
      if(list){
       const rid=url.searchParams.get('restaurantId');
       if(!deliveryUuid(rid))throw deliveryError(400,'Betrieb auswählen.');
