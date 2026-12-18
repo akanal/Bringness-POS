@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 const root=new URL('../apps/web/public/',import.meta.url);
 const {chromium}=await import(process.env.PREVIEW_TEST_PLAYWRIGHT);
 const assets=new Set([
@@ -23,12 +25,14 @@ const server=createServer(async(req,res)=>{
   res.end(await readFile(new URL(path.slice(1),root)));
  }catch{res.writeHead(404);res.end();}
 });
-let browser;
+let context,profile;
 try{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
- browser=await chromium.launch({headless:true,...(process.env.PREVIEW_TEST_BROWSER_CHANNEL==='chrome'?{channel:'chrome'}:{})});
- const context=await browser.newContext(),page=await context.newPage();
+ profile=await mkdtemp(join(tmpdir(),'bringness-owner-app-'));
+ // A real, disposable browser profile is required: Chrome blocks installation in incognito.
+ context=await chromium.launchPersistentContext(profile,{headless:true,...(process.env.PREVIEW_TEST_BROWSER_CHANNEL==='chrome'?{channel:'chrome'}:{})});
+ const page=await context.newPage();
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.addInitScript(()=>localStorage.setItem('bringness-pos-token','synthetic-test-owner'));
  await page.goto(origin+'/pos/lieferapp/index.html?install=1');
@@ -49,5 +53,6 @@ try{
  assert.equal(await page.title(),'Kasse');assert.deepEqual(errors,[]);
  console.log('Installed app launch selects authorized business and navigates to the cashier within POS app scope.');
 }finally{
- await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
+ await context?.close();if(profile)await rm(profile,{recursive:true,force:true});
+ server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
 }

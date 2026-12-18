@@ -101,7 +101,7 @@
  }
  function showInstallHelp(){
   const apple=/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  $('installHelp').textContent=apple?'In Safari: Teilen → Zum Home-Bildschirm → Hinzufügen. Öffne anschließend das Bringness-POS-Symbol.':'In Chrome oder Edge: Browsermenü (⋮/…) → App installieren bzw. Zum Startbildschirm hinzufügen. Auf Android bei Bedarf die Option „Installieren“ statt einer einfachen Verknüpfung wählen. Falls diese Option fehlt, öffne diese Seite in Chrome oder Edge.';
+  $('installHelp').textContent=apple?'In Safari: Teilen → Zum Home-Bildschirm → Hinzufügen. Öffne anschließend das Bringness-POS-Symbol.':'In Chrome oder Edge: Browsermenü (⋮/…) → App installieren bzw. Zum Startbildschirm hinzufügen. Auf Android bei Bedarf die Option „Installieren“ statt einer einfachen Verknüpfung wählen. Falls diese Option fehlt, öffne diese Seite in Chrome oder Edge (nicht im Inkognito-/Privatmodus).';
   $('installHelp').hidden=false;
  }
  // Capture the browser's install event even when owner verification is still running.
