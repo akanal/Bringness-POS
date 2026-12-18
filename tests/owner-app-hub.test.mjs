@@ -10,16 +10,16 @@ class Element{
  replaceChildren(...nodes){this.children=[...nodes];}
  remove(){this.isConnected=false;}
 }
-async function mobile({saved='b',requested='',restaurants=[{id:'a',name:'A'},{id:'b',name:'B'}],denied=false}={}){
+async function mobile({saved='b',requested='',restaurants=[{id:'a',name:'A'},{id:'b',name:'B'}],denied=false,entry='view=lieferungen'}={}){
  const nodes=Object.fromEntries(['business','install','orders','controls','login','status','enable','disable','refresh','pushStatus'].map(id=>[id,new Element(id==='business'?'select':'div')]));
  const links=['kasse','belege','einstellungen'].map(view=>Object.assign(new Element('a'),{dataset:{posView:view}}));
- const storage=new Map([['bringness-pos-token','synthetic-session'],['bringness-owner-app-business',saved]]),calls=[],listeners={};
+ const storage=new Map([['bringness-pos-token','synthetic-session'],['bringness-owner-app-business',saved]]),calls=[],listeners={},redirects=[];
  const document={hidden:false,head:new Element('head'),getElementById:id=>nodes[id],createElement:tag=>new Element(tag),querySelector:()=>null,querySelectorAll:()=>links,addEventListener:()=>{}};
  const window={addEventListener:(name,fn)=>listeners[name]=fn};
  const fetch=async path=>{calls.push(path);return {ok:!denied,status:denied?403:200,json:async()=>path.endsWith('delivery-push')?{restaurants,publicKey:null}:{orders:[]}};};
- vm.runInNewContext(source('apps/web/public/pos/lieferapp/app.js'),{document,window,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},location:{href:'https://example.test/pos/lieferapp/index.html'+(requested?'?restaurantId='+requested:''),origin:'https://example.test'},URL,URLSearchParams,navigator:{},fetch,setInterval:()=>{},Uint8Array,atob});
+ vm.runInNewContext(source('apps/web/public/pos/lieferapp/app.js'),{document,window,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},location:{href:'https://example.test/pos/lieferapp/index.html'+'?'+entry+(requested?'&restaurantId='+requested:''),origin:'https://example.test',replace:url=>redirects.push(url)},URL,URLSearchParams,navigator:{},fetch,setInterval:()=>{},Uint8Array,atob});
  await new Promise(resolve=>setImmediate(resolve));
- return {nodes,links,storage,calls,listeners};
+ return {nodes,links,storage,calls,listeners,redirects};
 }
 test('mobile owner entry restores an authorized business and binds cash navigation',async()=>{
  const {nodes,links,calls,storage}=await mobile();
@@ -58,4 +58,20 @@ test('POS entry honors only known views and retains the existing licence gate',a
  assert.deepEqual((await entry('belege')).views,['belege']);assert.deepEqual((await entry('belege')).businesses,['b']);
  assert.deepEqual((await entry('einstellungen',true,false)).views,['kasse']);
  assert.deepEqual((await entry('arbitrary')).views,['kasse']);assert.deepEqual((await entry('belege',false)).views,['lizenz']);
+});
+
+test('normal and installed owner app starts in cash only after owner authorization',async()=>{
+ const normal=await mobile({entry:''});
+ assert.deepEqual(normal.redirects,['/pos/?view=kasse&restaurantId=b&ownerApp=1']);
+ assert.ok(!normal.calls.some(p=>p.includes('delivery-app/orders')));
+ const denied=await mobile({entry:'',denied:true});assert.deepEqual(denied.redirects,[]);assert.equal(denied.nodes.login.hidden,false);
+ const empty=await mobile({entry:'',restaurants:[]});assert.deepEqual(empty.redirects,[]);
+ assert.deepEqual((await mobile({entry:'install=1'})).redirects,[]);
+ assert.deepEqual((await mobile({entry:'view=lieferungen'})).redirects,[]);
+ assert.deepEqual((await mobile({entry:'',requested:'foreign',saved:'foreign'})).redirects,['/pos/?view=kasse&restaurantId=a&ownerApp=1']);
+});
+test('notification opens delivery overview while normal app launch opens cash',()=>{
+ const sw=source('apps/web/public/pos/lieferapp/sw.js');assert.equal(sw.match(/index.html\?view=lieferungen/g)?.length,2);
+ const manifest=JSON.parse(source('apps/web/public/pos/lieferapp/manifest.webmanifest'));
+ assert.equal(manifest.id,'/pos/lieferapp/index.html');assert.equal(manifest.start_url,'/pos/lieferapp/index.html');assert.equal(manifest.scope,'/pos/');
 });
