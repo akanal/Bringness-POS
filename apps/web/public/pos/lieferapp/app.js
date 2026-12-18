@@ -19,6 +19,9 @@
  // A standalone app can have a separate storage context (e.g. on iPhone).
  // Authenticate on this very origin, without moving credentials or session tokens through URLs.
  const ownerLogin=$('ownerLogin');
+ const ownerPasswordToggle=$('ownerPasswordToggle');
+ function ownerPasswordVisible(visible){if(!$('ownerPassword'))return;$('ownerPassword').type=visible?'text':'password';if(ownerPasswordToggle){ownerPasswordToggle.dataset.visible=String(visible);ownerPasswordToggle.setAttribute('aria-label',visible?'Passwort ausblenden':'Passwort anzeigen');}}
+ if(ownerPasswordToggle)ownerPasswordToggle.onclick=()=>ownerPasswordVisible($('ownerPassword').type==='password');
  if(ownerLogin)ownerLogin.onsubmit=async e=>{
   e.preventDefault();const button=$('ownerLoginSubmit');if(button.disabled)return;
   button.disabled=true;const previous=token();
@@ -32,11 +35,19 @@
    // Verify the exact owner API before storing any replacement session.
    const check=await fetch('/api/v1/pos/delivery-push',{credentials:'same-origin',cache:'no-store',headers:{authorization:'Bearer '+result.token}});
    if(!check.ok||token()!==previous)throw Error('Inhaberberechtigung konnte nicht bestätigt werden. Bitte erneut versuchen.');
+   // Reuse the password just verified by the normal owner login only on an installed app.
+   // The server independently checks the owner role, session and account password.
+   try{sessionStorage.removeItem('bringness-owner-app-admin');}catch{}
+   if(standalone())try{
+    const grantRes=await fetch('/api/v1/personnel/owner-app-unlock',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{authorization:'Bearer '+result.token,'content-type':'application/json'},body:JSON.stringify({password:$('ownerPassword').value})});
+    if(grantRes.ok&&token()===previous){const grant=await grantRes.json();if(/^[a-f0-9]{64}$/.test(grant.unlockToken||'')&&Date.parse(grant.expiresAt)>Date.now())sessionStorage.setItem('bringness-owner-app-admin',JSON.stringify(grant));}
+   }catch{}
+   if(token()!==previous)throw Error('Die Anmeldung hat sich geändert. Bitte neu laden.');
    localStorage.setItem('bringness-pos-token',result.token);
    if(token()!==result.token)throw Error('Sitzungsspeicher blockiert. Bitte für Bringness erlauben.');
    location.reload();
   }catch(err){$('status').textContent=err.message||'Anmeldung fehlgeschlagen.';}
-  finally{button.disabled=false;$('ownerPassword').value='';}
+  finally{button.disabled=false;$('ownerPassword').value='';ownerPasswordVisible(false);}
  };
  const element=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e;};
  async function refresh(){

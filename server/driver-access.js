@@ -39,15 +39,15 @@ export async function inviteDriver(db,{ownerToken,restaurantId,email,name,origin
  return {id:driver.id,status:'pending',mailStatus:delivery==='email'?'queued':'manual',...(delivery==='share'?{invitationLink:link,expiresAt}:{})};
 }
 export async function activateDriver(db,{token,password}){
- if(!tokenPattern.test(token||'')||typeof password!=='string'||password.length<12||password.length>128)fail('Gültiger Link und Passwort mit mindestens 12 Zeichen erforderlich');
+ if(!tokenPattern.test(token||'')||typeof password!=='string'||password.length<6||password.length>128)fail('Gültiger Link und Passwort mit mindestens 6 Zeichen erforderlich');
  const passwordHash=await saltedSecretHash(password);
  const row=(await db.query(`UPDATE driver_accounts SET active=true,password_hash=$2,invitation_hash=NULL,invitation_expires_at=NULL
- WHERE invitation_hash=$1 AND invitation_expires_at>now() AND active=false AND password_hash IS NULL RETURNING id,restaurant_id`,[hash(token),passwordHash])).rows[0];
+ WHERE invitation_hash=$1 AND invitation_expires_at>now() AND active=false AND password_hash IS NULL RETURNING id,restaurant_id,email`,[hash(token),passwordHash])).rows[0];
  if(!row)fail('Einladungslink ungültig oder abgelaufen');
- return {activated:true,restaurantId:row.restaurant_id};
+ return {activated:true,restaurantId:row.restaurant_id,email:row.email};
 }
 export async function authenticateDriver(db,{restaurantId,email,password}){
- if(!uuid.test(restaurantId||'')||typeof password!=='string'||password.length>128)fail('Anmeldung fehlgeschlagen',401);
+ if(!uuid.test(restaurantId||'')||typeof password!=='string'||password.length<6||password.length>128)fail('Anmeldung fehlgeschlagen',401);
  const row=(await db.query('SELECT id,password_hash FROM driver_accounts WHERE restaurant_id=$1 AND email=$2 AND active=true',[restaurantId,cleanMailAddress(email)])).rows[0];
  if(!row||!await secretMatches(password,row.password_hash,{allowLegacy:false}))fail('Anmeldung fehlgeschlagen',401);
  const token=crypto.randomBytes(32).toString('hex');

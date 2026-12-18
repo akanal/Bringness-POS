@@ -17,6 +17,7 @@ export async function migratePersonnel(pool){await pool.query(`
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS duty_state text NOT NULL DEFAULT 'off' CHECK(duty_state IN ('off','working','paused'));
 CREATE TABLE IF NOT EXISTS personnel_admin_pins(user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,pin_hash text NOT NULL);
 CREATE TABLE IF NOT EXISTS personnel_unlocks(token_hash text PRIMARY KEY,session_hash text NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires_at timestamptz NOT NULL);
+ALTER TABLE personnel_unlocks ADD COLUMN IF NOT EXISTS owner_app boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS personnel_attempts(key text PRIMARY KEY,count int NOT NULL,until_at timestamptz NOT NULL);
 CREATE TABLE IF NOT EXISTS personnel_time_entries(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),employee_id uuid NOT NULL REFERENCES employees(id),restaurant_id uuid NOT NULL REFERENCES restaurants(id),action text NOT NULL CHECK(action IN ('start','pause','resume','end')),recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),effective_at timestamptz NOT NULL DEFAULT clock_timestamp(),request_id uuid NOT NULL UNIQUE,corrected_by uuid REFERENCES users(id),correction_reason text);
 CREATE INDEX IF NOT EXISTS personnel_time_employee_idx ON personnel_time_entries(employee_id,recorded_at,id);
@@ -24,7 +25,7 @@ UPDATE employees e SET duty_state=coalesce((SELECT CASE action WHEN 'start' THEN
 `)}
 export function createPersonnel(pool){
  async function actor(req){const raw=String(req.headers.authorization||'').replace(/^Bearer /,'');if(!raw)return null;return (await pool.query("SELECT u.id,u.company_id,u.role,u.password_hash,s.token_hash session_hash FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active' AND NOT coalesce(u.must_change_password,false)",[digest(raw)])).rows[0]||null}
- async function unlock(req,u){if(u.systemAdmin===true)return true;if(!['owner','admin'].includes(u.role))return false;const raw=String(req.headers['x-personnel-unlock']||'');if(!raw)return false;return !!(await pool.query("UPDATE personnel_unlocks SET expires_at=now()+interval '3 minutes' WHERE token_hash=$1 AND session_hash=$2 AND user_id=$3 AND expires_at>now() RETURNING token_hash",[digest(raw),u.session_hash,u.id])).rowCount}
+ async function unlock(req,u){if(u.systemAdmin===true)return true;if(!['owner','admin'].includes(u.role))return false;const raw=String(req.headers['x-personnel-unlock']||'');if(!raw)return false;return !!(await pool.query("UPDATE personnel_unlocks SET expires_at=CASE WHEN owner_app THEN expires_at ELSE now()+interval '3 minutes' END WHERE token_hash=$1 AND session_hash=$2 AND user_id=$3 AND expires_at>now() AND (NOT owner_app OR $4='owner') RETURNING token_hash",[digest(raw),u.session_hash,u.id,u.role])).rowCount}
  const canManage=u=>u.systemAdmin===true||['owner','admin'].includes(u.role);
  async function audit(c,u,type,id,payload){await c.query('INSERT INTO audit_log(company_id,actor_user_id,event_type,entity_type,entity_id,payload) VALUES($1,$2,$3,$4,$5,$6)',[u.company_id,u.id,type,'personnel',id,JSON.stringify(payload)])}
  async function attempt(key){const q=await pool.query("INSERT INTO personnel_attempts VALUES($1,1,now()+interval '15 minutes') ON CONFLICT(key) DO UPDATE SET count=CASE WHEN personnel_attempts.until_at<now() THEN 1 ELSE personnel_attempts.count+1 END,until_at=CASE WHEN personnel_attempts.until_at<now() THEN now()+interval '15 minutes' ELSE personnel_attempts.until_at END RETURNING count",[key]);if(q.rows[0].count>5)fail('Zu viele PIN-Versuche. Bitte in 15 Minuten erneut versuchen.',429)}
@@ -43,13 +44,26 @@ export function createPersonnel(pool){
   if(!changed.rowCount)fail('Kein aktiver Kellnerzugang',404);
   await pool.query('DELETE FROM personnel_attempts WHERE key=$1',[key]);await audit(pool,u,'personnel.self-pin.changed',changed.rows[0].id,{});return send(res,200,{ok:true});
  }
- if(route==='/access'&&req.method==='GET'){const configured=!!(await pool.query('SELECT user_id FROM personnel_admin_pins WHERE user_id=$1',[u.id])).rowCount;return send(res,200,{configured,canManage:['owner','admin'].includes(u.role)})}
+ if(route==='/access'&&req.method==='GET'){const configured=!!(await pool.query('SELECT user_id FROM personnel_admin_pins WHERE user_id=$1',[u.id])).rowCount;return send(res,200,{configured,canManage:['owner','admin'].includes(u.role),ownerAppEligible:u.role==='owner'})}
+ if(route==='/owner-app-unlock'&&req.method==='POST'){
+  // A URL flag or standalone display mode is never authorization. Require the active
+  // owner session plus its actual account password; keep all staff PIN rules unchanged.
+  if(u.role!=='owner')fail('Nur Betriebsinhaber können die App-Verwaltung freigeben.',403);
+  const key='owner-app:'+u.id;await attempt(key);
+  if(typeof b.password!=='string'||!b.password.length||b.password.length>128||!await secretMatches(b.password,u.password_hash))fail('Kontokennwort stimmt nicht',403);
+  const raw=crypto.randomBytes(32).toString('hex');
+  const result=await pool.query("INSERT INTO personnel_unlocks(token_hash,session_hash,user_id,expires_at,owner_app) SELECT $1,s.token_hash,u.id,LEAST(s.expires_at,now()+interval '8 hours'),true FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$2 AND u.id=$3 AND u.role='owner' AND u.status='active' AND NOT coalesce(u.must_change_password,false) AND u.password_hash=$4 AND s.expires_at>now() RETURNING expires_at",[digest(raw),u.session_hash,u.id,u.password_hash]);
+  if(!result.rowCount)fail('Anmeldung inzwischen geändert. Bitte erneut anmelden.',401);
+  await pool.query('DELETE FROM personnel_attempts WHERE key=$1',[key]);
+  await audit(pool,u,'personnel.owner_app.unlocked',u.id,{});
+  return send(res,200,{unlockToken:raw,expiresAt:result.rows[0].expires_at});
+ }
  if(route==='/lock'&&req.method==='POST'){await pool.query('DELETE FROM personnel_unlocks WHERE session_hash=$1',[u.session_hash]);return send(res,200,{ok:true})}
  if((route==='/setup'||route==='/unlock')&&req.method==='POST'){
   if(!['owner','admin'].includes(u.role))fail('Keine Verwaltungsberechtigung',403);const key='admin:'+u.id;await attempt(key);
   if(route==='/setup'){if(!/^\d{6,8}$/.test(String(b.pin||'')))fail('Die Verwaltungs-PIN muss 6 bis 8 Ziffern enthalten.');if(!await secretMatches(String(b.password||''),u.password_hash))fail('Kontokennwort stimmt nicht',403);await pool.query('INSERT INTO personnel_admin_pins VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET pin_hash=excluded.pin_hash',[u.id,await saltedSecretHash(String(b.pin))]);await pool.query('DELETE FROM personnel_unlocks WHERE user_id=$1',[u.id]);await audit(pool,u,'personnel.pin.changed',u.id,{})}
   else{const stored=(await pool.query('SELECT pin_hash FROM personnel_admin_pins WHERE user_id=$1',[u.id])).rows[0];if(!await secretMatches(String(b.pin||''),stored?.pin_hash))fail('PIN stimmt nicht',403)}
-  await pool.query('DELETE FROM personnel_attempts WHERE key=$1',[key]);const raw=crypto.randomBytes(32).toString('hex');await pool.query("INSERT INTO personnel_unlocks VALUES($1,$2,$3,now()+interval '3 minutes')",[digest(raw),u.session_hash,u.id]);return send(res,200,{unlockToken:raw})
+  await pool.query('DELETE FROM personnel_attempts WHERE key=$1',[key]);const raw=crypto.randomBytes(32).toString('hex');await pool.query("INSERT INTO personnel_unlocks(token_hash,session_hash,user_id,expires_at) VALUES($1,$2,$3,now()+interval '3 minutes')",[digest(raw),u.session_hash,u.id]);return send(res,200,{unlockToken:raw})
  }
  if(route==='/people'&&req.method==='GET'){if(u.role==='waiter')fail('Nur eigene Mitarbeiterdaten sind freigegeben',403);await allowedRestaurant(b.restaurantId,u);return send(res,200,{people:(await pool.query('SELECT e.id,e.display_name FROM employees e LEFT JOIN users u ON u.id=e.user_id WHERE e.restaurant_id=$1 AND e.active=true AND (e.user_id IS NULL OR u.status=\'active\') ORDER BY e.display_name',[b.restaurantId])).rows})}
  if(route==='/clock'&&req.method==='POST'){
