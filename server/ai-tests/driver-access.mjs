@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
-import {migrateTransactionalMail} from '../transactional-mail.js';
+import {createMailWorker,migrateTransactionalMail} from '../transactional-mail.js';
 import {migrateDriverAccess,inviteDriver,activateDriver,authenticateDriver,driverSession,revokeDriver} from '../driver-access.js';
 import {assignCollection,collectionQR,migrateDriverDispatch,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from '../driver-dispatch.js';
 const db=new PGlite(),hash=x=>createHash('sha256').update(x).digest('hex');
@@ -19,7 +19,19 @@ try{
  assert.equal(invitation.mailStatus,'queued');
  const mail=(await db.query('SELECT recipient,status,payload FROM transactional_mail')).rows[0];assert.equal(mail.recipient,input.email);assert.equal(mail.status,'pending');assert(!mail.payload.includes('#activate='));
  await assert.rejects(db.transaction(tx=>inviteDriver(tx,input)),{status:409});
- const token='b'.repeat(64);await db.query('UPDATE driver_accounts SET invitation_hash=$1 WHERE id=$2',[hash(token),invitation.id]);
+ // Exercise the real invitation through the queue and formatter without SMTP.
+ let delivered;
+ const pool={query:(sql,args)=>sql.startsWith('SELECT o.id,o.guest_email FROM receipts')?{rows:[]}:db.query(sql,args)};
+ const worker=createMailWorker(pool,{
+  env:{SMTP_HOST:'example.invalid',SMTP_FROM:'noreply@example.test',SMTP_USER:'fixture',SMTP_PASSWORD:'fixture'},
+  connect:async()=>({sendMail:async message=>{delivered=message;return {rejected:[]}},close(){}})
+ });
+ await worker();
+ assert.ok(delivered?.text.includes('Betriebskennung: '+restaurant));
+ assert.ok(delivered.text.includes('https://bringness.de/fahrer/ und'));
+ const token=delivered.text.match(/https:\/\/bringness\.de\/fahrer\/#activate=([a-f0-9]{64})/)?.[1];
+ assert.ok(token);
+ assert.equal((await db.query('SELECT status FROM transactional_mail')).rows[0].status,'sent');
  const password='Synthetic-only-password-42';
  assert.equal((await activateDriver(db,{token,password})).restaurantId,restaurant);
  await assert.rejects(activateDriver(db,{token,password}),{status:400});
@@ -73,6 +85,8 @@ try{
  assert.ok((await db.query('SELECT pickup_collected_at FROM orders WHERE id=$1',[live])).rows[0].pickup_collected_at);
  await db.transaction(tx=>revokeDriver(tx,{ownerToken,driverId:invitation.id}));
  assert.equal(await driverSession(db,session.token),null);
- assert.equal((await db.query('SELECT status FROM transactional_mail')).rows[0].status,'failed');
+ const pending=await db.transaction(tx=>inviteDriver(tx,{...input,email:'pending@example.test'}));
+ await db.transaction(tx=>revokeDriver(tx,{ownerToken,driverId:pending.id}));
+ assert.equal((await db.query("SELECT status FROM transactional_mail WHERE recipient='pending@example.test'")).rows[0].status,'failed');
  console.log('Driver access: invitation queue, isolated tenant, one-time activation, personal login, session revocation and scoped dispatch lifecycle passed. No mail sent.');
 }finally{await db.close()}
