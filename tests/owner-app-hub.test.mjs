@@ -5,22 +5,24 @@ import {readFileSync} from 'node:fs';
 const root=new URL('../',import.meta.url);
 const source=path=>readFileSync(new URL(path,root),'utf8');
 class Element{
- constructor(tag='div'){this.tagName=tag;this.disabled=false;this.children=[];this.dataset={};this.hidden=false;this.value='';this.isConnected=true;}
+ constructor(tag='div'){this.tagName=tag;this.disabled=false;this.children=[];this.dataset={};this.style={};this.hidden=false;this.value='';this.isConnected=true;}
  append(...nodes){this.children.push(...nodes);if(this.tagName==='select'&&!this.value)this.value=nodes[0]?.value||'';}
  replaceChildren(...nodes){this.children=[...nodes];}
  remove(){this.isConnected=false;}
  reset(){}
 }
-async function mobile({saved='b',requested='',restaurants=[{id:'a',name:'A'},{id:'b',name:'B'}],denied=false,entry='view=lieferungen',hasSession=true,loginRole='owner',loginDenied=false}={}){
- const nodes=Object.fromEntries(['business','install','orders','controls','login','status','enable','disable','refresh','pushStatus','ownerLogin','ownerLoginSubmit','ownerEmail','ownerPassword','retryEntry'].map(id=>[id,new Element(id==='business'?'select':'div')]));
+async function mobile({saved='b',requested='',restaurants=[{id:'a',name:'A'},{id:'b',name:'B'}],denied=false,entry='view=lieferungen',hasSession=true,loginRole='owner',loginDenied=false,earlyInstall=false,standalone=false,worker=false,apple=false}={}){
+ const nodes=Object.fromEntries(['business','install','orders','controls','login','status','enable','disable','refresh','pushStatus','ownerLogin','ownerLoginSubmit','ownerEmail','ownerPassword','retryEntry','installPanel','installStatus','installHelp'].map(id=>[id,new Element(id==='business'?'select':'div')]));
  const links=['kasse','belege','einstellungen'].map(view=>Object.assign(new Element('a'),{dataset:{posView:view}}));
  const storage=new Map([['bringness-owner-app-business',saved]]),calls=[],listeners={},redirects=[];if(hasSession)storage.set('bringness-pos-token','synthetic-session');
  const document={hidden:false,head:new Element('head'),getElementById:id=>nodes[id],createElement:tag=>new Element(tag),querySelector:()=>null,querySelectorAll:()=>links,addEventListener:()=>{}};
- const window={addEventListener:(name,fn)=>listeners[name]=fn};
+ const window={addEventListener:(name,fn)=>listeners[name]=fn,matchMedia:()=>({matches:standalone})};
+ const registrations=[],prompts=[];const navigator={userAgent:apple?'iPhone':'Chrome',...(worker?{serviceWorker:{register:async(...args)=>{registrations.push(args);return {active:true};}}}:{})};
  const fetch=async(path,opt)=>{calls.push(path);if(path==='/api/v1/auth/login')return {ok:true,json:async()=>({token:'new-owner-session',user:{role:loginRole}})};const blocked=denied||loginDenied&&opt?.headers?.authorization==='Bearer new-owner-session';return {ok:!blocked,status:blocked?403:200,json:async()=>path.endsWith('delivery-push')?{restaurants,publicKey:null}:{orders:[]}};};
- vm.runInNewContext(source('apps/web/public/pos/lieferapp/app.js'),{document,window,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},location:{href:'https://example.test/pos/lieferapp/index.html'+'?'+entry+(requested?'&restaurantId='+requested:''),origin:'https://example.test',replace:url=>redirects.push(url),reload:()=>redirects.push('reload')},URL,URLSearchParams,navigator:{},fetch,setInterval:()=>{},Uint8Array,atob});
+ vm.runInNewContext(source('apps/web/public/pos/lieferapp/app.js'),{document,window,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},location:{href:'https://example.test/pos/lieferapp/index.html'+'?'+entry+(requested?'&restaurantId='+requested:''),origin:'https://example.test',replace:url=>redirects.push(url),reload:()=>redirects.push('reload')},URL,URLSearchParams,navigator,fetch,setInterval:()=>{},Uint8Array,atob});
+ if(earlyInstall)listeners.beforeinstallprompt({preventDefault(){},prompt:async()=>prompts.push('prompt'),userChoice:Promise.resolve({outcome:'accepted'})});
  await new Promise(resolve=>setImmediate(resolve));
- return {nodes,links,storage,calls,listeners,redirects};
+ return {nodes,links,storage,calls,listeners,redirects,registrations,prompts};
 }
 test('mobile owner entry restores an authorized business and binds cash navigation',async()=>{
  const {nodes,links,calls,storage}=await mobile();
@@ -36,7 +38,7 @@ test('explicit authorized business wins; foreign or stale preferences do not',as
 });
 test('owner denial and local session replacement hide the operational controls',async()=>{
  const denied=await mobile({denied:true});assert.equal(denied.nodes.controls.hidden,true);assert.equal(denied.nodes.login.hidden,false);
- const current=await mobile();current.storage.set('bringness-pos-token','replacement');current.listeners.storage();assert.equal(current.nodes.controls.hidden,true);assert.deepEqual(current.nodes.orders.children,[]);
+ const current=await mobile();current.storage.set('bringness-pos-token','replacement');current.listeners.storage();assert.equal(current.nodes.controls.hidden,true);assert.deepEqual(current.nodes.orders.children,[]);assert.equal(current.nodes.installPanel.hidden,true);
 });
 test('fresh standalone session authenticates in place and verifies owner access before storing',async()=>{
  const m=await mobile({hasSession:false,entry:''});assert.equal(m.nodes.ownerLogin.hidden,false);assert.deepEqual(m.redirects,[]);
@@ -59,6 +61,7 @@ test('settings hub exposes the three existing role entry points only after owner
  vm.runInNewContext(source('apps/web/public/pos/settings-groups.js'),context);context.window.bnGroupPosSettings(area);await new Promise(r=>setImmediate(r));
  const group=area.children[0].children.find(n=>n.dataset.settingsSection==='apps');assert.ok(group);
  const cards=group.children[1].children;assert.deepEqual(cards.map(c=>c.children[0].textContent),['Betreiber-App','Kellner-App','Fahrer-App']);assert.deepEqual(cards.map(c=>c.children[2].href),['/pos/lieferapp/index.html','/service/','/fahrer/']);
+ assert.equal(cards[0].children[4].textContent,'Betreiber-App installieren');assert.equal(cards[0].children[4].href,'/pos/lieferapp/index.html?install=1');assert.equal(cards[0].children[5].href,'/pos/lieferapp/index.html?view=lieferungen');
  for(const [card,path] of [[cards[1],'/api/v1/waiters'],[cards[2],'/api/v1/driver/invite']]){
   const form=card.children[4];assert.equal(form.tagName,'form');const [email,channel,submit]=form.children.slice(-3);
   assert.equal(submit.textContent,'App versenden');email.value='test@example.test';channel.value='email';
@@ -97,4 +100,36 @@ test('notification opens delivery overview while normal app launch opens cash',(
  const sw=source('apps/web/public/pos/lieferapp/sw.js');assert.equal(sw.match(/index.html\?view=lieferungen/g)?.length,2);
  const manifest=JSON.parse(source('apps/web/public/pos/lieferapp/manifest.webmanifest'));
  assert.equal(manifest.id,'/pos/lieferapp/index.html');assert.equal(manifest.start_url,'/pos/lieferapp/index.html');assert.equal(manifest.scope,'/pos/');
+});
+
+test('owner can invoke real browser installation even if prompt arrived before authentication',async()=>{
+ const m=await mobile({entry:'install=1',earlyInstall:true,worker:true});
+ assert.equal(m.nodes.installPanel.hidden,false);assert.equal(m.nodes.install.hidden,false);
+ assert.equal(m.registrations[0][0],'/pos/owner-app-sw.js');assert.equal(m.registrations[0][1].scope,'/pos/');
+ assert.equal(m.registrations[1][0],'./sw.js');
+ await m.nodes.install.onclick();assert.deepEqual(m.prompts,['prompt']);assert.equal(m.nodes.install.hidden,true);
+});
+test('manual installation guidance remains accessible with no browser install prompt',async()=>{
+ for(const apple of [false,true]){
+  const m=await mobile({entry:'install=1',apple});
+  assert.equal(m.nodes.install.hidden,false);await m.nodes.install.onclick();
+  assert.equal(m.nodes.installHelp.hidden,false);assert.match(m.nodes.installHelp.textContent,apple?/Safari.*Home-Bildschirm/:/Chrome oder Edge.*installieren/);
+ }
+ const standalone=await mobile({entry:'install=1',standalone:true});assert.equal(standalone.nodes.install.hidden,true);assert.match(standalone.nodes.installStatus.textContent,/App-Fenster/);
+});
+test('non-owner cannot invoke installer even if browser exposes an installation prompt',async()=>{
+ const m=await mobile({entry:'install=1',denied:true,earlyInstall:true,worker:true});
+ assert.equal(m.nodes.installPanel.hidden,true);assert.equal(m.nodes.install.hidden,true);
+ await m.nodes.install.onclick();assert.deepEqual(m.prompts,[]);assert.deepEqual(m.registrations,[]);
+});
+test('POS-wide and legacy push workers are network-only for same-origin navigations',async()=>{
+ for(const path of ['apps/web/public/pos/owner-app-sw.js','apps/web/public/pos/lieferapp/sw.js']){
+  const listeners={},network=[],self={location:{origin:'https://example.test'},addEventListener:(name,fn)=>listeners[name]=fn};
+  vm.runInNewContext(source(path),{self,URL,fetch:req=>{network.push(req);return Promise.resolve('response');}});
+  const request={mode:'navigate',url:'https://example.test/pos/'};
+  let result;listeners.fetch({request,respondWith:p=>result=p});assert.equal(await result,'response');
+  listeners.fetch({request:{mode:'cors',url:'https://example.test/api/v1/bootstrap'},respondWith:()=>assert.fail('API intercepted')});
+  listeners.fetch({request:{mode:'navigate',url:'https://other.test/'},respondWith:()=>assert.fail('cross-origin intercepted')});
+  assert.deepEqual(network,[request]);assert.doesNotMatch(source(path),/caches\./);
+ }
 });
