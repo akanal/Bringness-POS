@@ -18,12 +18,12 @@ try{
  CREATE TABLE delivery_checkout_intents(id uuid PRIMARY KEY,company_id uuid,restaurant_id uuid,pos_order_id uuid,state text);
  `);
  await migrateDeliveryOrderPush(pool);await migrateDeliveryOrderPush(pool);
- const a=randomUUID(),b=randomUUID(),r=randomUUID(),other=randomUUID(),owner=randomUUID(),outsider=randomUUID(),expired=randomUUID();
+ const a=randomUUID(),b=randomUUID(),r=randomUUID(),other=randomUUID(),owner=randomUUID(),outsider=randomUUID(),expired=randomUUID(),manager=randomUUID();
  const endpoint='https://fcm.googleapis.com/fcm/send/',sub=name=>({endpoint:endpoint+name,keys:{auth:'A'.repeat(22),p256dh:'A'.repeat(87)}});
- await pool.query("INSERT INTO users VALUES($1,$2,'owner','active',false),($3,$4,'owner','active',false),($5,$2,'manager','active',false)",[owner,a,outsider,b,expired]);
- await pool.query("INSERT INTO sessions VALUES('a',$1,now()+interval '1 hour'),('b',$2,now()+interval '1 hour'),('expired',$3,now()-interval '1 hour')",[owner,outsider,expired]);
+ await pool.query("INSERT INTO users VALUES($1,$2,'owner','active',false),($3,$4,'owner','active',false),($5,$2,'manager','active',false),($6,$2,'manager','active',false)",[owner,a,outsider,b,expired,manager]);
+ await pool.query("INSERT INTO sessions VALUES('a',$1,now()+interval '1 hour'),('b',$2,now()+interval '1 hour'),('expired',$3,now()-interval '1 hour'),('manager',$4,now()+interval '1 hour')",[owner,outsider,expired,manager]);
  await pool.query('INSERT INTO restaurants VALUES($1,$2),($3,$4)',[r,a,other,b]);
- for(const [name,rid,hash] of [['a',r,'a'],['b',other,'b'],['expired',r,'expired'],['wrong',r,'b']])await pool.query('INSERT INTO delivery_push_subscriptions(endpoint,restaurant_id,token_hash,subscription) VALUES($1,$2,$3,$4)',[endpoint+name,rid,hash,JSON.stringify(sub(name))]);
+ for(const [name,rid,hash] of [['a',r,'a'],['b',other,'b'],['expired',r,'expired'],['wrong',r,'b'],['manager',r,'manager']])await pool.query('INSERT INTO delivery_push_subscriptions(endpoint,restaurant_id,token_hash,subscription) VALUES($1,$2,$3,$4)',[endpoint+name,rid,hash,JSON.stringify(sub(name))]);
  const order=randomUUID();
  await pool.query("INSERT INTO orders VALUES($1,$2,'shop_delivery_live','paid',NULL,NULL)",[order,r]);
  await pool.query("INSERT INTO delivery_checkout_intents VALUES($1,$2,$3,$1,'open')",[order,a,r]);
