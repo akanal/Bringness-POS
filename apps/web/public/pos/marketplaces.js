@@ -4,20 +4,8 @@
   // Only a successful provider read proves order access. Configuration, a portal
   // visit or an order header never proves listing/stock/payment readiness.
   const providers = Object.freeze([
-    Object.freeze({id:'amazon', name:'Amazon', portal:'https://sellercentral.amazon.de/',
-      questions:[
-        'Haben Sie ein verifiziertes Amazon-Verkäuferkonto?',
-        'Für welche Amazon-Länder möchten Sie Artikel anbieten?',
-        'Ist Ihr Auszahlungskonto in Amazon Seller Central eingerichtet?'
-      ],
-      note:'Die Kontoeinrichtung, Bankdaten und Korrespondenz erledigen Sie direkt bei Amazon. Kategorieabhängige Artikelangaben werden mit der späteren Anbindung geprüft.'}),
-    Object.freeze({id:'otto', name:'OTTO', portal:'https://portal.otto.market/',
-      questions:[
-        'Ist Ihr Händlerkonto bei OTTO Market freigeschaltet?',
-        'Sind Ihre Versand- und Rücksendeangaben bei OTTO eingerichtet?',
-        'Ist Ihr Auszahlungskonto bei OTTO eingerichtet?'
-      ],
-      note:'Die Kontoeinrichtung, Bankdaten und Korrespondenz erledigen Sie direkt bei OTTO. Kategorieabhängige Artikelangaben werden mit der späteren Anbindung geprüft.'})
+    Object.freeze({id:'amazon', name:'Amazon', portal:'https://sellercentral.amazon.de/'}),
+    Object.freeze({id:'otto', name:'OTTO', portal:'https://portal.otto.market/'})
   ]);
 
   function element(tag, text) {
@@ -28,7 +16,7 @@
 
   const session=()=>{try{return localStorage.getItem('bringness-pos-token')||'';}catch{return '';}};
   const restaurant=()=>document.getElementById('restaurant')?.value||'';
-  function addConnectionControls(details,provider,status) {
+  function addConnectionControls(details,provider,status,container=details) {
     status.setAttribute('role','status');
     const load=element('button','Verbindungsstatus laden');load.type='button';load.dataset.marketplaceAction='status';
     const check=element('button','Verbindung prüfen');check.type='button';check.disabled=true;check.dataset.marketplaceAction='check';
@@ -38,7 +26,7 @@
     const next=element('button','Nächste Seite abrufen');next.type='button';next.hidden=true;
     const retry=element('button','Offenen Abruf erneut prüfen');retry.type='button';retry.hidden=true;
     const output=element('div');output.dataset.marketplaceOrders='true';
-    details.append(load,check,sinceLabel,start,next,retry,element('p','Der Abruf speichert zunächst Bestellnummer und Lieferstatus. Artikelzuordnung, Inserierung sowie Umsatz-, Zahlungs- und Lagerbuchungen sind noch nicht verfügbar.'),output);
+    container.append(load,check,sinceLabel,start,next,retry,element('p','Der Abruf speichert zunächst Bestellnummer und Lieferstatus. Artikelzuordnung, Inserierung sowie Umsatz-, Zahlungs- und Lagerbuchungen sind noch nicht verfügbar.'),output);
     let version=0,configured=false,runId=null,pending=null,busy=false,lastContext='';
     const context=()=>session()+'|'+restaurant()+'|'+document.body.dataset.posView;
     const clear=()=>{++version;configured=false;runId=null;pending=null;busy=false;output.replaceChildren();status.textContent='Verbindungsstatus bitte neu laden.';buttons();};
@@ -98,15 +86,17 @@
           configured=channel.configured;
           status.textContent=configured?'Verbindung eingerichtet ('+(channel.mode==='live'?'Live':'Sandbox')+'). Den tatsächlichen Zugriff bitte mit „Verbindung prüfen“ testen.':'Noch nicht eingerichtet. Die Bringness-App muss bei der Plattform registriert und vom Händler autorisiert sein.';
           orders(channel.orders,channel.moreOrders);
-        } else if(action==='check')status.textContent='Bestellzugriff soeben erfolgreich geprüft ('+(data.mode==='live'?'Live':'Sandbox')+'). Inserierung und Buchungen sind noch nicht freigegeben.';
+        } else if(action==='check')status.textContent='Bestellzugriff zuletzt erfolgreich geprüft ('+(data.mode==='live'?'Live':'Sandbox')+'). Inserierung und Buchungen sind noch nicht freigegeben.';
         else {
           runId=data.more?data.runId:null;
-          status.textContent=data.received+' Bestellköpfe verarbeitet · Seite '+data.page+(data.more?' · Weitere Seite vorhanden.':' · Abruf abgeschlossen.')+' Noch keine Umsatz- oder Lagerbuchung.';
+          status.textContent=(data.mode==='live'?'Live':'Sandbox')+' · '+data.received+' Bestellköpfe verarbeitet · Seite '+data.page+(data.more?' · Weitere Seite vorhanden.':' · Abruf abgeschlossen.')+' Noch keine Umsatz- oder Lagerbuchung.';
           output.replaceChildren(element('p','Gespeicherte Bestellungen über „Verbindungsstatus laden“ anzeigen.'));
         }
-      } catch(error) {if(valid())status.textContent=pending?'Die Abrufbestätigung fehlt. Mit „Offenen Abruf erneut prüfen“ denselben Vorgang abgleichen.':error.message;}
+        return true;
+      } catch(error) {if(valid())status.textContent=pending?'Die Abrufbestätigung fehlt. Mit „Offenen Abruf erneut prüfen“ denselben Vorgang abgleichen.':error.message;return false;}
       finally {if(id===version){busy=false;buttons();}}
     }
+    details.closest('[data-pos-marketplace]').bnMarketplaceCheck=async()=>{container.open=true;return request('check');};
     load.onclick=()=>request('status');check.onclick=()=>request('check');start.onclick=()=>{runId=null;request('import');};
     next.onclick=()=>request('import');retry.onclick=()=>request(pending?.action,true);
     since.onchange=()=>{runId=null;buttons();};
@@ -127,25 +117,19 @@
       card.dataset.posMarketplace = provider.id;
       const details = element('details');
       details.append(element('summary', provider.name));
-      details.append(element('p', 'Artikelübertragung, Bestandsabgleich und Zahlungsabgleich sind für diesen Marktplatz noch nicht verfügbar.'));
-      details.append(element('h3', 'Einrichtung vorbereiten'));
-      const questions = element('ul');
-      for (const question of provider.questions) questions.append(element('li', question));
-      details.append(questions, element('p', provider.note));
-      const link = element('a', provider.name+'-Händlerportal öffnen');
-      link.href = provider.portal;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      details.append(link);
-      const status = element('p', 'Kontoverbindung: Status noch nicht geladen. Ein Besuch im Händlerportal bestätigt keine Verbindung zu Bringness.');
-      const publish = element('button', 'Artikel auswählen und inserieren');
-      publish.type = 'button';
-      publish.disabled = true;
-      publish.setAttribute('aria-describedby', 'marketplace-'+provider.id+'-status');
-      status.id = 'marketplace-'+provider.id+'-status';
-      details.append(status, publish);
-      addConnectionControls(details,provider,status);
+      details.append(element('p','Richten Sie Ihr Händlerkonto mit unserer Schritt-für-Schritt-Hilfe ein und prüfen Sie anschließend die Verbindung.'));
       card.append(details);
+      const setup=window.bnRenderPosMarketplaceSetup?.(card,provider);
+      if(setup)details.append(setup);
+      const link=element('a',provider.name+'-Händlerportal öffnen');link.href=provider.portal;link.target='_blank';link.rel='noopener noreferrer';details.append(link);
+      const operations=element('details');operations.className='marketplace-operations';operations.append(element('summary','Verbindung und Bestellabruf'));
+      const status=element('p','Kontoverbindung: Status noch nicht geladen. Ein Besuch im Händlerportal bestätigt keine Verbindung zu Bringness.');
+      status.id='marketplace-'+provider.id+'-status';status.dataset.marketplaceTechnicalStatus='true';
+      const publish=element('button','Artikel auswählen und inserieren');publish.type='button';publish.disabled=true;publish.dataset.marketplacePublish='true';publish.setAttribute('aria-describedby',status.id);
+      operations.append(status);
+      addConnectionControls(details,provider,status,operations);
+      operations.append(publish);
+      details.append(operations);
       area.append(card);
     }
   };

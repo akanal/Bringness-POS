@@ -113,6 +113,8 @@ jobs:
           node --test server/pos-marketplace-providers.test.js
           node server/ai-tests/pos-marketplaces.mjs
           node server/ai-tests/pos-marketplaces-ui.mjs
+          node server/ai-tests/pos-marketplace-setup-ui.mjs
+          MARKETPLACE_TEST_DATABASE_URL=postgres://device_test:device_test@localhost:5432/bringness_device_test node server/ai-tests/pos-marketplace-setup.mjs
           MARKETPLACE_TEST_DATABASE_URL=postgres://device_test:device_test@localhost:5432/bringness_device_test node server/ai-tests/pos-marketplace-import.mjs
           PRODUCT_PHOTO_TEST_DATABASE_URL=postgres://device_test:device_test@localhost:5432/bringness_device_test node server/ai-tests/product-photos.mjs
           POS_ADMIN_TEST_DATABASE_URL=postgres://device_test:device_test@localhost:5432/bringness_device_test node server/ai-tests/pos-admin-backend.mjs

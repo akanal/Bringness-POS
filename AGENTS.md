@@ -1,5 +1,11 @@
 # Bringness project continuity
 
+## POS-Marktplätze: Kunden bei der Kontoeinrichtung begleiten — 18.12.2026
+- Neuer ausdrücklicher Eigentümerauftrag: POS-Marktplätze optimieren, Einrichtungslogik ergänzen und Kunden beim Eröffnen/Einrichten ihrer Plattformkonten helfen. Geführter Assistent mit getrennten Wegen für neue/vorhandene Konten, offizieller Registrierungshilfe, gespeichertem Fortschritt und konkretem nächsten Schritt. Details docs/pos-marketplace-setup-20261218.md.
+- Kundenangaben sind Selbstauskünfte. Plattformprüfung und technische Bringness-Freischaltung getrennt darstellen; kein Häkchen schaltet Verkauf oder Buchungen frei. Aktuelle Bestell-Leseprüfung an tatsächliche Verbindung binden, bei Berechtigungsablehnung entwerten.
+- Firmendaten ausschließlich gezielt aus dem eigenen geschützten POS-Profil anzeigen/kopieren. Keine Passwörter, Bankdaten, Ausweise oder externe Registrierungsformulare bei Bringness erfassen; keine automatische Anmeldung, Vertrags-/Tarifbestätigung oder Korrespondenz. Selbstbediente OAuth-/Installationsanmeldung und vollständige Verkaufs-/Bestands-/Zahlungsintegration bleiben offen.
+
+
 ## POS-Schnittstellen für Amazon und weitere Marktplätze — 17.12.2026
 - Aktuelle ausdrückliche Eigentümerkorrektur: „Marktplätze“ meint die Anbindung externer Verkaufsplattformen in Bringness POS, nicht den öffentlichen Bringness.de-Shop. Bestehende Liefershopmaske als eigener Einstieg „Bringness-Liefershop“ erhalten.
 - Verbindlicher Gesamtumfang und aktueller begrenzter Connectorstand: docs/pos-marketplaces-20261217.md. Die Bestell-Leseadapter und deduplizierten Bestellköpfe sind keine fertige Inserierung, operative Auftrags-/Positionsübernahme, Lager-/Umsatz-/Zahlungs-/Auszahlungsintegration. Händler klärt Plattformkonto und Bankdaten selbst; Bringness betreut technische Fehler der eigenen Anbindung.
