@@ -17,12 +17,27 @@
    const group=document.createElement('details');group.className='pos-settings-group';group.dataset.settingsSection='apps';
    const summary=document.createElement('summary');summary.textContent='Apps';
    const body=document.createElement('div');body.className='pos-settings-group-body';
-   const card=document.createElement('div');card.className='modulecard';
-   const heading=document.createElement('h3');heading.textContent='Bringness Liefer-App';
-   const info=document.createElement('p');info.textContent='Auf dem Smartphone öffnen und installieren. Nur für Betriebsinhaber.';
-   const link=document.createElement('a');link.textContent='Liefer-App öffnen / installieren';link.href='/pos/lieferapp/index.html';
-   link.onclick=e=>{if(!current()){e.preventDefault();group.remove();return;}const id=document.getElementById('restaurant')?.value;if(data.restaurants.some(r=>r.id===id))link.href='/pos/lieferapp/index.html?restaurantId='+encodeURIComponent(id);};
-   card.append(heading,info,link);body.append(card);group.append(summary,body);shell.append(group);
+   const entries=[
+    ['Betreiber-App','Eigene Kasse und Lieferbestellungen unterwegs öffnen.','/pos/lieferapp/index.html','Betreiber-App öffnen / installieren'],
+    ['Kellner-App','Persönlicher Servicezugang für Kellner. Einladungen und Rechte unter Mitarbeiter & Zugriff verwalten.','/service/','Kellner-App öffnen'],
+    ['Fahrer-App','Persönlicher Fahrerzugang für zugewiesene Lieferungen. Bestehende Fahrereinladungen verwenden.','/fahrer/','Fahrer-App öffnen']
+   ];
+   for(const [title,description,path,label] of entries){
+    const card=document.createElement('div');card.className='modulecard';
+    const heading=document.createElement('h3');heading.textContent=title;
+    const info=document.createElement('p');info.textContent=description;
+    const link=document.createElement('a');link.textContent=path.includes('/lieferapp/')?'Kasse öffnen':label;link.href=path;
+    link.onclick=e=>{if(!current()){e.preventDefault();group.remove();return;}if(path.includes('/lieferapp/')){const id=document.getElementById('restaurant')?.value;if(data.restaurants.some(r=>r.id===id))link.href=path+'?restaurantId='+encodeURIComponent(id);}};
+    const install=document.createElement('p');install.className='muted';install.textContent='Auf dem jeweiligen Smartphone öffnen und im Browsermenü zum Home-Bildschirm hinzufügen bzw. installieren. Persönliche Anmeldung erforderlich.';
+    card.append(heading,info,link,install);
+    if(path.includes('/lieferapp/')){
+     const setup=document.createElement('a');setup.textContent='Kassen-App installieren / Benachrichtigungen';setup.href=path+'?install=1';
+     setup.onclick=e=>{if(!current()){e.preventDefault();group.remove();return;}const id=document.getElementById('restaurant')?.value;setup.href=path+'?install=1'+(data.restaurants.some(r=>r.id===id)?'&restaurantId='+encodeURIComponent(id):'');};
+     card.append(setup);
+    }
+    body.append(card);
+   }
+   group.append(summary,body);shell.append(group);
    window.addEventListener('storage',()=>{if(!current())group.remove();});
   }catch{}
  }
@@ -34,4 +49,3 @@
  };
  const observer=new MutationObserver(()=>{const area=document.getElementById('moduleBody');if(area?.querySelector('.pos-settings-groups'))window.bnGroupPosSettings(area);});observer.observe(document.body,{childList:true,subtree:true});
 })();
-

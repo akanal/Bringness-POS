@@ -3,6 +3,9 @@
  const token=()=>localStorage.getItem('bringness-pos-token');
  let key=null, generation=0, busy=false, installPrompt=null, authorized=false;
  const session=token();
+ const preference='bringness-owner-app-business';
+ function rememberBusiness(){if(!authorized||!current())return;try{localStorage.setItem(preference,$('business').value);}catch{}updateNavigation();}
+ function updateNavigation(){for(const link of document.querySelectorAll('[data-pos-view]')){const url=new URL('/pos/',location.origin);url.searchParams.set('view',link.dataset.posView);url.searchParams.set('restaurantId',$('business').value);url.searchParams.set('ownerApp','1');link.href=url.pathname+url.search;}}
  const current=()=>session===token();
  async function api(path,method='GET',body){
   if(!session||!current())throw Error('Bitte neu anmelden.');
@@ -61,7 +64,7 @@
   try{const reg=await registration(),sub=await reg.pushManager.getSubscription();if(sub){await api('delivery-push','DELETE',{endpoint:sub.endpoint});await sub.unsubscribe();}$('pushStatus').textContent='Benachrichtigungen deaktiviert.';}
   catch(e){$('pushStatus').textContent=e.message;}finally{$('disable').disabled=false;}
  };
- $('business').onchange=()=>{$('orders').replaceChildren();$('pushStatus').textContent='Für diesen Betrieb Benachrichtigungen ausdrücklich aktivieren. Die letzte Aktivierung bleibt bis zur Deaktivierung gültig.';refresh();};
+ $('business').onchange=()=>{rememberBusiness();$('orders').replaceChildren();$('pushStatus').textContent='Für diesen Betrieb Benachrichtigungen ausdrücklich aktivieren. Die letzte Aktivierung bleibt bis zur Deaktivierung gültig.';refresh();};
  $('refresh').onclick=refresh;
  window.addEventListener('storage',()=>{if(!current())loggedOut();});
  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();if(!authorized)return;installPrompt=e;$('install').hidden=false;});
@@ -74,7 +77,14 @@
   if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
   if(!data.restaurants.length){$('status').textContent='Kein Betrieb vorhanden.';return;}
   for(const r of data.restaurants){const option=element('option',r.name);option.value=r.id;$('business').append(option);}
-  const requested=new URL(location.href).searchParams.get('restaurantId');if(data.restaurants.some(r=>r.id===requested))$('business').value=requested;
+  let remembered='';try{remembered=localStorage.getItem(preference)||'';}catch{}
+  const requested=new URL(location.href).searchParams.get('restaurantId');const selected=[requested,remembered].find(id=>data.restaurants.some(r=>r.id===id));if(selected)$('business').value=selected;rememberBusiness();
+  const entry=new URL(location.href);
+  if(entry.searchParams.get('install')!=='1'&&entry.searchParams.get('view')!=='lieferungen'){
+   if(!authorized||!current())return loggedOut();
+   const cash=new URL('/pos/',location.origin);cash.searchParams.set('view','kasse');cash.searchParams.set('restaurantId',$('business').value);cash.searchParams.set('ownerApp','1');
+   location.replace(cash.pathname+cash.search);return;
+  }
   $('controls').hidden=false;$('enable').disabled=!key;await refresh();
  }catch(e){error(e);}})();
 })();
