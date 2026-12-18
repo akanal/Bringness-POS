@@ -27,9 +27,22 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
  };
  try{
   w.eval(read('delivery-orders.js'));const host=w.document.getElementById('moduleBody');await w.bnRenderDeliveryOrders(host);
+  assert.equal(host.querySelector('a[href*="lieferapp"]'),null);
   assert.match(host.textContent,/Musterstraße 12–14/);assert.match(host.textContent,/2 × <img/);assert.equal(host.querySelector('[data-injected]'),null);
   const action=[...host.querySelectorAll('button')].find(button=>button.textContent==='Lieferbereit');assert(action);await action.onclick();assert.deepEqual(writes,[{status:'ready'}]);assert.match(host.textContent,/Geliefert/);
   finish=true;const pending=w.bnRenderDeliveryOrders(host);w.document.getElementById('restaurant').innerHTML='<option value="other">Anderer Betrieb</option>';host.textContent='Anderer Betrieb';finish({orders:[]});await pending;assert.equal(host.textContent,'Anderer Betrieb');
  }finally{w.close()}
 }
 console.log('POS workflows passed: business controls survive navigation, direct delivery inbox, safe customer/item text, fulfilment and stale restaurant isolation.');
+
+for(const role of ['owner','manager','waiter','customer']){
+ const w=new JSDOM('<body data-pos-view="einstellungen"><select id="restaurant"><option value="shop">Test</option></select><div id="moduleBody"></div></body>',{url:'https://pos.test/pos/',runScripts:'outside-only'}).window;
+ try{
+  w.localStorage.setItem('bringness-pos-token','fixture');
+  w.fetch=async()=>({ok:role==='owner',json:async()=>({restaurants:[{id:'shop'}]})});
+  w.eval(read('settings-groups.js'));w.bnGroupPosSettings(w.document.getElementById('moduleBody'));await tick();
+  const group=w.document.querySelector('[data-settings-section=apps]');
+  assert.equal(Boolean(group),role==='owner');
+  if(group){assert.equal(group.querySelector('summary').textContent,'Apps');assert.match(group.querySelector('a').href,/\/pos\/lieferapp\/index.html$/);w.bnGroupPosSettings(w.document.getElementById('moduleBody'));await tick();assert.equal(w.document.querySelectorAll('[data-settings-section=apps]').length,1);}
+ }finally{w.close()}
+}

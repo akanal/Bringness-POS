@@ -42,3 +42,42 @@ test('revoked or changed access between claim and send cannot deliver',async()=>
 test('isolated worker never sends or queries',async()=>{
  await createDeliveryOrderPush({query:async()=>assert.fail('must not query')},{env,enabled:false}).tick();
 });
+
+test('mobile delivery push is owner-only; POS badge remains available to permitted staff',async()=>{
+ for(const role of ['owner','admin','manager','waiter','cashier']){
+  const pool={query:async sql=>({rows:sql.includes('SELECT u.company_id')?(['owner','admin','manager'].includes(role)?[{role,company_id:'company'}]:[]):sql.includes('SELECT id,name FROM restaurants')?[{id:restaurantId,name:'Test'}]:[]})};
+  const runtime=createDeliveryOrderPush(pool,{env});
+  for(const [method,url,body,expected] of [
+   ['GET','/api/v1/pos/delivery-push',null,role==='owner'?200:403],
+   ['GET','/api/v1/pos/delivery-push?restaurantId='+restaurantId,null,['owner','manager','admin'].includes(role)?200:403],
+   ['POST','/api/v1/pos/delivery-push',{},role==='owner'?400:403],
+   ['DELETE','/api/v1/pos/delivery-push',{},role==='owner'?400:403]
+  ]){
+   const res=response();await runtime.handle(request(method,url,'token','https://bringness.de',body),res);
+   assert.equal(res.status,expected,role+' '+method+' '+url);
+   if(expected===200)assert.equal(res.data.publicKey,url.includes('?')?null:'public');
+  }
+ }
+});
+
+test('mobile order API rejects non-owner reads and writes while the existing POS inbox retains its rights',async()=>{
+ const {createDeliveryCheckoutRuntime}=await import('./delivery-checkout-http.js');
+ for(const role of ['owner','admin','manager','cashier','waiter']){
+  const db={query:async sql=>{
+   if(sql.includes('SELECT u.company_id,u.role'))return {rows:[{company_id:'company',role}]};
+   if(sql.startsWith('SELECT id FROM restaurants'))return {rows:[{id:restaurantId}]};
+   if(sql.includes('SELECT o.id,o.status'))return {rows:[]};
+   if(sql.includes('SELECT o.id,o.qr_ready_at'))return {rows:[{id:orderId}]};
+   return {rows:[]};
+  },release(){}};
+  const runtime=createDeliveryCheckoutRuntime({connect:async()=>db});
+  for(const [method,url,body,expected] of [
+   ['GET','/api/v1/pos/delivery-app/orders?restaurantId='+restaurantId,null,role==='owner'?200:403],
+   ['GET','/api/v1/pos/delivery-orders?restaurantId='+restaurantId,null,['owner','manager','admin'].includes(role)?200:403],
+   ['POST','/api/v1/pos/delivery-app/orders/'+orderId+'/fulfillment',{status:'ready'},role==='owner'?200:403]
+  ]){
+   const res=response();assert.equal(await runtime.handle(request(method,url,'token','https://bringness.de',body),res),true);
+   assert.equal(res.status,expected,role+' '+method+' '+url);
+  }
+ }
+});

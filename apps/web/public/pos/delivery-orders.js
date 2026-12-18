@@ -23,7 +23,6 @@
    const response=await api('/pos/delivery-orders?restaurantId='+encodeURIComponent(state.restaurantId));if(!current())return;
    host.replaceChildren();const info=document.createElement('p');info.textContent='Automatische Aktualisierung alle 12 Sekunden.';host.append(info);
    const reload=document.createElement('button');reload.type='button';reload.textContent='Aktualisieren';reload.onclick=()=>window.bnRenderDeliveryOrders(host);host.append(reload);
-   const mobile=document.createElement('a');mobile.href='/pos/lieferapp/index.html?restaurantId='+encodeURIComponent(state.restaurantId);mobile.textContent='Mobile Liefer-App öffnen';mobile.style.marginLeft='12px';host.append(mobile);
    const pending=response.orders.filter(o=>o.payment_status==='paid'&&o.status==='paid'&&!o.qr_ready_at&&!o.pickup_collected_at).map(o=>o.id);
    badgeContext=state.session+'|'+state.restaurantId;seen=new Set(pending);const dot=document.getElementById('deliveryNewDot');if(dot)dot.hidden=true;
    if(!response.orders.length){const empty=document.createElement('p');empty.textContent='Noch keine Liefer- oder Abholbestellungen eingegangen.';host.append(empty);}
