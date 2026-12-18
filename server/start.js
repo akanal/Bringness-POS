@@ -44,6 +44,7 @@ import {createServiceTeam,migrateServiceTeam} from './service-team.js';
 import {createDutyPlanning,migrateDutyPlanning} from './duty-planning.js';
 import {createRosterAuto,migrateRosterAuto,createRosterProposalWorker} from './roster-auto.js';
 import {createWaiterDelivery,migrateWaiterDelivery} from './waiter-push-delivery.js';
+import {createDeliveryOrderPush,migrateDeliveryOrderPush} from './delivery-order-push.js';
 import {createSandboxWorker,migrateFiskalySandbox,sandboxStatus,requestFiskalySetup,onboardingRequest} from './fiskaly-sandbox.js';
 import {createFiskalyTest,migrateFiskalyTest} from './fiskaly-test.js';
 import {createPackageAccess} from './package-access.js';
@@ -137,6 +138,7 @@ const saveTasteTestPayments=process.env.SAVE_TASTE_MOLLIE_TEST==='true'&&deliver
       liveRestaurantIds:process.env.SAVE_TASTE_LIVE_RESTAURANT_IDS}),
     loadConnection:deliveryMollie.loadConnection} : null;
 const handleDeliveryOnlineRelease=createDeliveryOnlineRelease(platformGatewayPool,{connections:deliveryMollie,publicOrigin:deliveryOrigin});
+const deliveryOrderPush=createDeliveryOrderPush(platformGatewayPool,{enabled:appMode!=='ai'&&!isolatedPreview()});
 const deliveryCheckout=createDeliveryCheckoutRuntime(platformGatewayPool,{connections:deliveryMollie,publicOrigin:deliveryOrigin});
 async function refundProvider(payment,command,fresh){
  if(payment.mode!=='terminal')return deliveryCheckout.refund(payment.order_id,command,fresh);
@@ -289,6 +291,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handlePaymentReceipt(req,res)) return;
       if (await handlePublicReceipt(req,res)) return;
       if (appMode!=='ai' && await handleDeliveryOnlineRelease(req,res)) return;
+      if (appMode!=='ai' && await deliveryOrderPush.handle(req,res)) return;
       if (appMode!=='ai' && await deliveryCheckout.handle(req,res)) return;
       if (appMode!=='ai' && await handleDeliveryMollie(req,res,platformGatewayPool,deliveryMollie,deliveryOrigin)) return;
       if (await handleRestaurantOwnerFeature(req,res,{saveTasteTestPayments})) return;
@@ -387,7 +390,7 @@ async function migrateWithRetry(){
       await migratePlaceTerminology(platformGatewayPool);
       await migratePosDiagnosticReports(platformGatewayPool);
       if (appMode !== 'ai') await migratePosMarketplaces(platformGatewayPool);
-      if (appMode !== 'ai') { await migratePosDeliveryCatalog(platformGatewayPool); await migrateDeliveryCommission(platformGatewayPool); await migrateDeliveryCommissionLedger(platformGatewayPool); await migrateDeliveryCheckout(platformGatewayPool); }
+      if (appMode !== 'ai') { await migratePosDeliveryCatalog(platformGatewayPool); await migrateDeliveryCommission(platformGatewayPool); await migrateDeliveryCommissionLedger(platformGatewayPool); await migrateDeliveryCheckout(platformGatewayPool); await migrateDeliveryOrderPush(platformGatewayPool); }
       await cleanupPosDiagnosticReports(platformGatewayPool);
       setInterval(()=>cleanupPosDiagnosticReports(platformGatewayPool).catch(()=>{}),3600000).unref();
       setInterval(()=>cleanupRemoteSupport(platformGatewayPool).catch(()=>{}),30000).unref();
@@ -453,7 +456,7 @@ async function migrateWithRetry(){
 }
 migrateWithRetry().then(()=>{
  if(appMode!=='ai'&&!isolatedPreview()){const propose=createRosterProposalWorker(platformGatewayPool);propose().catch(()=>console.error('Roster proposal worker unavailable'));setInterval(()=>propose().catch(()=>console.error('Roster proposal worker unavailable')),60000).unref();}
- if(appMode!=='ai'&&!isolatedPreview()){const deliver=createWaiterDelivery(platformGatewayPool);setInterval(()=>deliver().catch(()=>console.error('Waiter delivery unavailable')),3000).unref();const tick=createSandboxWorker(platformGatewayPool);tick().catch(()=>console.error('Fiskaly TEST worker unavailable'));setInterval(()=>tick().catch(()=>console.error('Fiskaly TEST worker unavailable')),15000).unref();}
+ if(appMode!=='ai'&&!isolatedPreview()){setInterval(()=>deliveryOrderPush.tick().catch(()=>console.error('Delivery order push unavailable')),5000).unref();const deliver=createWaiterDelivery(platformGatewayPool);setInterval(()=>deliver().catch(()=>console.error('Waiter delivery unavailable')),3000).unref();const tick=createSandboxWorker(platformGatewayPool);tick().catch(()=>console.error('Fiskaly TEST worker unavailable'));setInterval(()=>tick().catch(()=>console.error('Fiskaly TEST worker unavailable')),15000).unref();}
 });
 
 const availabilityPool = new pg.Pool({
@@ -497,6 +500,7 @@ async function applyAvailabilityRules() {
 }
 setTimeout(applyAvailabilityRules, 3000);
 setInterval(applyAvailabilityRules, 60000).unref();
+
 
 
 

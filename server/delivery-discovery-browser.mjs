@@ -32,7 +32,8 @@ try {
   const cards=await page.locator('.restaurant-card').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {width:r.width,height:r.height}}));
   assert(Math.abs(cards[0].width-cards[1].width)<2,'Shop tiles have the same width');
   assert(Math.abs(cards[0].height-cards[1].height)<2,'Shop tile without photo matches Bringness-Testbetrieb height');
-  assert(cards[0].height>=270);
+  assert(cards[0].height>=140&&cards[0].height<230,'Compact shop tiles');
+  assert.equal(await page.locator('.restaurant-card > p').count(),0,'Routine delivery terms stay inside the shop');
   const positions=await page.locator('.restaurant-card').first().evaluate(n=>{const title=n.querySelector('h3').getBoundingClientRect(),heart=n.querySelector('.restaurant-favorite').getBoundingClientRect();return {titleTop:title.top,heartBottom:heart.bottom}});
   assert(positions.titleTop>=positions.heartBottom,'Favorite must not cover the shop title');
   await page.goto(origin+'/bestellen/?category=mode&mode=pickup&restaurant=11111111-1111-4111-8111-111111111111');

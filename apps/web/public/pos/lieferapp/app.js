@@ -1,0 +1,79 @@
+(()=>{
+ const $=id=>document.getElementById(id);
+ const token=()=>localStorage.getItem('bringness-pos-token');
+ let key=null, generation=0, busy=false, installPrompt=null;
+ const session=token();
+ const current=()=>session===token();
+ async function api(path,method='GET',body){
+  if(!session||!current())throw Error('Bitte neu anmelden.');
+  const response=await fetch('/api/v1/pos/'+path,{method,headers:{authorization:'Bearer '+session,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
+  const data=await response.json();if(!current())throw Error('Bitte neu anmelden.');
+  if(!response.ok)throw Object.assign(Error(data.error||'Anfrage fehlgeschlagen.'),{status:response.status});return data;
+ }
+ function loggedOut(){generation++;$('orders').replaceChildren();$('controls').hidden=true;$('login').hidden=false;$('status').textContent='Bitte mit einem berechtigten POS-Konto anmelden.';}
+ function error(e){if(!current()||[401,403].includes(e.status))loggedOut();else $('status').textContent=e.message;}
+ const element=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e;};
+ async function refresh(){
+  if(!current())return loggedOut();
+  const rid=$('business').value, request=++generation;
+  if(!rid)return;
+  try{
+   const data=await api('delivery-orders?restaurantId='+encodeURIComponent(rid));
+   if(request!==generation||!current()||rid!==$('business').value)return;
+   $('orders').replaceChildren();
+   const orders=data.orders.filter(o=>!o.pickup_collected_at);
+   if(!orders.length)$('orders').append(element('p','Keine offenen Liefer- oder Abholbestellungen.'));
+   for(const o of orders){
+    const card=element('article','');
+    card.append(element('h2',(o.mode==='pickup'?'Abholung':'Lieferung')+' · '+new Date(o.created_at).toLocaleString('de-DE')),
+     element('p',o.payment_status==='paid'?(o.qr_ready_at?'Bereit':'Neu · bezahlt'):'Zahlungsstatus: '+o.payment_status));
+    const list=document.createElement('ul');for(const i of o.items||[])list.append(element('li',i.quantity+' × '+i.name));card.append(list);
+    card.append(element('p',[o.customer_address?.recipient,o.customer_address?.street,o.postcode,o.customer_address?.city].filter(Boolean).join(' · ')),
+     element('strong',(o.total_cents/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'})));
+    if(o.payment_status==='paid'&&o.status==='paid'){
+     const button=element('button',o.qr_ready_at?(o.mode==='pickup'?'Abgeholt':'Geliefert'):(o.mode==='pickup'?'Abholbereit':'Lieferbereit'));
+     button.onclick=async()=>{if(busy||request!==generation||!current())return;busy=true;button.disabled=true;try{await api('delivery-orders/'+encodeURIComponent(o.id)+'/fulfillment','POST',{status:o.qr_ready_at?'complete':'ready'});await refresh();}catch(e){error(e);}finally{busy=false;button.disabled=false;}};
+     card.append(button);
+    }
+    $('orders').append(card);
+   }
+   $('status').textContent='Aktualisiert · '+new Date().toLocaleTimeString('de-DE');
+  }catch(e){if(request===generation){$('orders').replaceChildren();error(e);}}
+ }
+ const decode=value=>Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(value.length/4)*4,'=')),c=>c.charCodeAt(0));
+ async function registration(){if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))throw Error('Push wird von diesem Browser nicht unterstützt. Auf iPhone die App zunächst zum Home-Bildschirm hinzufügen.');await navigator.serviceWorker.register('./sw.js');return navigator.serviceWorker.ready;}
+ $('enable').onclick=async()=>{
+  const rid=$('business').value;$('enable').disabled=true;
+  let sub;
+  try{
+   if(!key||!rid)throw Error('Push ist derzeit nicht verfügbar.');
+   if(!('Notification' in window))throw Error('Auf diesem Gerät ist Push nicht verfügbar. Auf iPhone zunächst zum Home-Bildschirm hinzufügen.');
+   if(await Notification.requestPermission()!=='granted')throw Error('Benachrichtigungen wurden nicht erlaubt.');
+   const reg=await registration();sub=await reg.pushManager.getSubscription();
+   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decode(key)});
+   if(rid!==$('business').value||!current())throw Error('Betrieb oder Anmeldung wurde geändert.');
+   await api('delivery-push','POST',{restaurantId:rid,subscription:sub.toJSON()});
+   $('pushStatus').textContent='Benachrichtigungen für den ausgewählten Betrieb sind aktiviert. Bei Sitzungsablauf bitte erneut anmelden und aktivieren.';
+  }catch(e){$('pushStatus').textContent=e.message;}finally{$('enable').disabled=false;}
+ };
+ $('disable').onclick=async()=>{
+  $('disable').disabled=true;
+  try{const reg=await registration(),sub=await reg.pushManager.getSubscription();if(sub){await api('delivery-push','DELETE',{endpoint:sub.endpoint});await sub.unsubscribe();}$('pushStatus').textContent='Benachrichtigungen deaktiviert.';}
+  catch(e){$('pushStatus').textContent=e.message;}finally{$('disable').disabled=false;}
+ };
+ $('business').onchange=()=>{$('orders').replaceChildren();$('pushStatus').textContent='Für diesen Betrieb Benachrichtigungen ausdrücklich aktivieren. Die letzte Aktivierung bleibt bis zur Deaktivierung gültig.';refresh();};
+ $('refresh').onclick=refresh;
+ window.addEventListener('storage',()=>{if(!current())loggedOut();});
+ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').hidden=false;});
+ $('install').onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null;$('install').hidden=true;}};
+ setInterval(()=>{if(!document.hidden&&!busy&&!$('controls').hidden)refresh();},12000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&!$('controls').hidden)refresh();});
+ (async()=>{if(!session)return loggedOut();try{
+  const data=await api('delivery-push');key=data.publicKey;
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  if(!data.restaurants.length){$('status').textContent='Kein Betrieb vorhanden.';return;}
+  for(const r of data.restaurants){const option=element('option',r.name);option.value=r.id;$('business').append(option);}
+  const requested=new URL(location.href).searchParams.get('restaurantId');if(data.restaurants.some(r=>r.id===requested))$('business').value=requested;
+  $('controls').hidden=false;$('enable').disabled=!key;await refresh();
+ }catch(e){error(e);}})();
+})();
