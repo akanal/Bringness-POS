@@ -1,3 +1,4 @@
+import {migrateMarketplaceSetup,validateMarketplaceSetup,readOrSaveMarketplaceSetup,recordMarketplaceReadCheck} from './pos-marketplace-setup.js';
 import {randomUUID} from 'node:crypto';
 import {readJsonObject} from './http-body.js';
 import {hash,isUuid,marketplaceProviders,readMarketplaceConnections,marketplaceAccountKey,connectionFingerprint,fetchMarketplacePage} from './pos-marketplace-providers.js';
@@ -15,6 +16,7 @@ const messages={
 };
 
 export async function migratePosMarketplaces(pool) {
+  await migrateMarketplaceSetup(pool);
   await pool.query(`CREATE TABLE IF NOT EXISTS pos_marketplace_inbox(
     account_key text NOT NULL,external_id varchar(200) NOT NULL,
     company_id uuid NOT NULL REFERENCES companies(id),restaurant_id uuid NOT NULL REFERENCES restaurants(id),
@@ -60,17 +62,20 @@ export function createPosMarketplaces(pool,{env=process.env,fetchImpl=fetch,now=
   return async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     if(url.pathname!==path&&!url.pathname.startsWith(path+'/'))return false;
-    const match=url.pathname.match(/^\/api\/v1\/pos\/marketplaces\/(amazon|otto)\/(check|import)$/);
+    const match=url.pathname.match(/^\/api\/v1\/pos\/marketplaces\/(amazon|otto)\/(check|import|setup)$/);
     const send=(status,body)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(body));return true;};
-    let db;
+    let db,attempt;
     try {
       const read=url.pathname===path;
       if(!read&&!match)return send(404,{error:'Marktplatzfunktion nicht gefunden.'});
-      if(req.method!==(read?'GET':'POST'))return send(405,{error:'Methode nicht erlaubt.'});
-      const body=read?Object.fromEntries(url.searchParams):await readJsonObject(req,{maxBytes:4096});
-      if(read&&[...url.searchParams.keys()].some(k=>k!=='restaurantId'||url.searchParams.getAll(k).length!==1)||!read&&url.search)fail('Ungültige Marktplatzanfrage.');
+      const setup=match?.[2]==='setup',writingSetup=setup&&req.method==='PUT';
+      if(setup?!['GET','PUT'].includes(req.method):req.method!==(read?'GET':'POST'))return send(405,{error:'Methode nicht erlaubt.'});
+      const get=read||setup&&!writingSetup;
+      const body=get?Object.fromEntries(url.searchParams):await readJsonObject(req,{maxBytes:4096});
+      if(get&&[...url.searchParams.keys()].some(k=>k!=='restaurantId'||url.searchParams.getAll(k).length!==1)||!get&&url.search)fail('Ungültige Marktplatzanfrage.');
       if(!isUuid(body.restaurantId))fail('Bitte einen Betrieb auswählen.');
-      if(!read&&(!isUuid(body.requestId)||Object.keys(body).some(k=>!['restaurantId','requestId','since','runId'].includes(k))))fail('Ungültige Vorgangskennung.');
+      if(setup)validateMarketplaceSetup(body,writingSetup);
+      if(!read&&!setup&&(!isUuid(body.requestId)||Object.keys(body).some(k=>!['restaurantId','requestId','since','runId'].includes(k))))fail('Ungültige Vorgangskennung.');
       if(!read&&match[2]==='check'&&(body.runId!==undefined||body.since!==undefined))fail('Ungültige Verbindungsprüfung.');
       if(!read&&match[2]==='import') {
         if(body.runId!==undefined) {if(!isUuid(body.runId)||body.since!==undefined)fail('Ungültige Abrufseite.');}
@@ -78,6 +83,12 @@ export function createPosMarketplaces(pool,{env=process.env,fetchImpl=fetch,now=
       }
       db=await pool.connect();await db.query('BEGIN');await db.query("SET LOCAL statement_timeout='5s'");
       const actor=await authorize(db,req,body.restaurantId);
+      if(setup) {
+        let connection=null,configurationIssue=false;
+        try{connection=connectionFor(env,actor,body.restaurantId,match[1])||null;}catch(e){if(e.code!=='CONFIGURATION')throw e;configurationIssue=true;}
+        const result=await readOrSaveMarketplaceSetup(db,actor,match[1],body,writingSetup,{connection,configurationIssue});
+        await authorize(db,req,body.restaurantId);await db.query('COMMIT');return send(200,result);
+      }
       if(read) {
         const connections=readMarketplaceConnections(env);
         const channels=[];
@@ -108,6 +119,7 @@ export function createPosMarketplaces(pool,{env=process.env,fetchImpl=fetch,now=
         since=new Date(run.since).toISOString();
       }
       if(action==='check')since=new Date(now()-7*86400000).toISOString();
+      attempt={actor,connection:c};
       const page=await fetchMarketplacePage(c,{since,next:run?.cursor,fetchImpl});
       // Recheck expiry and the host binding after network IO, before any write
       // or disclosure. Errors never enter the inbox or a success replay record.
@@ -135,10 +147,22 @@ export function createPosMarketplaces(pool,{env=process.env,fetchImpl=fetch,now=
         await db.query('UPDATE pos_marketplace_runs SET cursor=$2,complete=$3,pages=pages+1 WHERE id=$1',[run.id,page.next,!page.next]);
         result={...result,runId:run.id,page:run.pages+1,received:page.orders.length,more:!!page.next,complete:!page.next};
       }
+      await recordMarketplaceReadCheck(db,actor,c);
       await db.query('INSERT INTO pos_marketplace_requests(restaurant_id,request_id,company_id,fingerprint,response) VALUES($1,$2,$3,$4,$5)',[body.restaurantId,body.requestId,actor.company_id,requestHash,JSON.stringify(result)]);
       await db.query('COMMIT');return send(200,result);
     } catch(error) {
-      if(db)await db.query('ROLLBACK').catch(()=>{});
+      if(db&&attempt&&error.code==='AUTHORIZATION') {
+        // A newly denied provider read must invalidate the old positive check.
+        // This only downgrades readiness; it never creates an order or retries IO.
+        try {
+          const actor=await authorize(db,req,attempt.connection.restaurantId);
+          const current=connectionFor(env,actor,attempt.connection.restaurantId,attempt.connection.provider);
+          if(actor.company_id!==attempt.actor.company_id||!current||connectionFingerprint(current)!==connectionFingerprint(attempt.connection))throw Error('Context changed');
+          await db.query('DELETE FROM pos_marketplace_read_checks WHERE restaurant_id=$1 AND provider=$2 AND company_id=$3 AND fingerprint=$4',
+            [current.restaurantId,current.provider,actor.company_id,connectionFingerprint(current)]);
+          await db.query('COMMIT');
+        } catch(failure) {await db.query('ROLLBACK').catch(()=>{});if([401,403,404].includes(failure.status))error=failure;}
+      } else if(db)await db.query('ROLLBACK').catch(()=>{});
       const status=error.status||503,known=messages[error.code];
       return send(status,{error:known||(error.status?error.message:'Die Marktplatzfunktion ist momentan nicht verfügbar.'),code:known||['NOT_CONFIGURED','BUSY','SCOPE_CONFLICT'].includes(error.code)?error.code:'REQUEST',responsibility:error.responsibility||'bringness'});
     } finally {db?.release();}

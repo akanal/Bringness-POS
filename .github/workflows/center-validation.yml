@@ -3,7 +3,8 @@ on:
   pull_request:
     paths:
       - 'server/pos-marketplace*'
-      - 'apps/web/public/pos/marketplaces.js'
+      - 'apps/web/public/pos/marketplaces*'
+      - 'apps/web/public/pos/marketplace-setup.js'
       - 'apps/web/public/pos/settings-groups.js'
       - 'server/pos-setup*'
       - 'apps/web/public/pos/setup*'
@@ -34,7 +35,8 @@ on:
     branches: ['main', 'feat/center-mode-foundation', 'finish/**', 'staging/preview-20261016']
     paths:
       - 'server/pos-marketplace*'
-      - 'apps/web/public/pos/marketplaces.js'
+      - 'apps/web/public/pos/marketplaces*'
+      - 'apps/web/public/pos/marketplace-setup.js'
       - 'apps/web/public/pos/settings-groups.js'
       - 'server/pos-setup*'
       - 'apps/web/public/pos/setup*'
