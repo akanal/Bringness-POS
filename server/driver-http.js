@@ -33,7 +33,7 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
    }
    if(action==='activate'||action==='login'){
     limit('source:'+String(req.socket?.remoteAddress||'unknown'));
-    limit('account:'+digest(action==='activate'?String(body.token||''):String(body.restaurantId||'')+':'+String(body.email||'').toLowerCase()));
+    limit('account:'+digest(action==='activate'?String(body.token||''):String(body.restaurantId||'').trim().toLowerCase()+':'+String(body.email||'').trim().toLowerCase()));
     if(action==='activate')return send(res,200,await activateDriver(pool,body));
     const login=await authenticateDriver(pool,body);
     res.setHeader('Set-Cookie',cookie+'='+login.token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800');

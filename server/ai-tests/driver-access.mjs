@@ -20,10 +20,12 @@ try{
  const mail=(await db.query('SELECT recipient,status,payload FROM transactional_mail')).rows[0];assert.equal(mail.recipient,input.email);assert.equal(mail.status,'pending');assert(!mail.payload.includes('#activate='));
  await assert.rejects(db.transaction(tx=>inviteDriver(tx,input)),{status:409});
  const token='b'.repeat(64);await db.query('UPDATE driver_accounts SET invitation_hash=$1 WHERE id=$2',[hash(token),invitation.id]);
- const password='Synthetic-only-password-42';
- assert.equal((await activateDriver(db,{token,password})).restaurantId,restaurant);
+ const password='Dri!42';
+ await assert.rejects(activateDriver(db,{token,password:'five!'.slice(0,5)}),{status:400});
+ assert.deepEqual(await activateDriver(db,{token,password}),{activated:true,restaurantId:restaurant,email:input.email});
  await assert.rejects(activateDriver(db,{token,password}),{status:400});
  await assert.rejects(authenticateDriver(db,{restaurantId:other,email:input.email,password}),{status:401});
+ await assert.rejects(authenticateDriver(db,{restaurantId:restaurant,email:input.email,password:'wrong!'}),{status:401});
  const session=await authenticateDriver(db,{restaurantId:restaurant,email:input.email,password});
  assert.equal((await driverSession(db,session.token)).id,invitation.id);
  const [order,pickup,foreign]=Array.from({length:3},randomUUID);

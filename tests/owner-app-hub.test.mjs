@@ -10,19 +10,20 @@ class Element{
  replaceChildren(...nodes){this.children=[...nodes];}
  remove(){this.isConnected=false;}
  reset(){}
+ setAttribute(k,v){this[k]=v;}
 }
 async function mobile({saved='b',requested='',restaurants=[{id:'a',name:'A'},{id:'b',name:'B'}],denied=false,entry='view=lieferungen',hasSession=true,loginRole='owner',loginDenied=false,earlyInstall=false,standalone=false,worker=false,apple=false}={}){
- const nodes=Object.fromEntries(['business','install','orders','controls','login','status','enable','disable','refresh','pushStatus','ownerLogin','ownerLoginSubmit','ownerEmail','ownerPassword','retryEntry','installPanel','installStatus','installHelp'].map(id=>[id,new Element(id==='business'?'select':'div')]));
+ const nodes=Object.fromEntries(['business','install','orders','controls','login','status','enable','disable','refresh','pushStatus','ownerLogin','ownerLoginSubmit','ownerEmail','ownerPassword','ownerPasswordToggle','retryEntry','installPanel','installStatus','installHelp'].map(id=>[id,new Element(id==='business'?'select':'div')]));
  const links=['kasse','belege','einstellungen'].map(view=>Object.assign(new Element('a'),{dataset:{posView:view}}));
- const storage=new Map([['bringness-owner-app-business',saved]]),calls=[],listeners={},redirects=[];if(hasSession)storage.set('bringness-pos-token','synthetic-session');
+ const sessionStorage=new Map(),storage=new Map([['bringness-owner-app-business',saved]]),calls=[],listeners={},redirects=[];if(hasSession)storage.set('bringness-pos-token','synthetic-session');
  const document={hidden:false,head:new Element('head'),getElementById:id=>nodes[id],createElement:tag=>new Element(tag),querySelector:()=>null,querySelectorAll:()=>links,addEventListener:()=>{}};
  const window={addEventListener:(name,fn)=>listeners[name]=fn,matchMedia:()=>({matches:standalone})};
  const registrations=[],prompts=[];const navigator={userAgent:apple?'iPhone':'Chrome',...(worker?{serviceWorker:{register:async(...args)=>{registrations.push(args);return {active:true};}}}:{})};
- const fetch=async(path,opt)=>{calls.push(path);if(path==='/api/v1/auth/login')return {ok:true,json:async()=>({token:'new-owner-session',user:{role:loginRole}})};const blocked=denied||loginDenied&&opt?.headers?.authorization==='Bearer new-owner-session';return {ok:!blocked,status:blocked?403:200,json:async()=>path.endsWith('delivery-push')?{restaurants,publicKey:null}:{orders:[]}};};
- vm.runInNewContext(source('apps/web/public/pos/lieferapp/app.js'),{document,window,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},location:{href:'https://example.test/pos/lieferapp/index.html'+'?'+entry+(requested?'&restaurantId='+requested:''),origin:'https://example.test',replace:url=>redirects.push(url),reload:()=>redirects.push('reload')},URL,URLSearchParams,navigator,fetch,setInterval:()=>{},Uint8Array,atob});
+ const fetch=async(path,opt)=>{calls.push(path);if(path==='/api/v1/auth/login')return {ok:true,json:async()=>({token:'new-owner-session',user:{role:loginRole}})};if(path==='/api/v1/personnel/owner-app-unlock')return {ok:true,json:async()=>({unlockToken:'a'.repeat(64),expiresAt:new Date(Date.now()+3600000).toISOString()})};const blocked=denied||loginDenied&&opt?.headers?.authorization==='Bearer new-owner-session';return {ok:!blocked,status:blocked?403:200,json:async()=>path.endsWith('delivery-push')?{restaurants,publicKey:null}:{orders:[]}};};
+ vm.runInNewContext(source('apps/web/public/pos/lieferapp/app.js'),{document,window,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},sessionStorage:{getItem:k=>sessionStorage.get(k),setItem:(k,v)=>sessionStorage.set(k,v),removeItem:k=>sessionStorage.delete(k)},location:{href:'https://example.test/pos/lieferapp/index.html'+'?'+entry+(requested?'&restaurantId='+requested:''),origin:'https://example.test',replace:url=>redirects.push(url),reload:()=>redirects.push('reload')},URL,URLSearchParams,navigator,fetch,setInterval:()=>{},Uint8Array,atob});
  if(earlyInstall)listeners.beforeinstallprompt({preventDefault(){},prompt:async()=>prompts.push('prompt'),userChoice:Promise.resolve({outcome:'accepted'})});
  await new Promise(resolve=>setImmediate(resolve));
- return {nodes,links,storage,calls,listeners,redirects,registrations,prompts};
+ return {nodes,links,storage,sessionStorage,calls,listeners,redirects,registrations,prompts};
 }
 test('mobile owner entry restores an authorized business and binds cash navigation',async()=>{
  const {nodes,links,calls,storage}=await mobile();
@@ -132,4 +133,12 @@ test('POS-wide and legacy push workers are network-only for same-origin navigati
   listeners.fetch({request:{mode:'navigate',url:'https://other.test/'},respondWith:()=>assert.fail('cross-origin intercepted')});
   assert.deepEqual(network,[request]);assert.doesNotMatch(source(path),/caches\./);
  }
+});
+
+test('installed owner login obtains a session-bound administration grant and masks the password',async()=>{
+ const m=await mobile({hasSession:false,standalone:true,entry:''});m.nodes.ownerEmail.value='owner@example.test';m.nodes.ownerPassword.type='password';m.nodes.ownerPassword.value='synthetic';
+ m.nodes.ownerPasswordToggle.onclick();assert.equal(m.nodes.ownerPassword.type,'text');await m.nodes.ownerLogin.onsubmit({preventDefault(){}});
+ assert.equal(m.nodes.ownerPassword.type,'password');assert.equal(m.nodes.ownerPassword.value,'');assert.ok(m.calls.includes('/api/v1/personnel/owner-app-unlock'));assert.ok(m.sessionStorage.get('bringness-owner-app-admin'));assert.equal(m.storage.has('bringness-owner-app-admin'),false);
+ const web=await mobile({hasSession:false,standalone:false,entry:''});await web.nodes.ownerLogin.onsubmit({preventDefault(){}});assert.ok(!web.calls.includes('/api/v1/personnel/owner-app-unlock'));
+ const staff=await mobile({hasSession:false,standalone:true,loginRole:'waiter',entry:''});await staff.nodes.ownerLogin.onsubmit({preventDefault(){}});assert.ok(!staff.calls.includes('/api/v1/personnel/owner-app-unlock'));
 });
