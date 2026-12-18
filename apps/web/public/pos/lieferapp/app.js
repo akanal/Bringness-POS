@@ -79,6 +79,12 @@
   for(const r of data.restaurants){const option=element('option',r.name);option.value=r.id;$('business').append(option);}
   let remembered='';try{remembered=localStorage.getItem(preference)||'';}catch{}
   const requested=new URL(location.href).searchParams.get('restaurantId');const selected=[requested,remembered].find(id=>data.restaurants.some(r=>r.id===id));if(selected)$('business').value=selected;rememberBusiness();
+  const entry=new URL(location.href);
+  if(entry.searchParams.get('install')!=='1'&&entry.searchParams.get('view')!=='lieferungen'){
+   if(!authorized||!current())return loggedOut();
+   const cash=new URL('/pos/',location.origin);cash.searchParams.set('view','kasse');cash.searchParams.set('restaurantId',$('business').value);cash.searchParams.set('ownerApp','1');
+   location.replace(cash.pathname+cash.search);return;
+  }
   $('controls').hidden=false;$('enable').disabled=!key;await refresh();
  }catch(e){error(e);}})();
 })();
