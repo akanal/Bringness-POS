@@ -1002,3 +1002,10 @@ body.pickup-order-confirmed #orderTrackingNumber {background:none;padding:0;marg
 /* Secondary actions use the same quiet green treatment as the shop. */
 .order-completion button:not(.order-completion-back){background:#fff;color:#31574b;border:1px solid #cdd7cf;border-radius:10px}
 .order-completion button:not(.order-completion-back):hover{background:#edf3ed;border-color:#31574b}
+
+/* Compact discovery tiles; Save Taste retains offer/pickup timing. */
+.search-page:not([data-category=save-taste]) #restaurants .restaurant-card{min-height:0}
+.search-page:not([data-category=save-taste]) #restaurants .restaurant-card:not(:has(.restaurant-photo)) .restaurant-shop-link::before{height:82px}
+.search-page:not([data-category=save-taste]) #restaurants .restaurant-cover .restaurant-photo{height:110px}
+.search-page:not([data-category=save-taste]) #restaurants .restaurant-card h3{padding:10px 12px 12px}
+.search-page:not([data-category=save-taste]) #restaurants .restaurant-card>p{margin:0;padding:0 12px 10px}
