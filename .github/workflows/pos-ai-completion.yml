@@ -47,6 +47,10 @@ jobs:
           PLATFORM_OWNER_TEST_DATABASE_URL: postgres://device_test:device_test@localhost:5432/bringness_device_test
       - run: node server/ai-tests/pos-ean.mjs
       - run: node server/ai-tests/pos-delivery-catalog.mjs
+      - name: Durable delivery push and merchant access on PostgreSQL 16
+        run: node server/ai-tests/delivery-order-push-postgres.mjs
+        env:
+          DELIVERY_PUSH_TEST_DATABASE_URL: postgres://device_test:device_test@localhost:5432/bringness_device_test
       - run: node server/ai-tests/pos-marketplaces.mjs
       - run: node server/ai-tests/pos-marketplaces-ui.mjs
       - run: node server/ai-tests/pos-marketplace-import.mjs
