@@ -19,19 +19,24 @@ export async function migrateDriverAccess(db){
  CREATE TABLE IF NOT EXISTS driver_sessions(token_hash text PRIMARY KEY,driver_id uuid NOT NULL REFERENCES driver_accounts(id) ON DELETE CASCADE,expires_at timestamptz NOT NULL);`);
 }
 // Call with a transaction and the authenticated owner session; never a client-provided company ID.
-export async function inviteDriver(db,{ownerToken,restaurantId,email,name,origin='https://bringness.de'}){
+export async function inviteDriver(db,{ownerToken,restaurantId,email,name,origin='https://bringness.de',delivery='email',unlockToken}){
  if(!tokenPattern.test(ownerToken||'')||!uuid.test(restaurantId||'')||typeof name!=='string'||name.trim().length<2||name.trim().length>100)fail('Ungültige Fahrerdaten');
+ if(!['email','share'].includes(delivery))fail('Ungültiger Versandweg');
  email=cleanMailAddress(email);
  const owner=(await db.query(`SELECT r.id FROM restaurants r JOIN users u ON u.company_id=r.company_id
  JOIN sessions s ON s.user_id=u.id WHERE r.id=$1 AND s.token_hash=$2 AND s.expires_at>now()
  AND u.role='owner' AND u.status='active' AND NOT coalesce(u.must_change_password,false) FOR SHARE OF r,u,s`,[restaurantId,hash(ownerToken)])).rows[0];
  if(!owner)fail('Keine Berechtigung',403);
+ if(delivery==='share'){
+  const allowed=tokenPattern.test(unlockToken||'')&&(await db.query(`SELECT p.token_hash FROM personnel_unlocks p JOIN sessions s ON s.token_hash=p.session_hash WHERE p.token_hash=$1 AND p.session_hash=$2 AND p.user_id=s.user_id AND p.expires_at>now() AND s.expires_at>now() FOR SHARE OF p,s`,[hash(unlockToken),hash(ownerToken)])).rows[0];
+  if(!allowed)fail('Verwaltungs-PIN erforderlich',403);
+ }
  const token=crypto.randomBytes(32).toString('hex'),link=driverInvitationLink(origin,token),expiresAt=new Date(Date.now()+48*3600000).toISOString();
  const result=await db.query(`INSERT INTO driver_accounts(restaurant_id,email,display_name,invitation_hash,invitation_expires_at)
  VALUES($1,$2,$3,$4,$5) ON CONFLICT(restaurant_id,email) DO NOTHING RETURNING id`,[restaurantId,email,name.trim(),hash(token),expiresAt]);
  const driver=result.rows[0];if(!driver)fail('Fahrerzugang besteht bereits',409);
- await enqueueMail(db,'driver:'+driver.id,email,{subject:'Bringness – Dein Fahrerzugang',text:'Dein Betrieb hat dich als Fahrer eingeladen. Öffne den persönlichen Link auf deinem Smartphone, aktiviere deinen Zugang und füge die Web-App zum Startbildschirm hinzu. Kein App Store erforderlich.\n\n'+link+'\n\nDer Link ist 48 Stunden gültig und nur einmal nutzbar.',expiresAt});
- return {id:driver.id,status:'pending',mailStatus:'queued'};
+ if(delivery==='email')await enqueueMail(db,'driver:'+driver.id,email,{subject:'Bringness – Dein Fahrerzugang',text:'Dein Betrieb hat dich als Fahrer eingeladen. Öffne den persönlichen Link auf deinem Smartphone, aktiviere deinen Zugang und füge die Web-App zum Startbildschirm hinzu. Kein App Store erforderlich.\n\n'+link+'\n\nDer Link ist 48 Stunden gültig und nur einmal nutzbar.',expiresAt});
+ return {id:driver.id,status:'pending',mailStatus:delivery==='email'?'queued':'manual',...(delivery==='share'?{invitationLink:link,expiresAt}:{})};
 }
 export async function activateDriver(db,{token,password}){
  if(!tokenPattern.test(token||'')||typeof password!=='string'||password.length<12||password.length>128)fail('Gültiger Link und Passwort mit mindestens 12 Zeichen erforderlich');

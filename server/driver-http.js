@@ -28,7 +28,7 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
    if(action==='advance')return send(res,200,await transaction(db=>advanceDriverOrder(db,{...body,sessionToken:token})));
    if(action==='invite'||action==='revoke'){
     const ownerToken=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1];
-    const data=action==='invite'?await transaction(db=>inviteDriver(db,{...body,origin,ownerToken})):await transaction(db=>revokeDriver(db,{...body,ownerToken}));
+    const data=action==='invite'?await transaction(db=>inviteDriver(db,{...body,origin,ownerToken,unlockToken:req.headers['x-personnel-unlock']})):await transaction(db=>revokeDriver(db,{...body,ownerToken}));
     return send(res,action==='invite'?201:200,data);
    }
    if(action==='activate'||action==='login'){

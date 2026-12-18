@@ -5,19 +5,20 @@ import {readFileSync} from 'node:fs';
 const root=new URL('../',import.meta.url);
 const source=path=>readFileSync(new URL(path,root),'utf8');
 class Element{
- constructor(tag='div'){this.tagName=tag;this.children=[];this.dataset={};this.hidden=false;this.value='';this.isConnected=true;}
+ constructor(tag='div'){this.tagName=tag;this.disabled=false;this.children=[];this.dataset={};this.hidden=false;this.value='';this.isConnected=true;}
  append(...nodes){this.children.push(...nodes);if(this.tagName==='select'&&!this.value)this.value=nodes[0]?.value||'';}
  replaceChildren(...nodes){this.children=[...nodes];}
  remove(){this.isConnected=false;}
+ reset(){}
 }
-async function mobile({saved='b',requested='',restaurants=[{id:'a',name:'A'},{id:'b',name:'B'}],denied=false,entry='view=lieferungen'}={}){
- const nodes=Object.fromEntries(['business','install','orders','controls','login','status','enable','disable','refresh','pushStatus'].map(id=>[id,new Element(id==='business'?'select':'div')]));
+async function mobile({saved='b',requested='',restaurants=[{id:'a',name:'A'},{id:'b',name:'B'}],denied=false,entry='view=lieferungen',hasSession=true,loginRole='owner',loginDenied=false}={}){
+ const nodes=Object.fromEntries(['business','install','orders','controls','login','status','enable','disable','refresh','pushStatus','ownerLogin','ownerLoginSubmit','ownerEmail','ownerPassword','retryEntry'].map(id=>[id,new Element(id==='business'?'select':'div')]));
  const links=['kasse','belege','einstellungen'].map(view=>Object.assign(new Element('a'),{dataset:{posView:view}}));
- const storage=new Map([['bringness-pos-token','synthetic-session'],['bringness-owner-app-business',saved]]),calls=[],listeners={},redirects=[];
+ const storage=new Map([['bringness-owner-app-business',saved]]),calls=[],listeners={},redirects=[];if(hasSession)storage.set('bringness-pos-token','synthetic-session');
  const document={hidden:false,head:new Element('head'),getElementById:id=>nodes[id],createElement:tag=>new Element(tag),querySelector:()=>null,querySelectorAll:()=>links,addEventListener:()=>{}};
  const window={addEventListener:(name,fn)=>listeners[name]=fn};
- const fetch=async path=>{calls.push(path);return {ok:!denied,status:denied?403:200,json:async()=>path.endsWith('delivery-push')?{restaurants,publicKey:null}:{orders:[]}};};
- vm.runInNewContext(source('apps/web/public/pos/lieferapp/app.js'),{document,window,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},location:{href:'https://example.test/pos/lieferapp/index.html'+'?'+entry+(requested?'&restaurantId='+requested:''),origin:'https://example.test',replace:url=>redirects.push(url)},URL,URLSearchParams,navigator:{},fetch,setInterval:()=>{},Uint8Array,atob});
+ const fetch=async(path,opt)=>{calls.push(path);if(path==='/api/v1/auth/login')return {ok:true,json:async()=>({token:'new-owner-session',user:{role:loginRole}})};const blocked=denied||loginDenied&&opt?.headers?.authorization==='Bearer new-owner-session';return {ok:!blocked,status:blocked?403:200,json:async()=>path.endsWith('delivery-push')?{restaurants,publicKey:null}:{orders:[]}};};
+ vm.runInNewContext(source('apps/web/public/pos/lieferapp/app.js'),{document,window,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},location:{href:'https://example.test/pos/lieferapp/index.html'+'?'+entry+(requested?'&restaurantId='+requested:''),origin:'https://example.test',replace:url=>redirects.push(url),reload:()=>redirects.push('reload')},URL,URLSearchParams,navigator:{},fetch,setInterval:()=>{},Uint8Array,atob});
  await new Promise(resolve=>setImmediate(resolve));
  return {nodes,links,storage,calls,listeners,redirects};
 }
@@ -37,14 +38,36 @@ test('owner denial and local session replacement hide the operational controls',
  const denied=await mobile({denied:true});assert.equal(denied.nodes.controls.hidden,true);assert.equal(denied.nodes.login.hidden,false);
  const current=await mobile();current.storage.set('bringness-pos-token','replacement');current.listeners.storage();assert.equal(current.nodes.controls.hidden,true);assert.deepEqual(current.nodes.orders.children,[]);
 });
+test('fresh standalone session authenticates in place and verifies owner access before storing',async()=>{
+ const m=await mobile({hasSession:false,entry:''});assert.equal(m.nodes.ownerLogin.hidden,false);assert.deepEqual(m.redirects,[]);
+ m.nodes.ownerEmail.value='owner@example.test';m.nodes.ownerPassword.value='synthetic';
+ await m.nodes.ownerLogin.onsubmit({preventDefault(){}});
+ assert.equal(m.storage.get('bringness-pos-token'),'new-owner-session');assert.deepEqual(m.redirects,['reload']);
+ assert.equal(m.nodes.ownerPassword.value,'');assert.ok(m.calls.includes('/api/v1/pos/delivery-push'));
+ for(const denied of [{loginRole:'waiter'},{loginDenied:true}]){
+  const n=await mobile({hasSession:false,...denied});await n.nodes.ownerLogin.onsubmit({preventDefault(){}});
+  assert.equal(n.storage.has('bringness-pos-token'),false);assert.deepEqual(n.redirects,[]);
+ }
+});
 test('settings hub exposes the three existing role entry points only after owner verification',async()=>{
  const area=new Element(),body=new Element('body'),storage=new Map([['bringness-pos-token','synthetic-session']]);body.dataset.posView='einstellungen';
  area.children=[];area.querySelector=()=>null;area.prepend=node=>{area.children.unshift(node);};
- const document={documentElement:{dataset:{}},body,getElementById:()=>null,createElement:t=>new Element(t)};
- const context={document,location:{search:''},URLSearchParams,window:{addEventListener:()=>{}},localStorage:{getItem:k=>storage.get(k)},MutationObserver:class{observe(){}},fetch:async()=>({ok:true,json:async()=>({restaurants:[]})})};
+ const restaurant=new Element('select');restaurant.value='a';
+ const document={documentElement:{dataset:{}},body,getElementById:id=>id==='restaurant'?restaurant:null,createElement:t=>new Element(t)};
+ const calls=[],shared=[];
+ const context={document,location:{search:''},URL,URLSearchParams,window:{addEventListener:()=>{},ensurePersonnelAccess:async()=>true,open:url=>shared.push(url)},navigator:{clipboard:{writeText:async value=>shared.push(value)}},localStorage:{getItem:k=>storage.get(k)},MutationObserver:class{observe(){}},fetch:async(path,options)=>{calls.push({path,options});return {ok:true,json:async()=>path.endsWith('delivery-push')?{restaurants:[{id:'a'}]}:{invitationLink:'https://bringness.de/'+(path.includes('driver')?'fahrer':'service')+'/#activate='+'a'.repeat(64),expiresAt:new Date(Date.now()+3600000).toISOString()}}}};
  vm.runInNewContext(source('apps/web/public/pos/settings-groups.js'),context);context.window.bnGroupPosSettings(area);await new Promise(r=>setImmediate(r));
  const group=area.children[0].children.find(n=>n.dataset.settingsSection==='apps');assert.ok(group);
  const cards=group.children[1].children;assert.deepEqual(cards.map(c=>c.children[0].textContent),['Betreiber-App','Kellner-App','Fahrer-App']);assert.deepEqual(cards.map(c=>c.children[2].href),['/pos/lieferapp/index.html','/service/','/fahrer/']);
+ for(const [card,path] of [[cards[1],'/api/v1/waiters'],[cards[2],'/api/v1/driver/invite']]){
+  const form=card.children[4];assert.equal(form.tagName,'form');const [email,channel,submit]=form.children.slice(-3);
+  assert.equal(submit.textContent,'App versenden');email.value='test@example.test';channel.value='email';
+  await form.onsubmit({preventDefault(){}});assert.equal(calls.at(-1).path,path);assert.equal(JSON.parse(calls.at(-1).options.body).restaurantId,'a');assert.equal(JSON.parse(calls.at(-1).options.body).delivery,'email');
+  channel.value='share';await form.onsubmit({preventDefault(){}});assert.equal(JSON.parse(calls.at(-1).options.body).delivery,'share');
+  const result=card.children[7];assert.equal(result.hidden,false);assert.match(result.children[0].value,/#activate=/);
+  await result.children[1].onclick();assert.equal(shared.at(-1),result.children[0].value);
+  restaurant.value='foreign';const count=calls.length;await form.onsubmit({preventDefault(){}});assert.equal(calls.length,count);assert.equal(result.hidden,true);restaurant.value='a';
+ }
  storage.set('bringness-pos-token','changed');const event={preventDefault(){this.prevented=true;}};cards[1].children[2].onclick(event);assert.equal(event.prevented,true);assert.equal(group.isConnected,false);
 });
 test('POS entry honors only known views and retains the existing licence gate',async()=>{

@@ -1,5 +1,10 @@
 'use strict';
 const $=id=>document.getElementById(id);
+const validBusiness=value=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value||'');
+const businessKey='bringness-driver-business';
+function rememberBusiness(value){if(validBusiness(value))try{localStorage.setItem(businessKey,value);}catch{}}
+let suggested=new URLSearchParams(location.search).get('restaurantId');try{if(!validBusiness(suggested))suggested=localStorage.getItem(businessKey);}catch{}
+if(validBusiness(suggested))$('signIn').elements.restaurantId.value=suggested;
 let invite=/^#activate=([a-f0-9]{64})$/.exec(location.hash)?.[1];
 if(invite){history.replaceState(null,'',location.pathname);$('activation').hidden=false;$('login').hidden=true;}
 async function request(action,body){
@@ -25,7 +30,7 @@ async function loadOrders(){const version=++loadVersion,list=$('orders');list.re
 $('refreshOrders').onclick=loadOrders;
 function showDriver(data){$('driverName').textContent=data.display_name;$('dashboard').hidden=false;$('login').hidden=true;$('activation').hidden=true;void loadOrders();}
 async function submit(form,run){const button=form.querySelector('button');if(button.disabled)return;button.disabled=true;$('message').textContent='Wird geprüft …';try{await run(Object.fromEntries(new FormData(form)));}catch(e){$('message').textContent=e.message;}finally{button.disabled=false;form.querySelector('input[type=password]').value='';}}
-$('activate').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{const r=await request('activate',{token:invite,password:b.password});invite=null;$('activation').hidden=true;$('login').hidden=false;$('signIn').elements.restaurantId.value=r.restaurantId;$('message').textContent='Zugang aktiviert. Melde dich jetzt an.';});};
-$('signIn').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{await request('login',b);showDriver(await request('session'));$('message').textContent='';});};
+$('activate').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{const r=await request('activate',{token:invite,password:b.password});invite=null;$('activation').hidden=true;$('login').hidden=false;$('signIn').elements.restaurantId.value=r.restaurantId;rememberBusiness(r.restaurantId);$('message').textContent='Zugang aktiviert. Melde dich jetzt an.';});};
+$('signIn').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{await request('login',b);rememberBusiness(b.restaurantId);showDriver(await request('session'));$('message').textContent='';});};
 $('logout').onclick=async()=>{try{await request('logout',{});loadVersion++;$('dashboard').hidden=true;$('orders').replaceChildren();$('login').hidden=false;$('message').textContent='Abgemeldet.';}catch(e){$('message').textContent=e.message;}};
 if(!invite)request('session').then(showDriver).catch(()=>{});
