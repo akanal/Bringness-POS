@@ -24,7 +24,7 @@
    reviewArea.replaceChildren(heading,amount,notice,issues,next);
    await window.bnMountCancellationDraft?.(reviewArea,id,review);
   }catch(e){if(dialog.isConnected)reviewArea.textContent=e.message}finally{reviewButton.disabled=false}};
-  dialog.append(title,close,link,reviewButton,reviewArea,frame);dialog.addEventListener('close',()=>{URL.revokeObjectURL(url);dialog.remove()},{once:true});document.getElementById('moduleBody').append(dialog);dialog.showModal();
+  dialog.append(title,close,link,reviewButton,reviewArea,frame);dialog.addEventListener('close',()=>{URL.revokeObjectURL(url);dialog.remove()},{once:true});document.getElementById('moduleBody').append(dialog);dialog.showModal();void window.bnMountEInvoice?.(dialog,id,number);
  }
  const navigation=enabled=>document.querySelectorAll('[data-view="handel"]').forEach(b=>{b.hidden=!enabled;b.style.display=enabled?'':'none'});
  let navigationRequest=0;

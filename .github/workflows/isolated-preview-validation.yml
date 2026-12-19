@@ -28,6 +28,8 @@ jobs:
         run: |
           docker compose --env-file .env.preview.local -f ops/isolated-preview.compose.json exec -T preview-app node server/preview-seed.mjs
           docker compose --env-file .env.preview.local -f ops/isolated-preview.compose.json exec -T preview-app node server/preview-seed.mjs
+      - name: Verify the official E-invoice validator as the protected non-root application
+        run: docker compose --env-file .env.preview.local -f ops/isolated-preview.compose.json exec -T preview-app node server/ai-tests/einvoice-preview.mjs
       - name: Verify protected real application and provider refusals
         run: node ops/preview-smoke.mjs .env.preview.local "$RUNNER_TEMP/preview-sale-replay.json"
       - name: Install isolated browser test dependencies

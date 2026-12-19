@@ -15,3 +15,6 @@ apps/ios/BringnessPOS/Assets.xcassets/AppIcon.appiconset/AppIcon.png
 # Private isolated-preview recovery material
 *.preview-backup
 *.preview-backup-key
+
+# Pinned KoSIT binaries/configuration are fetched at image build time.
+server/einvoice-validator
