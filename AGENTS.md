@@ -1,5 +1,10 @@
 # Bringness project continuity
 
+## Kostenlose POS-Testphase ausschließlich durch Adminfreigabe — 19.12.2026
+- Neueste ausdrückliche Eigentümerklarstellung: Registrierung allein eröffnet KEINEN kostenlosen Testzugang und startet keine 90-Tage-Frist. Auf Kundenanfrage schaltet Ahmet den Kunden im bestehenden Adminbereich für 90 Tage frei; erst die bestätigte Freigabe startet die Frist. Die automatische Registrierungsfreigabe aus b506c501 widerspricht dieser Vorgabe und wird entfernt.
+- Getrennter regulärer Zugangsweg: Nach tatsächlich bestätigter Modul-/Grundkassenzahlung darf der Kunde sofort innerhalb seiner gebuchten Lizenz arbeiten. Keine pauschale manuelle Zugangssperre vor bezahlten Buchungen ergänzen. Bestehende Modulabhängigkeiten und Zahlungsbestätigungen erhalten.
+- Details/Prüfstand: docs/manual-pos-trial-approval-20261219.md. Kein pauschaler Entzug bestehender Kundenlizenzen; keine produktiven Kunden-/Zahlungsfixtures zur Abnahme.
+
 ## iPhone-Kontomenü und Betreiber-App-Installation — 19.12.2026
 - Eigentümer beauftragt beide Fehlerkorrekturen samt Veröffentlichung: Kontozugang/Einstellungen rechts halten, Menü nach links innerhalb des Fensters öffnen; iPhone-Installationsknopf mit deutlich erkennbarem Anleitungsdialog statt nur wiederholtem Hilfetext. Android-Prompt und bestehende Rechte erhalten.
 - Details und Prüfgrenzen: docs/iphone-menu-install-20261219.md. Native Menü-/Dialogregressionen im bestehenden Chromium-/WebKit-Kassenbrowserlauf; physische Handyinstallation nicht aus simulierten Browserprüfungen ableiten.

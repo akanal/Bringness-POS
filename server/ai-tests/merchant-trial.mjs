@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {hasPosBaseAccess} from '../pos-base-access.js';
 import {PGlite} from '@electric-sql/pglite';
 import {reserveCheckout} from '../billing-checkout-guard.js';
-import {grantMerchantTrial,migrateMerchantTrial,trialFeatures,createMerchantTrialHandler,readMerchantTrialPaymentReadiness,endMerchantTrial,grantNewMerchantTrial} from '../merchant-trial.js';
+import {grantMerchantTrial,migrateMerchantTrial,trialFeatures,createMerchantTrialHandler,readMerchantTrialPaymentReadiness,endMerchantTrial} from '../merchant-trial.js';
 const admin='10000000-0000-0000-0000-000000000001', tenant='10000000-0000-0000-0000-000000000002', paid='10000000-0000-0000-0000-000000000003';
 test('profiles preserve incompatible QR choices',()=>{
  assert.deepEqual(trialFeatures('retail'),['pos_base','personnel','ean_scanner','display_control']);
@@ -17,8 +19,8 @@ test('real SQL trial grant, replay, declined authorization, paid tenant unchange
  const db={query:async(sql,params)=>{const r=await pg.query(sql,params);return {...r,rowCount:r.rows.length||r.affectedRows||0};},release(){}};
  const pool={connect:async()=>db};
  try{
- await pg.exec(`CREATE TABLE companies(id uuid PRIMARY KEY);
- CREATE TABLE users(id uuid PRIMARY KEY,status text,must_change_password boolean);
+ await pg.exec(`CREATE TABLE companies(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text);
+ CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),status text,must_change_password boolean,company_id uuid REFERENCES companies(id),email text UNIQUE,password_hash text,display_name text,role text);
  CREATE TABLE sessions(user_id uuid,token_hash text,expires_at timestamptz);
  CREATE TABLE platform_admins(user_id uuid,active boolean);
  CREATE TABLE company_features(company_id uuid,feature_code text,status text,starts_at timestamptz,ends_at timestamptz,grace_until timestamptz,payment_status text,primary key(company_id,feature_code));
@@ -34,15 +36,24 @@ test('real SQL trial grant, replay, declined authorization, paid tenant unchange
  INSERT INTO company_features VALUES('${tenant}','pos_base','active',now(),NULL,NULL,'ok');`);
  await pg.query('INSERT INTO sessions VALUES($1,$2,now()+interval \'1 day\')',[admin,crypto.createHash('sha256').update('synthetic').digest('hex')]);
  await migrateMerchantTrial(db);
- const newTenant='10000000-0000-0000-0000-000000000010';
- await pg.query('INSERT INTO companies VALUES($1)',[newTenant]);
- await pg.query('BEGIN');
- const signup=await grantNewMerchantTrial(db,{companyId:newTenant,ownerId:admin,profile:'restaurant_counter'});
- await pg.query('COMMIT');
- assert.equal(new Date(signup.ends_at)-new Date(signup.starts_at),90*86400000);
- assert.equal((await pg.query('SELECT grant_source FROM merchant_trials WHERE company_id=$1',[newTenant])).rows[0].grant_source,'registration');
+ const registration=(await readFile(new URL('../index.js',import.meta.url),'utf8')).split('\n').find(line=>line.startsWith('if(p==="/api/v1/auth/register"'));
+ const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+ const register=new AsyncFunction('p','req','res','body','pool','validPassword','passwordMessage','hash','json','session',registration);
+ let reply;
+ await register('/api/v1/auth/register',{method:'POST'},{},async()=>({name:'New merchant',email:'new@example.test',password:'synthetic',trialProfile:'restaurant_counter',confirmed:true}),pool,()=>true,'',async()=> 'synthetic-hash',(_res,status,data)=>{reply={status,...data};},async()=> 'synthetic-owner-session');
+ assert.equal(reply.status,201);assert.equal(reply.token,'synthetic-owner-session');assert.equal(reply.trial,undefined);
+ const newTenant=(await pg.query('SELECT company_id FROM users WHERE id=$1',[reply.user.id])).rows[0].company_id;
+ assert.equal(hasPosBaseAccess((await pg.query('SELECT * FROM company_features WHERE company_id=$1',[newTenant])).rows,[]),false);
+
+ // Registration does not grant features or start a clock. Only the authenticated
+ // platform administrator starts the trial for a previously unlicensed company.
+ assert.equal((await pg.query('SELECT count(*)::int n FROM merchant_trials WHERE company_id=$1',[newTenant])).rows[0].n,0);
+ assert.equal((await pg.query('SELECT count(*)::int n FROM company_features WHERE company_id=$1',[newTenant])).rows[0].n,0);
+ await assert.rejects(grantMerchantTrial(pool,{companyId:newTenant,profile:'restaurant_counter',token:'wrong'}),/trial_forbidden/);
+ const approved=await grantMerchantTrial(pool,{companyId:newTenant,profile:'restaurant_counter',token:'synthetic'});
+ assert.equal(new Date(approved.ends_at)-new Date(approved.starts_at),90*86400000);
+ assert.equal((await pg.query('SELECT grant_source FROM merchant_trials WHERE company_id=$1',[newTenant])).rows[0].grant_source,'platform_admin');
  assert.equal((await pg.query("SELECT count(*)::int n FROM company_features WHERE company_id=$1 AND payment_status='trial'",[newTenant])).rows[0].n,7);
- await assert.rejects(grantNewMerchantTrial(db,{companyId:newTenant,ownerId:admin,profile:'retail'}));
  await assert.rejects(grantMerchantTrial(pool,{companyId:tenant,profile:'retail',token:'wrong'}),/trial_forbidden/);
  await assert.rejects(grantMerchantTrial(pool,{companyId:paid,profile:'retail',token:'synthetic'}),/trial_existing_license/);
  await pg.query("INSERT INTO billing_checkout_guards VALUES($1,'creating')",[tenant]);
