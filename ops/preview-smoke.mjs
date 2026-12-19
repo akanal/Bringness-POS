@@ -29,6 +29,17 @@ const product=bootstrap.data.products.find(p=>p.name==='Vorschau Kaffee');assert
 const sale=previous?.sale||{requestKey:crypto.randomUUID(),restaurantId:bootstrap.data.restaurants[0].id,items:[{productId:product.id,qty:1}],payments:[{method:'cash',amountCents:250}]};
 const paid=await request('/api/v1/orders/checkout',{method:'POST',body:sale,token});assert.equal(paid.status,previous?200:201);if(previous){assert.equal(paid.data.id,previous.orderId);assert.equal(paid.data.replayed,true);}const replay=await request('/api/v1/orders/checkout',{method:'POST',body:sale,token});assert.equal(replay.status,200);assert.equal(replay.data.id,paid.data.id);assert.equal(replay.data.replayed,true);
 for(const path of ['/api/v1/billing/checkout','/api/v1/mollie/webhook','/api/v1/fiskaly-test/setup','/api/v1/tse/sign','/api/ai/automatic-procurement/run','/api/ai/collection/setup']){const blocked=await request(path,{method:'POST',body:{},token});assert.equal(blocked.status,403);assert.equal(blocked.data.code,'PREVIEW_ACTION_DISABLED');}
+// The combined preview exposes the POS listener before the independent AI
+// database finishes its asynchronous startup, especially after a restart.
+// Wait for its read-only public readiness endpoint, never retry a login/write.
+let aiReady=false;
+for(let attempt=0;attempt<60;attempt++){
+ const readiness=await request('/api/ai/public');
+ if(readiness.status===200){aiReady=true;break;}
+ assert.equal(readiness.status,503,'Unexpected AI readiness response');
+ await new Promise(resolve=>setTimeout(resolve,500));
+}
+assert.equal(aiReady,true,'Independent preview AI did not become ready');
 const aiLogin=await request('/api/ai/login',{method:'POST',body:{email:'preview@example.test',password:env.PREVIEW_OWNER_PASSWORD}});assert.equal(aiLogin.status,200);assert.equal(typeof aiLogin.data.token,'string');const stock=await request('/api/ai/stock',{token:aiLogin.data.token});assert.equal(stock.status,200);assert.equal(stock.data.stock.length,1);assert.equal(stock.data.stock[0].name,'Vorschau Mehl');
 for(const [prefix,auth,paths] of [
  ['/api/v1/',token,['orders/checkout','tables/settle','offline/batch','accountant/grants']],
