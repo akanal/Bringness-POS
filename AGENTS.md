@@ -1,3 +1,7 @@
+## DSFinV-K preparation in Settings — 19.12.2026
+- Owner requested DSFinV-K under Settings → Steuerberater & Finanzamt; TSE setup remains a separate next task. Local format generator and protected read-only status/download routes are implemented with official BZSt 2.4 resources. No automatic tax-office transmission or E-invoice support.
+- Critical boundary: the production cash-closing writer does not yet create complete fiscal report.dsfinvk snapshots. Existing cash-count reports must remain blocked, and fiscal capability flags must stay false. This is an export foundation, not a finished production fiscal pipeline. Complete the genuine permanent Z-number/register/receipt/business-case/TSE snapshot producer before advertising readiness; do not invent historic data. Details docs/dsfinvk-export-20261219.md.
+
 # Bringness project continuity
 
 ## Kostenlose POS-Testphase ausschließlich durch Adminfreigabe — 19.12.2026

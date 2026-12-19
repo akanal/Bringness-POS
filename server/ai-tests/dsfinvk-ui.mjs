@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {JSDOM} from 'jsdom';
+const script=await readFile(new URL('../../apps/web/public/pos/dsfinvk.js',import.meta.url),'utf8');
+const dom=new JSDOM('<body data-pos-view="einstellungen"><select id="restaurant"><option value="business-a">A</option><option value="business-b">B</option></select><div id="moduleBody"></div></body>',{url:'https://bringness.de/pos/',runScripts:'outside-only'});
+const w=dom.window;w.localStorage.setItem('bringness-pos-token','synthetic');let pending,downloads=0,mode='blocked';
+w.URL.createObjectURL=()=>{downloads++;return 'blob:synthetic';};w.URL.revokeObjectURL=()=>{};w.HTMLAnchorElement.prototype.click=function(){};
+w.fetch=async url=>{
+ const p=new URL(url,w.location),meta={restaurantId:p.searchParams.get('restaurantId'),from:p.searchParams.get('from'),to:p.searchParams.get('to'),version:'2.4',closingCount:1,receiptCount:1};
+ if(mode==='pending')return await new Promise(resolve=>{pending=()=>resolve({ok:true,json:async()=>({...meta,ready:true,blockers:[]})});});
+ if(p.pathname.endsWith('/export'))return {ok:true,headers:new Map([['content-type','application/zip']]),blob:async()=>new w.Blob(['synthetic archive'])};
+ return {ok:true,json:async()=>({...meta,ready:mode==='ready',blockers:mode==='ready'?[]:[{message:'Fiskalische Abschlussdaten fehlen.'}]})};
+};
+w.eval(script);await new Promise(r=>setTimeout(r,5));
+const card=w.document.getElementById('dsfinvkSettings'),check=card.querySelector('[data-check]'),download=card.querySelector('[data-export]'),status=card.querySelector('[data-status]');
+assert.equal(card.dataset.settingsGroup,'finance');assert.equal(download.disabled,true);
+await check.onclick();assert.equal(download.disabled,true);assert.match(card.textContent,/Fiskalische Abschlussdaten fehlen/);
+mode='ready';await check.onclick();assert.equal(download.disabled,false);await download.onclick();assert.equal(downloads,1);assert.match(status.textContent,/Keine Übermittlung/);
+mode='pending';const run=check.onclick();w.document.getElementById('restaurant').value='business-b';w.document.getElementById('restaurant').dispatchEvent(new w.Event('change'));pending();await run;assert.equal(download.disabled,true);assert.equal(downloads,1);
+mode='ready';await check.onclick();assert.equal(download.disabled,false);card.querySelector('[data-from]').dispatchEvent(new w.Event('input'));assert.equal(download.disabled,true);
+mode='pending';const second=check.onclick();w.localStorage.setItem('bringness-pos-token','new');w.dispatchEvent(new w.StorageEvent('storage',{key:'bringness-pos-token'}));pending();await second;assert.equal(download.disabled,true);
+w.document.body.dataset.posView='kasse';w.document.getElementById('moduleBody').replaceChildren();await new Promise(r=>setTimeout(r,5));assert.equal(w.document.getElementById('dsfinvkSettings'),null);
+w.close();console.log('DSFinV-K settings UI passed: finance placement, missing-data gate, ZIP download, stale business/date/session results rejected.');

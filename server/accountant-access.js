@@ -1,3 +1,5 @@
+import {readDsfinvkSource} from './dsfinvk-source.js';
+import {createDsfinvkExport} from './dsfinvk-export.js';
 import {lineDiscount} from './sale-discount.js';
 import {decodeAccountantCursor} from './accountant-cursor.js';
 import {readJsonObject} from './http-body.js';
@@ -38,7 +40,7 @@ export function accountantHandler(db){return async(req,res)=>{
   if(!token)return send(401,{error:'Zugang fehlt, wurde widerrufen oder ist abgelaufen'});
   const owner=(await db.query("SELECT u.id,u.company_id,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active' AND NOT coalesce(u.must_change_password,false)",[hash(token)])).rows[0];
   const admin=owner&&['owner','admin'].includes(owner.role);
-  const exportPaths=['/api/v1/accountant/receipts','/api/v1/accountant/deposit-returns','/api/v1/accountant/cash-closings'];
+  const exportPaths=['/api/v1/accountant/receipts','/api/v1/accountant/deposit-returns','/api/v1/accountant/cash-closings','/api/v1/accountant/dsfinvk/status','/api/v1/accountant/dsfinvk/export'];
   if(exportPaths.includes(p)&&req.method!=='GET')return send(405,{error:'Dieser Zugang erlaubt ausschließlich Lesen'});
   if(exportPaths.includes(p)&&req.method==='GET'){
    const allowed=new Set(['restaurantId','from','to','cursor']);
@@ -53,6 +55,18 @@ export function accountantHandler(db){return async(req,res)=>{
    if(!offlineUuid.test(scope.restaurant_id||'')||!validDay(scope.from_day)||!validDay(scope.to_day)||scope.from_day>scope.to_day)fail('Betrieb und gültiger Zeitraum erforderlich');
    if(!admin&&[['restaurantId',scope.restaurant_id],['from',scope.from_day],['to',scope.to_day]].some(([key,value])=>url.searchParams.has(key)&&url.searchParams.get(key)!==value))fail('Exportparameter überschreiten die Freigabe',403);
    if(!(await db.query('SELECT 1 FROM restaurants WHERE id=$1 AND company_id=$2 FOR SHARE',[scope.restaurant_id,scope.company_id])).rowCount)fail('Betrieb nicht zugänglich',403);
+   if(p.includes('/dsfinvk/')){
+    if(url.searchParams.has('cursor'))fail('DSFinV-K unterstützt keine Seitenkennung');
+    const periodDays=(Date.parse(scope.to_day)-Date.parse(scope.from_day))/86400000;
+    if(periodDays>366)fail('Bitte höchstens 367 Kalendertage für einen DSFinV-K-Export wählen');
+    const source=await readDsfinvkSource(db,scope);
+    const {tables,...check}=source;
+    const meta={...check,restaurantId:scope.restaurant_id,from:scope.from_day,to:scope.to_day,dateBasis:'closing_date_Europe/Berlin'};
+    if(p.endsWith('/status'))return {status:200,data:meta};
+    if(!source.ready)return {status:409,data:{...meta,error:'DSFinV-K-Export noch nicht vollständig möglich. Bitte die aufgeführten Abschlussdaten vervollständigen.'}};
+    const result=createDsfinvkExport(tables);
+    return {status:200,archive:result.archive,sha256:result.sha256,filename:'Bringness-DSFinV-K-'+scope.from_day+'-'+scope.to_day+'.zip'};
+   }
    const binding=hash(JSON.stringify([scope.company_id,scope.restaurant_id,scope.from_day,scope.to_day,scope.id||'owner',...(p.endsWith('/deposit-returns')?['deposit-returns']:p.endsWith('/cash-closings')?['cash-closings']:[])]));
    const rawCursor=url.searchParams.get('cursor'),cursor=rawCursor?decodeAccountantCursor(rawCursor,binding):null;
    const asOf=cursor?.asOf||(await db.query(`SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS as_of`)).rows[0].as_of;
@@ -80,6 +94,9 @@ export function accountantHandler(db){return async(req,res)=>{
    const more=rows.length>100,receipts=rows.slice(0,100),last=receipts.at(-1);
    return send(200,{restaurantId:scope.restaurant_id,from:scope.from_day,to:scope.to_day,asOf,officialDsfinvk:false,receipts:receipts.map(({cursor_issued_at,...receipt})=>({...receipt,items:receipt.items.map(i=>({...i,discountCents:lineDiscount(receipt.sale_adjustment,i.productId),lineTotalCents:Math.round(Number(i.quantity)*Number(i.unitPriceCents))-lineDiscount(receipt.sale_adjustment,i.productId)})),issued_at:cursor_issued_at})),nextCursor:more?Buffer.from(JSON.stringify({binding,asOf,date:last.cursor_issued_at,id:last.id})).toString('base64url'):null});
    });
+   if(result.archive){
+    res.writeHead(200,{'content-type':'application/zip','content-disposition':'attachment; filename="'+result.filename+'"','content-length':result.archive.length,'cache-control':'private, no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-robots-tag':'noindex, nofollow','x-content-sha256':result.sha256});res.end(result.archive);return true;
+   }
    return send(result.status,result.data);
   }
   if(!admin)return send(owner?403:401,{error:'Nur die Betriebsverwaltung kann Zugänge verwalten'});
