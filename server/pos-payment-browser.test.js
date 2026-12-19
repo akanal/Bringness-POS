@@ -5,6 +5,66 @@ const playwright=await import(process.env.CENTER_TEST_PLAYWRIGHT||'playwright');
 const engine=playwright[process.env.CENTER_TEST_BROWSER||'chromium'];
 const restaurant='11111111-1111-4111-8111-111111111111',product='22222222-2222-4222-8222-222222222222';
 const scripts={cash:await readFile(new URL('../apps/web/public/pos/payment-flow.js',import.meta.url),'utf8'),table:await readFile(new URL('../apps/web/public/pos/settlement-flow.js',import.meta.url),'utf8')};
+test('account settings menu stays right aligned and inside narrow phone viewports after header wrapping',async()=>{
+ const browser=await engine.launch({headless:true}),root=new URL('../apps/web/public/',import.meta.url);
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('https://phone-menu.test/**',async route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path.startsWith('/api/'))return route.fulfill({status:404,body:'{}'});
+   const file=path==='/pos/'?'pos/index.html':path.slice(1);
+   try{
+    let body=await readFile(new URL(file,root));
+    if(file==='pos/index.html')body=body.toString().replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+    return route.fulfill({body,contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':'application/octet-stream'});
+   }catch{return route.abort();}
+  });
+  await page.goto('https://phone-menu.test/pos/');
+  await page.evaluate(()=>{localStorage.setItem('bringness-pos-token','synthetic-test-owner');document.body.classList.remove('pos-auth');document.getElementById('who').textContent='Fevo';});
+  for(const file of ['brand-logo.js','shared-language-snapshot.js','shared-language.js','pos/language.js'])await page.addScriptTag({url:'/'+file});
+  const app=await readFile(new URL('pos/app.js',root),'utf8');
+  await page.addScriptTag({content:'const $=id=>document.getElementById(id);'+app.slice(app.indexOf('if($("userMenuBtn"))'),app.indexOf(';load();')+1)});
+  for(const width of [320,375,390,412,430,768,1280]){
+   await page.setViewportSize({width,height:844});
+   for(const name of ['Fevo','Ein sehr langer Betriebsinhabername']){
+    await page.locator('#who').evaluate((node,value)=>node.textContent=value,name);
+    await page.locator('#userMenuBtn').click();
+    await page.locator('#userMenu.show').waitFor();
+    const box=await page.locator('#userMenu').boundingBox(),button=await page.locator('#userMenuBtn').boundingBox();
+    assert.ok(box.x>=0&&box.x+box.width<=width,'menu outside '+width+'px viewport');
+    assert.ok(button.x+button.width<=width&&button.x>=0,'account entry outside viewport');
+    const headerRight=await page.locator('header.poshead').evaluate(el=>el.getBoundingClientRect().right-parseFloat(getComputedStyle(el).paddingRight));
+    assert.ok(Math.abs(box.x+box.width-headerRight)<2,'menu must anchor to right header edge '+JSON.stringify({width,name,box,button,headerRight}));
+    await page.locator('[data-user-view=einstellungen]').scrollIntoViewIfNeeded();
+    assert.equal(await page.locator('[data-user-view=einstellungen]').isVisible(),true);
+    await page.locator('#userMenuBtn').click();
+   }
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+test('iPhone installer opens a dismissible dialog on every tap using the actual app page',async()=>{
+ const browser=await engine.launch({headless:true}),root=new URL('../apps/web/public/',import.meta.url);
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844},userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>localStorage.setItem('bringness-pos-token','synthetic-test-owner'));
+  await page.route('https://phone-install.test/**',async route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path.startsWith('/api/v1/pos/'))return route.fulfill({json:path.endsWith('delivery-push')?{restaurants:[{id:'test-business',name:'Testbetrieb'}],publicKey:null}:{orders:[]}});
+   try{const body=await readFile(new URL(path.slice(1),root));return route.fulfill({body,contentType:path.endsWith('.html')?'text/html':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'image/png'});}catch{return route.abort();}
+  });
+  await page.goto('https://phone-install.test/pos/lieferapp/index.html?install=1');
+  for(let tap=0;tap<2;tap++){
+   await page.locator('#install').click();await page.locator('#installDialog[open]').waitFor();
+   const steps=await page.locator('#installSteps').innerText();assert.match(steps,/Safari[\s\S]*Teilen[\s\S]*Home-Bildschirm[\s\S]*Hinzufügen/);
+   const box=await page.locator('#installDialog').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=390);
+   await page.locator('#installDialogClose').click();assert.equal(await page.locator('#installDialog').isVisible(),false);
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
 test('public POS page has approved navigation and white same-page Support without anonymous requests',async()=>{
  const browser=await engine.launch({headless:true}),root=new URL('../apps/web/public/',import.meta.url);
  try{for(const width of [390,1280]){

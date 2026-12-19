@@ -14,7 +14,7 @@
   const data=await response.json();if(!current())throw Error('Bitte neu anmelden.');
   if(!response.ok)throw Object.assign(Error(data.error||'Anfrage fehlgeschlagen.'),{status:response.status});return data;
  }
- function loggedOut(){authorized=false;installPrompt=null;document.querySelector('link[rel=manifest]')?.remove();$('installPanel').hidden=true;$('install').hidden=true;generation++;$('orders').replaceChildren();$('controls').hidden=true;$('login').hidden=false;if($('ownerLogin'))$('ownerLogin').hidden=false;$('status').textContent='Bitte mit deinem Betriebsinhaberkonto anmelden. Die App bleibt dabei geöffnet.';}
+ function loggedOut(){authorized=false;installPrompt=null;closeInstallHelp();document.querySelector('link[rel=manifest]')?.remove();$('installPanel').hidden=true;$('install').hidden=true;generation++;$('orders').replaceChildren();$('controls').hidden=true;$('login').hidden=false;if($('ownerLogin'))$('ownerLogin').hidden=false;$('status').textContent='Bitte mit deinem Betriebsinhaberkonto anmelden. Die App bleibt dabei geöffnet.';}
  function error(e){if(!current()||[401,403].includes(e.status))loggedOut();else {$('status').textContent=e.message;if(!authorized&&$('retryEntry'))$('retryEntry').hidden=false;}}
  // A standalone app can have a separate storage context (e.g. on iPhone).
  // Authenticate on this very origin, without moving credentials or session tokens through URLs.
@@ -114,11 +114,23 @@
   const apple=/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   $('installHelp').textContent=apple?'In Safari: Teilen → Zum Home-Bildschirm → Hinzufügen. Öffne anschließend das Bringness-POS-Symbol.':'In Chrome oder Edge: Browsermenü (⋮/…) → App installieren bzw. Zum Startbildschirm hinzufügen. Auf Android bei Bedarf die Option „Installieren“ statt einer einfachen Verknüpfung wählen. Falls diese Option fehlt, öffne diese Seite in Chrome oder Edge (nicht im Inkognito-/Privatmodus).';
   $('installHelp').hidden=false;
+  const dialog=$('installDialog'),steps=$('installSteps');
+  if(!dialog||!steps)return;
+  steps.replaceChildren(...(apple?[
+   'Öffne diese Seite in Safari.',
+   'Tippe auf Teilen – das Quadrat mit dem Pfeil nach oben.',
+   'Wähle „Zum Home-Bildschirm“. Scrolle dafür bei Bedarf in der Liste nach unten.',
+   'Bestätige mit „Hinzufügen“ und öffne danach das Bringness-POS-Symbol auf deinem Home-Bildschirm.'
+  ]:[$('installHelp').textContent]).map(text=>element('li',text)));
+  if(typeof dialog.showModal==='function'){if(!dialog.open)dialog.showModal();}
+  else $('installHelp').scrollIntoView?.({block:'center'});
  }
+ function closeInstallHelp(){const dialog=$('installDialog');if(dialog?.open)dialog.close();}
+ if($('installDialogClose'))$('installDialogClose').onclick=closeInstallHelp;
  // Capture the browser's install event even when owner verification is still running.
  // It is only actionable after the existing owner API has confirmed access.
  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;if(authorized&&current())installState();});
- window.addEventListener('appinstalled',()=>{installed=true;installPrompt=null;installState();});
+ window.addEventListener('appinstalled',()=>{installed=true;installPrompt=null;closeInstallHelp();installState();});
  $('install').onclick=async()=>{
   if(!authorized||!current()||standalone()||installed)return;
   if(!installPrompt){showInstallHelp();return;}

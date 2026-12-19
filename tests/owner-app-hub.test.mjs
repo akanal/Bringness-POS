@@ -10,10 +10,12 @@ class Element{
  replaceChildren(...nodes){this.children=[...nodes];}
  remove(){this.isConnected=false;}
  reset(){}
+ showModal(){this.open=true;this.shown=(this.shown||0)+1;}
+ close(){this.open=false;}
  setAttribute(k,v){this[k]=v;}
 }
 async function mobile({saved='b',requested='',restaurants=[{id:'a',name:'A'},{id:'b',name:'B'}],denied=false,entry='view=lieferungen',hasSession=true,loginRole='owner',loginDenied=false,earlyInstall=false,standalone=false,worker=false,apple=false}={}){
- const nodes=Object.fromEntries(['business','install','orders','controls','login','status','enable','disable','refresh','pushStatus','ownerLogin','ownerLoginSubmit','ownerEmail','ownerPassword','ownerPasswordToggle','retryEntry','installPanel','installStatus','installHelp'].map(id=>[id,new Element(id==='business'?'select':'div')]));
+ const nodes=Object.fromEntries(['business','install','orders','controls','login','status','enable','disable','refresh','pushStatus','ownerLogin','ownerLoginSubmit','ownerEmail','ownerPassword','ownerPasswordToggle','retryEntry','installPanel','installStatus','installHelp','installDialog','installSteps','installDialogClose'].map(id=>[id,new Element(id==='business'?'select':'div')]));
  const links=['kasse','belege','einstellungen'].map(view=>Object.assign(new Element('a'),{dataset:{posView:view}}));
  const sessionStorage=new Map(),storage=new Map([['bringness-owner-app-business',saved]]),calls=[],listeners={},redirects=[];if(hasSession)storage.set('bringness-pos-token','synthetic-session');
  const document={hidden:false,head:new Element('head'),getElementById:id=>nodes[id],createElement:tag=>new Element(tag),querySelector:()=>null,querySelectorAll:()=>links,addEventListener:()=>{}};
@@ -141,4 +143,18 @@ test('installed owner login obtains a session-bound administration grant and mas
  assert.equal(m.nodes.ownerPassword.type,'password');assert.equal(m.nodes.ownerPassword.value,'');assert.ok(m.calls.includes('/api/v1/personnel/owner-app-unlock'));assert.ok(m.sessionStorage.get('bringness-owner-app-admin'));assert.equal(m.storage.has('bringness-owner-app-admin'),false);
  const web=await mobile({hasSession:false,standalone:false,entry:''});await web.nodes.ownerLogin.onsubmit({preventDefault(){}});assert.ok(!web.calls.includes('/api/v1/personnel/owner-app-unlock'));
  const staff=await mobile({hasSession:false,standalone:true,loginRole:'waiter',entry:''});await staff.nodes.ownerLogin.onsubmit({preventDefault(){}});assert.ok(!staff.calls.includes('/api/v1/personnel/owner-app-unlock'));
+});
+
+test('iPhone installation opens a fresh visible dialog on every tap and closes on session loss',async()=>{
+ const m=await mobile({entry:'install=1',apple:true});
+ for(let tap=1;tap<=2;tap++){
+  await m.nodes.install.onclick();assert.equal(m.nodes.installDialog.open,true);assert.equal(m.nodes.installDialog.shown,tap);
+  assert.match(m.nodes.installSteps.children.map(n=>n.textContent).join(' '),/Safari.*Teilen.*Home-Bildschirm.*Hinzufügen/);
+  m.nodes.installDialogClose.onclick();assert.equal(m.nodes.installDialog.open,false);
+ }
+ await m.nodes.install.onclick();m.storage.set('bringness-pos-token','replacement');m.listeners.storage();assert.equal(m.nodes.installDialog.open,false);
+});
+test('Android prompt remains native and denied owners cannot open installation guidance',async()=>{
+ const android=await mobile({entry:'install=1',earlyInstall:true});await android.nodes.install.onclick();assert.deepEqual(android.prompts,['prompt']);assert.notEqual(android.nodes.installDialog.open,true);
+ const denied=await mobile({entry:'install=1',apple:true,denied:true});await denied.nodes.install.onclick();assert.notEqual(denied.nodes.installDialog.open,true);
 });
