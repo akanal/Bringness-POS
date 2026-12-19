@@ -1,5 +1,9 @@
 # Bringness project continuity
 
+## iPhone-Kontomenü und Betreiber-App-Installation — 19.12.2026
+- Eigentümer beauftragt beide Fehlerkorrekturen samt Veröffentlichung: Kontozugang/Einstellungen rechts halten, Menü nach links innerhalb des Fensters öffnen; iPhone-Installationsknopf mit deutlich erkennbarem Anleitungsdialog statt nur wiederholtem Hilfetext. Android-Prompt und bestehende Rechte erhalten.
+- Details und Prüfgrenzen: docs/iphone-menu-install-20261219.md. Native Menü-/Dialogregressionen im bestehenden Chromium-/WebKit-Kassenbrowserlauf; physische Handyinstallation nicht aus simulierten Browserprüfungen ableiten.
+
 ## POS-Marktplätze: Kunden bei der Kontoeinrichtung begleiten — 18.12.2026
 - Neuer ausdrücklicher Eigentümerauftrag: POS-Marktplätze optimieren, Einrichtungslogik ergänzen und Kunden beim Eröffnen/Einrichten ihrer Plattformkonten helfen. Geführter Assistent mit getrennten Wegen für neue/vorhandene Konten, offizieller Registrierungshilfe, gespeichertem Fortschritt und konkretem nächsten Schritt. Details docs/pos-marketplace-setup-20261218.md.
 - Kundenangaben sind Selbstauskünfte. Plattformprüfung und technische Bringness-Freischaltung getrennt darstellen; kein Häkchen schaltet Verkauf oder Buchungen frei. Aktuelle Bestell-Leseprüfung an tatsächliche Verbindung binden, bei Berechtigungsablehnung entwerten.
