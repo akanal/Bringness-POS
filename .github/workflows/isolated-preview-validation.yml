@@ -24,6 +24,8 @@ jobs:
         run: docker compose --env-file .env.preview.local -f ops/isolated-preview.compose.json build
       - name: Start a disposable isolated runtime
         run: docker compose --env-file .env.preview.local -f ops/isolated-preview.compose.json up -d --wait --wait-timeout 180
+      - name: Verify the official E-invoice validator as the non-root application user
+        run: docker compose --env-file .env.preview.local -f ops/isolated-preview.compose.json exec -T preview-app node --input-type=module -e "const r=await fetch('http://127.0.0.1:3000/api/v1/trade/e-invoices/status');const j=await r.json();if(!r.ok||j.ready!==true)throw Error('Official E-invoice validator is not ready');"
       - name: Seed synthetic POS and separate AI data twice without duplication
         run: |
           docker compose --env-file .env.preview.local -f ops/isolated-preview.compose.json exec -T preview-app node server/preview-seed.mjs

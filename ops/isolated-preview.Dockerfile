@@ -4,7 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY --chown=node:node server ./server
-RUN node server/install-einvoice-validator.mjs
+RUN node server/install-einvoice-validator.mjs && chown -R node:node server/einvoice-validator
 COPY --chown=node:node db ./db
 COPY --chown=node:node apps/web/public ./apps/web/public
 USER node
