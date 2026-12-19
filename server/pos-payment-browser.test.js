@@ -35,7 +35,7 @@ test('account settings menu stays right aligned and inside narrow phone viewport
     assert.ok(box.x>=0&&box.x+box.width<=width,'menu outside '+width+'px viewport');
     assert.ok(button.x+button.width<=width&&button.x>=0,'account entry outside viewport');
     const headerRight=await page.locator('header.poshead').evaluate(el=>el.getBoundingClientRect().right-parseFloat(getComputedStyle(el).paddingRight));
-    assert.ok(Math.abs(box.x+box.width-headerRight)<2,'menu must anchor to right header edge');
+    assert.ok(Math.abs(box.x+box.width-headerRight)<2,'menu must anchor to right header edge '+JSON.stringify({width,name,box,button,headerRight}));
     await page.locator('[data-user-view=einstellungen]').scrollIntoViewIfNeeded();
     assert.equal(await page.locator('[data-user-view=einstellungen]').isVisible(),true);
     await page.locator('#userMenuBtn').click();

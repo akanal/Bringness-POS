@@ -122,7 +122,8 @@
    'Wähle „Zum Home-Bildschirm“. Scrolle dafür bei Bedarf in der Liste nach unten.',
    'Bestätige mit „Hinzufügen“ und öffne danach das Bringness-POS-Symbol auf deinem Home-Bildschirm.'
   ]:[$('installHelp').textContent]).map(text=>element('li',text)));
-  if(!dialog.open)dialog.showModal();
+  if(typeof dialog.showModal==='function'){if(!dialog.open)dialog.showModal();}
+  else $('installHelp').scrollIntoView?.({block:'center'});
  }
  function closeInstallHelp(){const dialog=$('installDialog');if(dialog?.open)dialog.close();}
  if($('installDialogClose'))$('installDialogClose').onclick=closeInstallHelp;
