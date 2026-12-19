@@ -27,16 +27,6 @@ export async function migrateMerchantTrial(db){
  await db.query('ALTER TABLE merchant_trials ADD COLUMN IF NOT EXISTS revoked_at timestamptz');
  await db.query('ALTER TABLE merchant_trials ADD COLUMN IF NOT EXISTS revoked_by uuid REFERENCES users(id)');
 }
-// Only called from the POS registration transaction after creating a fresh company and owner.
-export async function grantNewMerchantTrial(db,{companyId,ownerId,profile='retail'}){
- const features=trialFeatures(profile);
- if(!validUuid(companyId)||!validUuid(ownerId))throw new Error('invalid_trial_request');
- const trial=(await db.query(`INSERT INTO merchant_trials(company_id,granted_by,profile,starts_at,ends_at,grant_source)
- VALUES($1,$2,$3,now(),now()+interval '90 days','registration') RETURNING profile,starts_at,ends_at`,[companyId,ownerId,profile])).rows[0];
- for(const feature of features)await db.query(`INSERT INTO company_features(company_id,feature_code,status,starts_at,ends_at,grace_until,payment_status)
- VALUES($1,$2,'active',$3,$4,NULL,'trial')`,[companyId,feature,trial.starts_at,trial.ends_at]);
- return trial;
-}
 // Invoked behind the platform-admin route. No provider onboarding, charge, payout,
 // password or subscription is created. Only a previously unlicensed tenant qualifies.
 export async function grantMerchantTrial(pool,{companyId,profile,token}){

@@ -231,6 +231,9 @@ jobs:
       - run: node server/ai-tests/integration.mjs
       - name: Verify POS authentication, staff and service flows
         run: |
+          node server/ai-tests/merchant-trial.mjs
+          node server/ai-tests/merchant-trial-ui.mjs
+          node server/ai-tests/trial-license-display.mjs
           node server/ai-tests/pos-auth.mjs
           node server/ai-tests/pos-diagnostics.mjs
           node server/ai-tests/pos-diagnostic-reports.mjs
