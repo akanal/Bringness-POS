@@ -1,0 +1,1356 @@
+{
+  "cashpointclosing.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "Z_BUCHUNGSTAG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 25
+    },
+    {
+      "name": "TAXONOMIE_VERSION",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 10
+    },
+    {
+      "name": "Z_START_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "Z_ENDE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 60
+    },
+    {
+      "name": "STRASSE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 60
+    },
+    {
+      "name": "PLZ",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 10
+    },
+    {
+      "name": "ORT",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 62
+    },
+    {
+      "name": "LAND",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 3
+    },
+    {
+      "name": "STNR",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 20
+    },
+    {
+      "name": "USTID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 15
+    },
+    {
+      "name": "Z_SE_ZAHLUNGEN",
+      "numeric": true,
+      "scale": 2,
+      "maxLength": 0
+    },
+    {
+      "name": "Z_SE_BARZAHLUNGEN",
+      "numeric": true,
+      "scale": 2,
+      "maxLength": 0
+    }
+  ],
+  "location.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "LOC_NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 60
+    },
+    {
+      "name": "LOC_STRASSE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 60
+    },
+    {
+      "name": "LOC_PLZ",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 10
+    },
+    {
+      "name": "LOC_ORT",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 62
+    },
+    {
+      "name": "LOC_LAND",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 3
+    },
+    {
+      "name": "LOC_USTID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 15
+    }
+  ],
+  "cashregister.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "KASSE_BRAND",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "KASSE_MODELL",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "KASSE_SERIENNR",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 70
+    },
+    {
+      "name": "KASSE_SW_BRAND",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "KASSE_SW_VERSION",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "KASSE_BASISWAEH_CODE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 3
+    },
+    {
+      "name": "KEINE_UST_ZUORDNUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 1
+    }
+  ],
+  "slaves.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "TERMINAL_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "TERMINAL_BRAND",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "TERMINAL_MODELL",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "TERMINAL_SERIENNR",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 70
+    },
+    {
+      "name": "TERMINAL_SW_BRAND",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "TERMINAL_SW_VERSION",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    }
+  ],
+  "pa.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "AGENTUR_ID",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "AGENTUR_NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 60
+    },
+    {
+      "name": "AGENTUR_STRASSE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 60
+    },
+    {
+      "name": "AGENTUR_PLZ",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 10
+    },
+    {
+      "name": "AGENTUR_ORT",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 62
+    },
+    {
+      "name": "AGENTUR_LAND",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 3
+    },
+    {
+      "name": "AGENTUR_STNR",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 20
+    },
+    {
+      "name": "AGENTUR_USTID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 15
+    }
+  ],
+  "tse.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "TSE_ID",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "TSE_SERIAL",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 68
+    },
+    {
+      "name": "TSE_SIG_ALGO",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 21
+    },
+    {
+      "name": "TSE_ZEITFORMAT",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 31
+    },
+    {
+      "name": "TSE_PD_ENCODING",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 5
+    },
+    {
+      "name": "TSE_PUBLIC_KEY",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 512
+    },
+    {
+      "name": "TSE_ZERTIFIKAT_I",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 1000
+    },
+    {
+      "name": "TSE_ZERTIFIKAT_II",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 1000
+    }
+  ],
+  "vat.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "UST_SCHLUESSEL",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "UST_SATZ",
+      "numeric": true,
+      "scale": 2,
+      "maxLength": 0
+    },
+    {
+      "name": "UST_BESCHR",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 55
+    }
+  ],
+  "businesscases.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "GV_TYP",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "GV_NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "AGENTUR_ID",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "UST_SCHLUESSEL",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "Z_UMS_BRUTTO",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    },
+    {
+      "name": "Z_UMS_NETTO",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    },
+    {
+      "name": "Z_UST",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    }
+  ],
+  "payment.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "ZAHLART_TYP",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 25
+    },
+    {
+      "name": "ZAHLART_NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 60
+    },
+    {
+      "name": "Z_ZAHLART_BETRAG",
+      "numeric": true,
+      "scale": 2,
+      "maxLength": 0
+    }
+  ],
+  "cash_per_currency.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "ZAHLART_WAEH",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 3
+    },
+    {
+      "name": "ZAHLART_BETRAG_WAEH",
+      "numeric": true,
+      "scale": 2,
+      "maxLength": 0
+    }
+  ],
+  "transactions.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "BON_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_TYP",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "BON_NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 60
+    },
+    {
+      "name": "TERMINAL_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "BON_STORNO",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 1
+    },
+    {
+      "name": "BON_START",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "BON_ENDE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "BEDIENER_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "BEDIENER_NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "UMS_BRUTTO",
+      "numeric": true,
+      "scale": 2,
+      "maxLength": 0
+    },
+    {
+      "name": "KUNDE_NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "KUNDE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "KUNDE_TYP",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "KUNDE_STRASSE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 60
+    },
+    {
+      "name": "KUNDE_PLZ",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 10
+    },
+    {
+      "name": "KUNDE_ORT",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 62
+    },
+    {
+      "name": "KUNDE_LAND",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 3
+    },
+    {
+      "name": "KUNDE_USTID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 15
+    },
+    {
+      "name": "BON_NOTIZ",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 255
+    }
+  ],
+  "datapayment.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "ZAHLART_TYP",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 25
+    },
+    {
+      "name": "ZAHLART_NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 60
+    },
+    {
+      "name": "ZAHLWAEH_CODE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 3
+    },
+    {
+      "name": "ZAHLWAEH_BETRAG",
+      "numeric": true,
+      "scale": 2,
+      "maxLength": 0
+    },
+    {
+      "name": "BASISWAEH_BETRAG",
+      "numeric": true,
+      "scale": 2,
+      "maxLength": 0
+    }
+  ],
+  "lines.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "POS_ZEILE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "GUTSCHEIN_NR",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "ARTIKELTEXT",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 255
+    },
+    {
+      "name": "POS_TERMINAL_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "GV_TYP",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "GV_NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "INHAUS",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 1
+    },
+    {
+      "name": "P_STORNO",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 1
+    },
+    {
+      "name": "AGENTUR_ID",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "ART_NR",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "GTIN",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "WARENGR_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "WARENGR",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "MENGE",
+      "numeric": true,
+      "scale": 3,
+      "maxLength": 0
+    },
+    {
+      "name": "FAKTOR",
+      "numeric": true,
+      "scale": 3,
+      "maxLength": 0
+    },
+    {
+      "name": "EINHEIT",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "STK_BR",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    }
+  ],
+  "itemamounts.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "POS_ZEILE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "TYP",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 20
+    },
+    {
+      "name": "UST_SCHLUESSEL",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "PF_BRUTTO",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    },
+    {
+      "name": "PF_NETTO",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    },
+    {
+      "name": "PF_UST",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    }
+  ],
+  "subitems.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "POS_ZEILE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "ZI_ART_NR",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "ZI_GTIN",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "ZI_NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 60
+    },
+    {
+      "name": "ZI_WARENGR_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "ZI_WARENGR",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "ZI_MENGE",
+      "numeric": true,
+      "scale": 3,
+      "maxLength": 0
+    },
+    {
+      "name": "ZI_FAKTOR",
+      "numeric": true,
+      "scale": 3,
+      "maxLength": 0
+    },
+    {
+      "name": "ZI_EINHEIT",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "ZI_UST_SCHLUESSEL",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "ZI_BASISPREIS_BRUTTO",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    },
+    {
+      "name": "ZI_BASISPREIS_NETTO",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    },
+    {
+      "name": "ZI_BASISPREIS_UST",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    }
+  ],
+  "transactions_tse.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "TSE_ID",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "TSE_TANR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "TSE_TA_START",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "TSE_TA_ENDE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "TSE_TA_VORGANGSART",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "TSE_TA_SIGZ",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "TSE_TA_SIG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 512
+    },
+    {
+      "name": "TSE_TA_FEHLER",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 200
+    },
+    {
+      "name": "TSE_VORGANGSDATEN",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 1000
+    }
+  ],
+  "transactions_vat.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "UST_SCHLUESSEL",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_BRUTTO",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_NETTO",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_UST",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    }
+  ],
+  "lines_vat.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "POS_ZEILE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "UST_SCHLUESSEL",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "POS_BRUTTO",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    },
+    {
+      "name": "POS_NETTO",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    },
+    {
+      "name": "POS_UST",
+      "numeric": true,
+      "scale": 5,
+      "maxLength": 0
+    }
+  ],
+  "allocation_groups.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "ABRECHNUNGSKREIS",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    }
+  ],
+  "references.csv": [
+    {
+      "name": "Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "Z_ERSTELLUNG",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "BON_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "POS_ZEILE",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "REF_TYP",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 20
+    },
+    {
+      "name": "REF_NAME",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    },
+    {
+      "name": "REF_DATUM",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 30
+    },
+    {
+      "name": "REF_Z_KASSE_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 50
+    },
+    {
+      "name": "REF_Z_NR",
+      "numeric": true,
+      "scale": 0,
+      "maxLength": 0
+    },
+    {
+      "name": "REF_BON_ID",
+      "numeric": false,
+      "scale": 0,
+      "maxLength": 40
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+
+# Preserve official BZSt resources byte-for-byte, including original CRLF/spacing.
+server/dsfinvk/index.xml -text -whitespace
+server/dsfinvk/gdpdu-01-09-2004.dtd -text -whitespace
