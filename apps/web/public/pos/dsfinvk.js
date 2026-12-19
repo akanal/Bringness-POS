@@ -1,4 +1,6 @@
 (()=>{
+ const query=new URLSearchParams(location.search);
+ if(document.documentElement.dataset.bringnessEdition==='download'||query.get('desktop')==='1'||query.get('edition')==='download'||window.offlinePOS)return;
  const token=()=>localStorage.getItem('bringness-pos-token');
  const day=d=>d.toLocaleDateString('sv-SE');
  function mount(){

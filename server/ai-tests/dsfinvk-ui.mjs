@@ -20,4 +20,6 @@ mode='pending';const run=check.onclick();w.document.getElementById('restaurant')
 mode='ready';await check.onclick();assert.equal(download.disabled,false);card.querySelector('[data-from]').dispatchEvent(new w.Event('input'));assert.equal(download.disabled,true);
 mode='pending';const second=check.onclick();w.localStorage.setItem('bringness-pos-token','new');w.dispatchEvent(new w.StorageEvent('storage',{key:'bringness-pos-token'}));pending();await second;assert.equal(download.disabled,true);
 w.document.body.dataset.posView='kasse';w.document.getElementById('moduleBody').replaceChildren();await new Promise(r=>setTimeout(r,5));assert.equal(w.document.getElementById('dsfinvkSettings'),null);
-w.close();console.log('DSFinV-K settings UI passed: finance placement, missing-data gate, ZIP download, stale business/date/session results rejected.');
+w.close();
+const offline=new JSDOM('<body data-pos-view="einstellungen"><div id="moduleBody"></div></body>',{url:'https://bringness.de/pos/?edition=download',runScripts:'outside-only'});offline.window.eval(script);assert.equal(offline.window.document.getElementById('dsfinvkSettings'),null);offline.window.close();
+console.log('DSFinV-K settings UI passed: finance placement, missing-data gate, ZIP download, stale business/date/session results rejected.');
