@@ -1,3 +1,5 @@
+import {initializeEInvoiceRuntime,eInvoiceRuntimeStatus} from './einvoice-runtime.js';
+import {createEInvoices,migrateEInvoices} from './einvoice.js';
 import {createStorefrontSeo} from './storefront-seo.js';
 import {reconcileRefunds} from './mollie-refund-command.js';
 import {handleCreditNotes} from './mollie-credits.js';
@@ -162,6 +164,7 @@ const handleMerchantTrial=createMerchantTrialHandler(platformGatewayPool,{saveTa
 const handleProductPhotos=createProductPhotos(platformGatewayPool);
 const handleProductDetails=createProductDetails(platformGatewayPool);
 const handleRemoteSupport=createRemoteSupport(platformGatewayPool);
+const handleEInvoices=createEInvoices(platformGatewayPool);
 const handleOnlineRegisters=createOnlineRegisters(platformGatewayPool);
 const handlePosDiagnosticReports=createPosDiagnosticReports(platformGatewayPool,{publicOrigin:process.env.PUBLIC_BASE_URL||'https://bringness.de'});
 const handleDeliveryAccounting=createDeliveryAccounting(platformGatewayPool);
@@ -242,6 +245,8 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handleSupport(req,res)) return;
       if (await handleDeviceLicense(req,res)) return;
       if (await handleOfflineSales(req,res)) return;
+      if(req.method==='GET'&&['/health/einvoice','/api/v1/trade/e-invoices/status'].includes(new URL(req.url,'http://local').pathname)){res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(eInvoiceRuntimeStatus()));return;}
+      if (await handleEInvoices(req,res)) return;
       if (await handleAccountantAccess(req,res)) return;
       if (await handleAdminPasswordReset(req,res)) return;
       if (await handleAdminTeam(req,res)) return;
@@ -396,6 +401,8 @@ async function migrateWithRetry(){
       setInterval(()=>cleanupRemoteSupport(platformGatewayPool).catch(()=>{}),30000).unref();
       await migrateOfflineSales();
       await migrateAccountantAccess();
+      await migrateEInvoices(platformGatewayPool);
+      if(appMode!=='ai'){const status=await initializeEInvoiceRuntime();console.log(status.ready?'E-invoice official validator ready.':'E-invoice validator unavailable; issuance remains blocked.');}
       await migrateBillingTerms();
       await migrateTransactionalMail(platformGatewayPool);
       await migratePaymentCheckout(platformGatewayPool);
