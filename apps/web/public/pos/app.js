@@ -46,7 +46,10 @@ async function waitForStockCommand(initial,headers){
 }
 async function api(path,opt={}){
  const requestSession=token,requestRestaurant=$('restaurant')?.value||'';
- const writing=!['GET','HEAD'].includes(String(opt.method||'GET').toUpperCase());
+ const operation=path.split('?')[0],method=String(opt.method||'GET').toUpperCase();
+ // These POST endpoints read/validate data; they never create a sale or save an address.
+ const readOnlyPost=method==='POST'&&['/orders/checkout/status','/address-check'].includes(operation);
+ const writing=!readOnlyPost&&!['GET','HEAD'].includes(method);
  const scope=path.startsWith('/auth/')?(path.includes('forgot')?'RESET':'LOGIN'):/^\/trade(?:[/?]|$)/.test(path)?'TRADE':/^\/(?:pos-inventory|stock-commands)(?:[/?]|$)/.test(path)?'STOCK':writing?'SAVE':'LOAD';
  try{
   opt.headers={...(opt.headers||{}),"content-type":"application/json",...(token?{authorization:"Bearer "+token}:{})};
@@ -64,8 +67,7 @@ async function api(path,opt={}){
  }catch(error){
   if(writing&&(['NETWORK','TIMEOUT','RESPONSE'].includes(error.diagnosticKind)||error.status>=500))error.message+=' Der Speicherstatus ist unklar. Bitte zuerst den vorhandenen Vorgang abgleichen; nicht als neuen Vorgang wiederholen.';
   if(token!==requestSession||($('restaurant')?.value||'')!==requestRestaurant)throw error;
-  const operation=path.split('?')[0];
-  if(['/bootstrap','/billing/status','/profile','/ai-price-actions','/orders/new-count','/guest/presence/count','/orders/list','/qr-service/queue','/tables'].includes(operation))error.diagnosticOperation=operation;
+  if(['/bootstrap','/billing/status','/profile','/ai-price-actions','/orders/new-count','/guest/presence/count','/orders/list','/qr-service/queue','/tables','/orders/checkout/status','/address-check','/orders/checkout','/tables/order','/tables/settle'].includes(operation))error.diagnosticOperation=operation;
   throw window.bnPosDiagnostics?.decorate(error,error.commandId?'STOCK':scope)||error;
  }
 }

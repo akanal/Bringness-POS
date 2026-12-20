@@ -143,3 +143,7 @@ Prüfung: `node server/ai-tests/pos-diagnostic-reports.mjs` (PGlite und über
 POS_DIAGNOSTIC_TEST_DATABASE_URL echtes isoliertes PostgreSQL),
 `node --test ops/shop/pos-diagnostic-delivery.test.mjs ops/shop/pos-diagnostic-admin.test.mjs`,
 native Chromium/WebKit-Fälle in `server/pos-payment-browser.test.js`.
+
+## Ergänzung 20.12.2026: automatische Prüfaufrufe
+
+Ein POST ist nicht zwingend eine Schreiboperation. Die bestehende Wiederverbindungsprüfung `/orders/checkout/status` (Abgleich eines gespeicherten Zahlungsvorgangs) und die Adressprüfung `/address-check` werden als LOAD statt SAVE behandelt. Ablehnungen bleiben sichtbar und behalten ihren HTTP-Status. Bei REQUEST werden für LOAD und SAVE ausschließlich fest erlaubte statische Aufrufnamen lokal kopiert; keine IDs, Querystrings, Inhalte oder neue Übermittlung. Die bestehende Zahlungs-/Adresslogik und alle Rechte bleiben unverändert. Die historische Meldung vom 20.12.2026 um 15:17:45 UTC ist mangels Aufruf/Status nicht eindeutig zuordenbar; keine Aussage über einen tatsächlichen Zahlungs- oder Speichervorgang.

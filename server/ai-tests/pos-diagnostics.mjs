@@ -41,6 +41,21 @@ function fixture(){const w=new JSDOM(html,{url:'https://pos.test/pos/?token=neve
   assert.equal(JSON.parse(loadCopy).operation,'/ai-price-actions');assert.equal(JSON.parse(loadCopy).httpStatus,400);assert(!loadCopy.includes('private-id'));
   await assert.rejects(w.api('/private-customer/secret-id'),/POS-LOAD-REQUEST/);
   el('posDiagnostic').querySelector('button').click();await tick();assert(!loadCopy.includes('private-customer'));assert(!JSON.parse(loadCopy).operation);
+  // A read-only POST can happen automatically on reconnect or input blur.
+  for(const operation of ['/orders/checkout/status','/address-check']){
+   w.fetch=async()=>({ok:false,status:409,json:async()=>({error:'Synthetische Ablehnung'})});
+   await assert.rejects(w.api(operation+'?private-id=secret',{method:'POST',body:'private-body'}),e=>e.status===409&&e.diagnosticCode==='POS-LOAD-REQUEST');
+   el('posDiagnostic').querySelector('button').click();await tick();
+   assert.equal(JSON.parse(loadCopy).operation,operation);assert.equal(JSON.parse(loadCopy).httpStatus,409);
+   assert(!/private-id|private-body|secret/.test(loadCopy));
+   w.fetch=async()=>{throw new w.TypeError('private body');};
+   await assert.rejects(w.api(operation,{method:'POST'}),e=>e.diagnosticCode==='POS-LOAD-NETWORK'&&!e.message.includes('Speicherstatus ist unklar'));
+  }
+  w.fetch=async()=>({ok:false,status:400,json:async()=>({error:'Synthetische Ablehnung'})});
+  await assert.rejects(w.api('/orders/checkout',{method:'POST'}),e=>e.diagnosticCode==='POS-SAVE-REQUEST');
+  el('posDiagnostic').querySelector('button').click();await tick();assert.equal(JSON.parse(loadCopy).operation,'/orders/checkout');assert.equal(JSON.parse(loadCopy).httpStatus,400);
+  await assert.rejects(w.api('/products/private-id',{method:'PUT'}),e=>e.diagnosticCode==='POS-SAVE-REQUEST');
+  el('posDiagnostic').querySelector('button').click();await tick();assert(!JSON.parse(loadCopy).operation);assert(!loadCopy.includes('private-id'));
   w.fetch=async()=>({ok:true,status:200,json:async()=>null});await assert.rejects(w.api('/bootstrap'),/POS-LOAD-RESPONSE/);
   let restored=0;w.addEventListener('bringness:pos-restored',()=>restored++);
   w.bnPosDiagnostics.clear();w.fetch=async()=>({ok:true,status:200,json:async()=>({status:'bad',database:'bad'})});await w.checkConnection();assert.match(el('posDiagnostic').textContent,/POS-CONNECTION-SERVER/);
