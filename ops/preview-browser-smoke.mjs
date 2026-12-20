@@ -19,6 +19,13 @@ try{
  const origin='https://127.0.0.1:'+proxy.address().port;
  browser=await chromium.launch({headless:true,...(process.env.PREVIEW_TEST_BROWSER_CHANNEL==='chrome'?{channel:'chrome'}:{})});
  const context=await browser.newContext({ignoreHTTPSErrors:true,httpCredentials:{username:'bringness-preview',password:env.PREVIEW_ACCESS_PASSWORD}});
+ async function openDevices(){
+  // Settings groups can be created before all cards have been mounted.
+  const devices=page.locator('[data-settings-section="devices"]').filter({has:page.locator('#customerDisplayEnabled')});
+  await devices.waitFor({state:'visible'});
+  if(!await devices.evaluate(element=>element.open))await devices.locator(':scope > summary').click();
+  await devices.locator('#customerDisplayEnabled').waitFor({state:'visible'});
+ }
  const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.addInitScript(()=>{const original=window.setInterval;window.setInterval=(fn,ms,...args)=>typeof fn==='function'&&fn.name==='update'&&ms===1500?0:original.call(window,fn,ms,...args);});
  await page.goto(origin+'/pos/');await page.fill('#email','preview@example.test');await page.fill('#password',env.PREVIEW_OWNER_PASSWORD);await page.click('#authSubmit');await page.waitForSelector('#workspace.show');
@@ -28,7 +35,7 @@ try{
  await page.locator('input[name="pin"]').waitFor();
  const setupPassword=page.locator('input[name="password"]');if(await setupPassword.count())await setupPassword.fill(env.PREVIEW_OWNER_PASSWORD);
  await page.locator('input[name="pin"]').fill('583921');await page.getByRole('button',{name:'Freigeben',exact:true}).click();
- await page.locator('[data-settings-section="devices"] > summary').click();await page.locator('#customerDisplayEnabled').check();
+ await openDevices();await page.locator('#customerDisplayEnabled').check();
  const opened=page.waitForEvent('popup');await page.locator('#customerDisplayOpen').click();const display=await opened;display.on('pageerror',error=>errors.push(error.message));
  await display.locator('#display-welcome').waitFor();await page.locator('#mainnav button[data-view="kasse"]').click();
  await page.locator('#products button.product').filter({hasText:'Vorschau Kaffee'}).click();
@@ -38,7 +45,7 @@ try{
  // Reopening from Settings must immediately show the existing basket without returning to Kasse.
  await display.close();await page.click('#userMenuBtn');await page.click('[data-user-view="einstellungen"]');
  await page.locator('input[name="pin"]').fill('583921');await page.getByRole('button',{name:'Freigeben',exact:true}).click();
- await page.locator('[data-settings-section="devices"] > summary').click();const reopened=page.waitForEvent('popup');await page.locator('#customerDisplayOpen').click();const settingsDisplay=await reopened;
+ await openDevices();const reopened=page.waitForEvent('popup');await page.locator('#customerDisplayOpen').click();const settingsDisplay=await reopened;
  await settingsDisplay.locator('#display-lines').filter({hasText:'2 × Vorschau Kaffee'}).waitFor();assert.match(await settingsDisplay.locator('#display-total').textContent(),/5,00/);
  await page.evaluate(()=>{cart=[];renderCart();});await settingsDisplay.locator('#display-welcome').waitFor();await settingsDisplay.close();
  console.log('Actual POS customer display passed: real bootstrap, PIN/settings activation, live product clicks, quantity change and reload without sender polling; no payment made.');
