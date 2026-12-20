@@ -92,7 +92,8 @@
       if(document.getElementById('restaurant').value===restaurantId&&signature(cart,restaurantId)===pending.cartSignature&&(!pending.basketSnapshot||basketSnapshot(cart)===pending.basketSnapshot)){cart=[];window.bnRetailSales?.reset();renderCart();if(window.bnResetTender)window.bnResetTender();}
       try{window.bnCustomerDisplayPaid?.(result)}catch{}
       const total=pending.body.payments.reduce((sum,p)=>sum+p.amountCents,0);
-      status.textContent='Verkauf gespeichert: '+result.receiptNumber+'. Rückgeld: '+euro(pending.given-total)+'. Beleg unter „Belege“.';
+      const label=window.bnRegisterText||String;
+      status.textContent=label('Verkauf gespeichert')+': '+result.receiptNumber+'. '+label('Rückgeld')+': '+euro(pending.given-total)+'. '+label('Beleg unter „Belege“.');
     }catch(error){
       if(document.getElementById('restaurant').value!==restaurantId)return;
       // Validation fixes may change the payload, but must never replace the request key.
@@ -100,7 +101,8 @@
       if(pending.body.payments[0]?.method==='card'){
         status.textContent='Kartenzahlung ungeklärt. Mit derselben Kennung abgleichen. Keine weitere Zahlung starten.';return;
       }
-      status.textContent='Zahlungsstatus ungeklärt oder abgelehnt: '+error.message+' Erneut mit derselben Kennung abgleichen; Bargeld nicht nochmals kassieren.';
+      const label=window.bnRegisterText||String;
+      status.textContent=label('Zahlungsstatus ungeklärt oder abgelehnt')+': '+error.message+' '+label('Erneut mit derselben Kennung abgleichen; Bargeld nicht nochmals kassieren.');
     }finally{busy=false;window.bnRetailSales?.refresh();window.bnRefreshPaymentState();}
   }
 

@@ -1,15 +1,51 @@
 (()=>{
  let generation=0,busy=false,badgeBusy=false,badgeContext='',seen=new Set();
+ let audio,previous=null;
+ function unlock(){
+   const Audio=window.AudioContext||window.webkitAudioContext;
+   if(!Audio)return;
+   try{
+     if(!audio||audio.state==='closed')audio=new Audio();
+     if(audio.state==='suspended')audio.resume().catch(()=>{});
+   }catch{}
+ }
+ document.addEventListener('pointerdown',unlock,{passive:true});
+ document.addEventListener('keydown',unlock);
+ document.addEventListener('bringness:pos-view',()=>{if(!previous)refreshBadge()});
+ function arrivals(ids,scope){
+   const next=new Set(ids);
+   const arrived=previous?.scope===scope&&[...next].some(id=>!previous.ids.has(id));
+   previous={scope,ids:next};
+   if(arrived)chime();
+ }
+ let lastCount=null;
+ window.bnRegisterOrderCount=(count,restaurant)=>{
+   if(lastCount?.restaurant===restaurant&&count>lastCount.count&&document.body.dataset.posView==='kasse')chime();
+   lastCount={count,restaurant};
+ };
+ function chime(){
+   if(document.hidden||audio?.state!=='running')return;
+   try{
+     const tone=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime;
+     tone.frequency.value=880;
+     gain.gain.setValueAtTime(0,now);
+     gain.gain.linearRampToValueAtTime(.12,now+.012);
+     gain.gain.exponentialRampToValueAtTime(.0001,now+.24);
+     tone.connect(gain);gain.connect(audio.destination);
+     tone.start(now);tone.stop(now+.25);
+   }catch{}
+ }
  const context=()=>({session:localStorage.getItem('bringness-pos-token'),restaurantId:document.getElementById('restaurant')?.value});
  async function refreshBadge(){
   const dot=document.getElementById('deliveryNewDot');if(!dot||badgeBusy)return;
   const state=context(), scope=state.session+'|'+state.restaurantId;
-  if(scope!==badgeContext){badgeContext=scope;seen=new Set();dot.hidden=true;}
+  if(scope!==badgeContext){badgeContext=scope;previous=null;seen=new Set();dot.hidden=true;}
   if(!state.session||!state.restaurantId){dot.hidden=true;return;}
   badgeBusy=true;
   try{
    const response=await api('/pos/delivery-push?restaurantId='+encodeURIComponent(state.restaurantId));
    if(context().session!==state.session||context().restaurantId!==state.restaurantId){dot.hidden=true;return;}
+   arrivals(response.pending,scope);
    if(document.body.dataset.posView==='lieferbestellungen')seen=new Set(response.pending);
    dot.hidden=!response.pending.some(id=>!seen.has(id));
   }catch{dot.hidden=true;}finally{badgeBusy=false;}
@@ -17,22 +53,23 @@
  window.bnRenderDeliveryOrders=async host=>{
   if(!host)return;const state=context(),request=++generation;
   const current=()=>request===generation&&host.isConnected&&document.body.dataset.posView==='lieferbestellungen'&&context().session===state.session&&context().restaurantId===state.restaurantId;
-  const heading=document.getElementById('moduleView')?.querySelector('h2');if(heading)heading.textContent='Liefer- und Abholbestellungen';
+  const label=window.bnRegisterText||String;
+  const heading=document.getElementById('moduleView')?.querySelector('h2');if(heading)heading.textContent=label('Liefer- und Abholbestellungen');
   if(!state.restaurantId){host.textContent='Bitte unter Einstellungen → Betriebe zuerst einen Betrieb anlegen oder auswählen.';return;}
   try{
    const response=await api('/pos/delivery-orders?restaurantId='+encodeURIComponent(state.restaurantId));if(!current())return;
-   host.replaceChildren();const info=document.createElement('p');info.textContent='Automatische Aktualisierung alle 12 Sekunden.';host.append(info);
-   const reload=document.createElement('button');reload.type='button';reload.textContent='Aktualisieren';reload.onclick=()=>window.bnRenderDeliveryOrders(host);host.append(reload);
+   host.replaceChildren();const info=document.createElement('p');info.textContent=label('Automatische Aktualisierung alle 12 Sekunden.');host.append(info);
+   const reload=document.createElement('button');reload.type='button';reload.textContent=label('Aktualisieren');reload.onclick=()=>window.bnRenderDeliveryOrders(host);host.append(reload);
    const pending=response.orders.filter(o=>o.payment_status==='paid'&&o.status==='paid'&&!o.qr_ready_at&&!o.pickup_collected_at).map(o=>o.id);
    badgeContext=state.session+'|'+state.restaurantId;seen=new Set(pending);const dot=document.getElementById('deliveryNewDot');if(dot)dot.hidden=true;
-   if(!response.orders.length){const empty=document.createElement('p');empty.textContent='Noch keine Liefer- oder Abholbestellungen eingegangen.';host.append(empty);}
+   if(!response.orders.length){const empty=document.createElement('p');empty.textContent=label('Noch keine Liefer- oder Abholbestellungen eingegangen.');host.append(empty);}
    for(const order of response.orders){
-    const card=document.createElement('article');card.className='modulecard';const title=document.createElement('h3');title.textContent=(order.mode==='pickup'?'Abholung':'Lieferung')+' · '+new Date(order.created_at).toLocaleString('de-DE');
-    const status=document.createElement('p');status.textContent=order.pickup_collected_at?'Abgeschlossen':order.payment_status==='paid'?(order.qr_ready_at?'Bereit':'Neu · bezahlt'):'Zahlungsstatus: '+order.payment_status;
+    const card=document.createElement('article');card.className='modulecard';const title=document.createElement('h3');title.textContent=(order.mode==='pickup'?label('Abholung'):label('Lieferung'))+' · '+new Date(order.created_at).toLocaleString(window.BringnessLanguage||'de-DE');
+    const status=document.createElement('p');status.textContent=order.pickup_collected_at?label('Abgeschlossen'):order.payment_status==='paid'?(order.qr_ready_at?label('Bereit'):label('Neu · bezahlt')):label('Zahlungsstatus')+': '+order.payment_status;
     const items=document.createElement('ul');for(const item of order.items||[]){const row=document.createElement('li');row.textContent=item.quantity+' × '+item.name;items.append(row);}
     const address=document.createElement('p');address.textContent=[order.customer_address?.recipient,order.customer_address?.street,order.postcode,order.customer_address?.city].filter(Boolean).join(' · ');
     const total=document.createElement('strong');total.textContent=(order.total_cents/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});card.append(title,status,items,address,total);
-    if(order.payment_status==='paid'&&order.status==='paid'&&!order.pickup_collected_at){const action=document.createElement('button');action.type='button';action.className='primary';action.textContent=!order.qr_ready_at?(order.mode==='pickup'?'Abholbereit':'Lieferbereit'):(order.mode==='pickup'?'Abgeholt':'Geliefert');
+    if(order.payment_status==='paid'&&order.status==='paid'&&!order.pickup_collected_at){const action=document.createElement('button');action.type='button';action.className='primary';action.textContent=!order.qr_ready_at?(order.mode==='pickup'?label('Abholbereit'):label('Lieferbereit')):(order.mode==='pickup'?label('Abgeholt'):label('Geliefert'));
      action.onclick=async()=>{if(busy||!current())return;busy=true;action.disabled=true;try{await api('/pos/delivery-orders/'+encodeURIComponent(order.id)+'/fulfillment',{method:'POST',body:JSON.stringify({status:order.qr_ready_at?'complete':'ready'})});if(current())await window.bnRenderDeliveryOrders(host);}catch(error){if(current())status.textContent=error.message;}finally{busy=false;action.disabled=false;}};card.append(action);}
     host.append(card);
    }

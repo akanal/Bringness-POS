@@ -197,6 +197,8 @@ test('online article photos resize real camera-sized files, persist and remove s
    return false;
   }});
   try{
+   // This scenario asserts German editor labels even on English-language CI browsers.
+   await f.page.selectOption('#pos-language','de');
    await f.page.setViewportSize({width,height:1000});await f.page.fill('#email','fixture@example.test');await f.page.fill('#password','synthetic password');await f.page.click('#authSubmit');await f.page.waitForSelector('#workspace.show');
    const camera=await f.page.evaluate(()=>{const c=document.createElement('canvas');c.width=1600;c.height=1200;const ctx=c.getContext('2d'),image=ctx.createImageData(c.width,c.height);let seed=12345;for(let i=0;i<image.data.length;i+=4){seed=(seed*1664525+1013904223)>>>0;image.data[i]=seed&255;image.data[i+1]=(seed>>>8)&255;image.data[i+2]=(seed>>>16)&255;image.data[i+3]=255;}ctx.putImageData(image,0,0);return c.toDataURL('image/jpeg',.95).split(',')[1];});
    const cameraBytes=Buffer.from(camera,'base64');assert(cameraBytes.length>150000);
