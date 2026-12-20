@@ -338,7 +338,7 @@ fs.createReadStream = function patchedCreateReadStream(filePath, options) {
         if (!html.includes('/pos/desktop-profile.js')) html = html.replace("</body>", '<script src="/pos/desktop-profile.js"></script></body>');
       }
       if (normalized.endsWith("/apps/web/public/tisch/index.html")) {
-        if (!html.includes('/tisch/push.js')) html = html.replace('</body>', '<script src="/tisch/push.js?v=guest-1"></script></body>');
+        if (!html.includes('/tisch/push.js')) html = html.replace('</body>', '<script src="/tisch/push.js?v=guest-2"></script></body>');
         if (!html.includes("/tisch/collection.js")) html = html.replace("</body>", '<script src="/tisch/collection.js?v=guest-1"></script></body>');
         if (!html.includes('/tisch/guest-enhancements.js')) html = html.replace("</body>", '<script src="/tisch/guest-enhancements.js?v=guest-1"></script></body>');
       }
