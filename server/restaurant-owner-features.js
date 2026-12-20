@@ -1,3 +1,4 @@
+import {qrPickupEligible} from './qr-pickup-eligibility.js';
 import {handleSaveTaste, migrateSaveTaste} from './save-taste.js';
 import { handlePosDeliveryCatalog, migratePosDeliveryCatalog } from './pos-delivery-catalog.js';
 import {depositQuote} from './pos-deposit.js';
@@ -218,10 +219,10 @@ export async function handleRestaurantOwnerFeature(req,res,{db=pool,saveTasteTes
     if(!t.rowCount)return json(res,404,{error:"Tisch nicht gefunden"});
     if(!['owner','admin','manager','kitchen','waiter'].includes(u.role))return json(res,403,{error:'Kein Zugriff auf Tischbestellungen'});
     if(u.role==='waiter'&&!(await pool.query("SELECT 1 FROM employees e WHERE e.user_id=$1 AND e.restaurant_id=$2 AND e.active AND (e.id=$3 OR e.id=ANY($4::uuid[]))",[u.id,t.rows[0].restaurant_id,t.rows[0].waiter_employee_id,t.rows[0].waiter_employee_ids||[]])).rowCount)return json(res,403,{error:'Tisch nicht zugeordnet'});
-    const q=await pool.query(`SELECT o.id,o.status,o.total_cents,o.created_at,o.closed_at,o.source,o.guest_email,o.qr_service_mode,o.qr_ready_at,o.pickup_collected_at,
+    const q=await pool.query(`SELECT o.id,o.status,o.total_cents,o.created_at,o.closed_at,o.source,o.guest_email,${qrPickupEligible} AS can_pickup,o.qr_service_mode,o.qr_ready_at,o.pickup_collected_at,
       (SELECT coalesce(json_agg(json_build_object('name',oi.product_name_snapshot,'quantity',oi.quantity,'note',oi.guest_note,'extras',oi.extras_snapshot)),'[]'::json) FROM order_items oi WHERE oi.order_id=o.id) items
       FROM orders o WHERE o.table_id=$1 AND o.restaurant_id=$2
-      AND o.status<>'cancelled' AND (o.status<>'paid' OR (o.qr_service_mode='pickup' AND o.qr_ready_at IS NULL))
+      AND o.status<>'cancelled' AND (o.status<>'paid' OR (${qrPickupEligible} AND o.qr_ready_at IS NULL))
       ORDER BY o.created_at DESC LIMIT 80`,[tableDetails[1],t.rows[0].restaurant_id]);
     json(res,200,{table:t.rows[0],orders:q.rows,historyWindowHours:0});return true;
   }

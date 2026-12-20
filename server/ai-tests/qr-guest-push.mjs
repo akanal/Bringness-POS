@@ -8,7 +8,7 @@ import {JSDOM} from 'jsdom';
 import webpush from 'web-push';
 import {createQrGuestPush,migrateQrGuestPush} from '../qr-guest-push.js';
 const db=new PGlite();await db.waitReady;const id=()=>crypto.randomUUID(),rid=id(),table=id(),order1=id(),order2=id(),key1=id(),key2=id();
-await db.exec(`CREATE TABLE restaurants(id uuid PRIMARY KEY,name text);CREATE TABLE dining_tables(id uuid PRIMARY KEY,qr_token text);CREATE TABLE orders(id uuid PRIMARY KEY,restaurant_id uuid,table_id uuid,guest_request_id uuid,source text,qr_service_mode text,status text,qr_ready_at timestamptz,created_at timestamptz DEFAULT now());`);
+await db.exec(`CREATE TABLE pos_displays(restaurant_id uuid,mode text); CREATE TABLE restaurants(id uuid PRIMARY KEY,name text);CREATE TABLE dining_tables(id uuid PRIMARY KEY,qr_token text);CREATE TABLE orders(id uuid PRIMARY KEY,restaurant_id uuid,table_id uuid,guest_request_id uuid,source text,qr_service_mode text,status text,qr_ready_at timestamptz,created_at timestamptz DEFAULT now());`);
 await db.query("INSERT INTO restaurants VALUES($1,'Testbetrieb')",[rid]);await db.query('INSERT INTO dining_tables VALUES($1,$2)',[table,'a'.repeat(48)]);await db.query("INSERT INTO orders(id,restaurant_id,table_id,guest_request_id,source,qr_service_mode,status) VALUES($1,$3,$4,$5,'qr','pickup','paid'),($2,$3,$4,$6,'qr','pickup','open')",[order1,order2,rid,table,key1,key2]);
 const pool={query:async(sql,args)=>{const r=await db.query(sql,args);return {...r,rowCount:r.affectedRows||r.rows.length}}};await migrateQrGuestPush(pool);
 const keys=webpush.generateVAPIDKeys(),env={VAPID_PUBLIC_KEY:keys.publicKey,VAPID_PRIVATE_KEY:keys.privateKey};const sent=[];const worker=createQrGuestPush(pool,{env,sender:async(sub,payload)=>sent.push({sub,payload:JSON.parse(payload)})});
@@ -28,4 +28,15 @@ const flush=()=>new Promise(r=>setTimeout(r,20));const android=page();await flus
 const iphone=page(true);await flush();await iphone.w.document.getElementById('guestPushEnable').onclick();assert.equal(iphone.permissions(),0);assert.equal(iphone.w.document.getElementById('guestPushEnable').hidden,true);assert.match(iphone.w.document.getElementById('guestPushStatus').textContent,/geöffnet lassen/);iphone.w.close();
 // Service worker displays the notification while the page and LCD are asleep.
 const handlers={},shown=[],opened=[];const self={addEventListener:(event,fn)=>handlers[event]=fn,skipWaiting:async()=>{},registration:{showNotification:async(title,options)=>shown.push({title,options})},clients:{claim:async()=>{},matchAll:async()=>[],openWindow:async url=>opened.push(url)}};vm.runInNewContext(fs.readFileSync(new URL('../../apps/web/public/tisch/sw.js',import.meta.url),'utf8'),{self,URL});let waiting;handlers.push({data:{json:()=>sent[0].payload},waitUntil:p=>waiting=p});await waiting;assert.equal(shown.length,1);assert.equal(shown[0].options.requireInteraction,true);handlers.notificationclick({notification:{close(){},data:shown[0].options.data},waitUntil:p=>waiting=p});await waiting;assert.equal(opened[0],sent[0].payload.url);
+// A table QR can opt in only at a venue with a shared pickup screen.
+await db.exec("UPDATE orders SET qr_service_mode='restaurant',qr_ready_at=NULL,created_at=now(); ALTER TABLE orders ADD COLUMN pickup_number bigint; UPDATE orders SET pickup_number=75");
+assert.equal((await post(order1,key1,{consent:true})).status,404);
+await db.query("INSERT INTO pos_displays VALUES($1,'pickup')",[rid]);
+assert.equal((await post(order1,key2,{consent:true})).status,404);
+assert.equal((await post(order1,key1,{consent:true,language:'en'})).status,200);
+assert.equal(await worker.tick(),0);
+await db.query('UPDATE orders SET qr_ready_at=now() WHERE id=$1',[order1]);
+assert.equal(await worker.tick(),1);
+assert.equal(sent.at(-1).payload.body,'075 · Please collect at the counter');
+assert.equal(await worker.tick(),0);
 await db.close();console.log('QR guest background push passed: explicit consent, capability isolation, safe endpoints, durable readiness dispatch, paid pickup, single-flight, restart/deduplication, retry, per-order revocation, automatic expiry, Android click-only permission, iPhone browser fallback without install prompt and sleeping-page service-worker notification.');
