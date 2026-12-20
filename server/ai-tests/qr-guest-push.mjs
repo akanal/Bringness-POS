@@ -23,8 +23,35 @@ await post(order2,key2,{consent:true});await db.query('UPDATE orders SET qr_read
 await post(order1,key1,{action:'disable'});assert.equal((await db.query('SELECT count(*)::int n FROM qr_guest_push')).rows[0].n,1);await db.query("UPDATE orders SET created_at=now()-interval '25 hours' WHERE id=$1",[order2]);await worker.tick();assert.equal((await db.query('SELECT count(*)::int n FROM qr_guest_push')).rows[0].n,0);
 // Permission is requested only by the customer's explicit click, never on page load.
 const clientSource=fs.readFileSync(new URL('../../apps/web/public/tisch/push.js',import.meta.url),'utf8');
-function page(iphone=false){const w=new JSDOM('<head></head><main><div><p id="status"></p></div></main>',{url:'https://example/tisch/?collection='+'a'.repeat(48)+'&orderId='+order1+'&requestId='+key1,runScripts:'outside-only',pretendToBeVisual:true}).window;let permissions=0;w.fetch=request;w.PushManager=class{};w.Notification={permission:'default',requestPermission:async()=>{permissions++;w.Notification.permission='granted';return 'granted'}};const reg={pushManager:{getSubscription:async()=>null,subscribe:async()=>({toJSON:()=>subscription})}};Object.defineProperty(w.navigator,'serviceWorker',{value:{register:async()=>reg,ready:Promise.resolve(reg),getRegistration:async()=>reg}});if(iphone)Object.defineProperty(w.navigator,'userAgent',{value:'iPhone'});w.eval(clientSource);return {w,permissions:()=>permissions}}
+function page(iphone=false,fetcher=request){const w=new JSDOM('<head></head><main><div><p id="status"></p></div></main>',{url:'https://example/tisch/?collection='+'a'.repeat(48)+'&orderId='+order1+'&requestId='+key1,runScripts:'outside-only',pretendToBeVisual:true}).window;let permissions=0;w.fetch=fetcher;w.PushManager=class{};w.Notification={permission:'default',requestPermission:async()=>{permissions++;w.Notification.permission='granted';return 'granted'}};const reg={pushManager:{getSubscription:async()=>null,subscribe:async()=>({toJSON:()=>subscription})}};Object.defineProperty(w.navigator,'serviceWorker',{value:{register:async()=>reg,ready:Promise.resolve(reg),getRegistration:async()=>reg}});if(iphone)Object.defineProperty(w.navigator,'userAgent',{value:'iPhone'});w.eval(clientSource);return {w,permissions:()=>permissions}}
 const flush=()=>new Promise(r=>setTimeout(r,20));const android=page();await flush();assert.equal(android.permissions(),0);assert.equal(android.w.document.getElementById('guestPushInstall'),null);assert.equal(android.w.document.querySelector('[rel=manifest]'),null);await android.w.document.getElementById('guestPushEnable').onclick();assert.equal(android.permissions(),1);assert.match(android.w.document.getElementById('guestPushStatus').textContent,/aktiviert/);assert.equal((await db.query('SELECT count(*)::int n FROM qr_guest_push')).rows[0].n,1);await android.w.document.getElementById('guestPushDisable').onclick();assert.equal((await db.query('SELECT count(*)::int n FROM qr_guest_push')).rows[0].n,0);android.w.close();
+for(const failure of ['network','key','status']){
+  let first=true;
+  const client=page(false,async(url,init)=>{
+    if(first){
+      first=false;
+      if(failure==='network')throw Error('offline');
+      if(failure==='key')return {ok:true,json:async()=>({publicKey:null})};
+      return {ok:false,status:502};
+    }
+    return request(url,init);
+  });
+  await flush();
+  const button=client.w.document.getElementById('guestPushEnable');
+  assert.equal(button.disabled,false);
+  assert.equal(client.permissions(),0);
+  await button.onclick();
+  assert.equal(client.permissions(),1);
+  assert.equal(button.hidden,true);
+  await client.w.document.getElementById('guestPushDisable').onclick();
+  client.w.close();
+}
+const blocked=page();await flush();
+blocked.w.Notification.permission='denied';
+await blocked.w.document.getElementById('guestPushEnable').onclick();
+assert.match(blocked.w.document.getElementById('guestPushStatus').textContent,/Browsereinstellungen/);
+assert.equal(blocked.w.document.getElementById('guestPushEnable').disabled,false);
+blocked.w.close();
 const iphone=page(true);await flush();await iphone.w.document.getElementById('guestPushEnable').onclick();assert.equal(iphone.permissions(),0);assert.equal(iphone.w.document.getElementById('guestPushEnable').hidden,true);assert.match(iphone.w.document.getElementById('guestPushStatus').textContent,/geöffnet lassen/);iphone.w.close();
 // Service worker displays the notification while the page and LCD are asleep.
 const handlers={},shown=[],opened=[];const self={addEventListener:(event,fn)=>handlers[event]=fn,skipWaiting:async()=>{},registration:{showNotification:async(title,options)=>shown.push({title,options})},clients:{claim:async()=>{},matchAll:async()=>[],openWindow:async url=>opened.push(url)}};vm.runInNewContext(fs.readFileSync(new URL('../../apps/web/public/tisch/sw.js',import.meta.url),'utf8'),{self,URL});let waiting;handlers.push({data:{json:()=>sent[0].payload},waitUntil:p=>waiting=p});await waiting;assert.equal(shown.length,1);assert.equal(shown[0].options.requireInteraction,true);handlers.notificationclick({notification:{close(){},data:shown[0].options.data},waitUntil:p=>waiting=p});await waiting;assert.equal(opened[0],sent[0].payload.url);

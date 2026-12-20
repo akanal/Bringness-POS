@@ -2,10 +2,35 @@
   const t=window.guestText||(key=>key);
   const unavailable=()=>t('Keine Hintergrundmeldung möglich. Bitte diese Seite geöffnet lassen.');
   const enabled=()=>t('Mitteilungen aktiviert. Ton und Sperrbildschirm hängen von den Geräteeinstellungen ab.');
-  let current=null,config=null,registration=null,subscription=null,generation=0;
+  let current=null,config=null,subscription=null;
   const apple=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const standalone=()=>navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches;
-  const api=async(action,data={})=>{const r=await fetch('/api/v1/guest/collection-push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...current,action,...data})});const j=await r.json();if(!r.ok)throw Error(j.error||'Aktivierung fehlgeschlagen');return j};
+  const blocked=()=>t('Mitteilungen nicht erlaubt. Bitte die Browsereinstellungen prüfen.');
+  const unsupported=()=>t('Bitte diese Seite direkt in Chrome oder Firefox öffnen. Hier sind keine Hintergrundmeldungen möglich.');
+  const retry=()=>t('Verbindung fehlgeschlagen. Bitte erneut versuchen.');
+  const waiting=()=>t('Mitteilungen werden eingerichtet …');
+  function bounded(task){
+    let timer;
+    return Promise.race([task,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('timeout')),15000);
+    })]).finally(()=>clearTimeout(timer));
+  }
+  async function request(order,action,data={}){
+    const base='/api/v1/guest/collection-push';
+    const response=await fetch(action?base:base+'?'+new URLSearchParams(order),action?{
+      method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({...order,action,...data})
+    }:{cache:'no-store'});
+    if(!response.ok)throw Object.assign(Error('push'),{status:response.status});
+    return response.json();
+  }
+  const api=(...args)=>bounded(request(...args));
+  function explain(error){
+    if(window.Notification?.permission==='denied')return blocked();
+    if(error?.name==='NotSupportedError')return unsupported();
+    if(error?.status===404||error?.status===503)return unavailable();
+    return retry();
+  }
   function controls(){
     let host=document.getElementById('guestPushControls');if(host)return host;
     host=document.createElement('section');host.id='guestPushControls';host.className='panel';
@@ -19,43 +44,96 @@
     if(heading)heading.after(host);
     else (document.getElementById('status')?.parentElement||document.body).prepend(host);
     button.onclick=async()=>{
+      if(button.disabled||!current)return;
       if(apple()&&!standalone()){status.textContent=unavailable();return}
-      if(!('Notification'in window)||!('PushManager'in window)||!('serviceWorker'in navigator)){status.textContent=unavailable();return}
+      if(!window.Notification||!window.PushManager||!navigator.serviceWorker){
+        status.textContent=unsupported();return;
+      }
+      const order=current;
       button.disabled=true;
+      status.textContent=waiting();
       try{
-        const permission=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;
-        if(permission!=='granted')throw Error('Mitteilungen nicht erlaubt. Sie können sie in den Browser-Einstellungen freigeben oder diese Seite geöffnet lassen.');
-        await navigator.serviceWorker.register('/tisch/sw.js',{scope:'/tisch/'});registration=await navigator.serviceWorker.ready;
-        const encoded=config.publicKey.replace(/-/g,'+').replace(/_/g,'/'),raw=atob(encoded+'='.repeat((4-encoded.length%4)%4)),key=Uint8Array.from(raw,c=>c.charCodeAt(0));
-        subscription=await registration.pushManager.getSubscription();
-        if(subscription?.options?.applicationServerKey){const old=new Uint8Array(subscription.options.applicationServerKey);if(old.length!==key.length||old.some((v,i)=>v!==key[i])){await subscription.unsubscribe();subscription=null}}
-        subscription ||= await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-        await api('subscribe',{subscription:subscription.toJSON(),consent:true,language:document.documentElement.lang});
+        // Browser permission must be requested inside the user's tap.
+        const permission=Notification.permission==='default'?await bounded(Notification.requestPermission()):Notification.permission;
+        if(current!==order)return;
+        if(permission!=='granted'){status.textContent=blocked();return}
+        if(!config?.publicKey){
+          const fresh=await api(order);
+          if(current!==order)return;
+          config=fresh;
+        }
+        if(!config.publicKey){status.textContent=unavailable();return}
+        await bounded(navigator.serviceWorker.register('/tisch/sw.js',{scope:'/tisch/'}));
+        const reg=await bounded(navigator.serviceWorker.ready);
+        if(current!==order)return;
+        const encoded=config.publicKey.replace(/-/g,'+').replace(/_/g,'/');
+        const raw=atob(encoded+'='.repeat((4-encoded.length%4)%4));
+        const key=Uint8Array.from(raw,c=>c.charCodeAt(0));
+        let sub=await bounded(reg.pushManager.getSubscription());
+        if(sub?.options?.applicationServerKey){
+          const old=new Uint8Array(sub.options.applicationServerKey);
+          if(old.length!==key.length||old.some((v,i)=>v!==key[i])){
+            await bounded(sub.unsubscribe());sub=null;
+          }
+        }
+        sub ||= await bounded(reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key}));
+        if(current!==order)return;
+        const saved=await api(order,'subscribe',{subscription:sub.toJSON(),consent:true,language:document.documentElement.lang});
+        if(current!==order)return;
+        if(!saved.subscribed)throw Error('subscription');
+        subscription=sub;
         button.hidden=true;disable.hidden=false;status.textContent=enabled();
-      }catch(error){status.textContent=window.Notification?.permission==="denied"?t("Mitteilungen nicht erlaubt. Bitte die Browsereinstellungen prüfen."):unavailable()}finally{button.disabled=false}
+      }catch(error){
+        if(current===order){config=null;status.textContent=explain(error)}
+      }finally{if(current===order)button.disabled=false}
     };
-    disable.onclick=async()=>{disable.disabled=true;try{await api('disable',{subscription:subscription.toJSON()});disable.hidden=true;button.hidden=false;status.textContent=t('Mitteilungen ausgeschaltet.')}catch(e){status.textContent=e.message}finally{disable.disabled=false}};
+    disable.onclick=async()=>{
+      const order=current;
+      disable.disabled=true;
+      try{
+        await api(order,'disable',{subscription:subscription.toJSON()});
+        if(current!==order)return;
+        disable.hidden=true;button.hidden=false;status.textContent=t('Mitteilungen ausgeschaltet.');
+      }catch{if(current===order)status.textContent=retry()}
+      finally{if(current===order)disable.disabled=false}
+    };
     return host;
   }
   async function prepare(order){
     if(!order?.orderId||!order?.requestId)return;
-    if(current?.orderId===order.orderId&&current?.requestId===order.requestId&&config)return;
-    const currentGeneration=++generation;current={orderId:order.orderId,requestId:order.requestId};
-    const query=new URLSearchParams(current).toString();
+    if(current?.orderId===order.orderId&&current?.requestId===order.requestId)return;
+    const target=current={orderId:order.orderId,requestId:order.requestId};
+    config=null;subscription=null;
+    document.getElementById('guestPushControls')?.remove();
+    let result;
+    try{result=await api(target)}
+    catch(error){
+      if(current!==target||error.status===404)return;
+      controls().querySelector('#guestPushStatus').textContent=explain(error);
+      return;
+    }
+    if(current!==target)return;
+    config=result;
+    const host=controls(),button=host.querySelector('#guestPushEnable'),status=host.querySelector('#guestPushStatus');
+    if(apple()&&!standalone()){
+      button.hidden=true;host.querySelector('#guestPushInfo').hidden=true;
+      status.textContent=unavailable();return;
+    }
+    if(!config.publicKey){status.textContent=unavailable();return}
+    if(window.Notification?.permission==='denied'){status.textContent=blocked();return}
+    if(!navigator.serviceWorker||window.Notification?.permission!=='granted')return;
     try{
-      const response=await fetch('/api/v1/guest/collection-push?'+query,{cache:'no-store'});if(response.status===404)return;if(!response.ok)throw Error();
-      const result=await response.json();if(currentGeneration!==generation)return;config=result;
-      const host=controls(),button=host.querySelector('#guestPushEnable'),status=host.querySelector('#guestPushStatus');button.disabled=!config.publicKey;if(!config.publicKey)status.textContent=unavailable();
-      if(apple()&&!standalone()){button.hidden=true;host.querySelector('#guestPushInfo').hidden=true;status.textContent=unavailable();return}
-      if('serviceWorker'in navigator&&'Notification'in window&&Notification.permission==='granted'){
-        registration=await navigator.serviceWorker.getRegistration('/tisch/');subscription=await registration?.pushManager.getSubscription();
-        if(subscription){const state=await api('status',{subscription:subscription.toJSON()});if(state.subscribed){button.hidden=true;host.querySelector('#guestPushDisable').hidden=false;status.textContent=enabled()}}
+      const reg=await bounded(navigator.serviceWorker.getRegistration('/tisch/'));
+      const sub=await bounded(reg?.pushManager.getSubscription());
+      if(!sub||current!==target||button.disabled||button.hidden)return;
+      const state=await api(target,'status',{subscription:sub.toJSON()});
+      if(current!==target||button.disabled||button.hidden)return;
+      if(state.subscribed){
+        subscription=sub;button.hidden=true;
+        host.querySelector('#guestPushDisable').hidden=false;status.textContent=enabled();
       }
-    }catch{
-      if(currentGeneration!==generation)return;
-      const host=controls();
-      host.querySelector('#guestPushEnable').disabled=true;
-      host.querySelector('#guestPushStatus').textContent=unavailable();
+    }catch(error){
+      if(current===target&&!button.disabled&&!button.hidden)status.textContent=explain(error);
     }
   }
   window.addEventListener('bringness-guest-order',event=>prepare(event.detail));
