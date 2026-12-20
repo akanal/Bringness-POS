@@ -25,9 +25,9 @@
   const code='POS-'+scope+'-'+kind;
   try{
    const extra={};
-   if(scope==='LOAD'&&kind==='REQUEST'){
+   if((scope==='LOAD'||scope==='SAVE')&&kind==='REQUEST'){
     if(Number.isInteger(details.status)&&details.status>=400&&details.status<500)extra.httpStatus=details.status;
-    if(['/bootstrap','/billing/status','/profile','/ai-price-actions','/orders/new-count','/guest/presence/count','/orders/list','/qr-service/queue','/tables'].includes(details.diagnosticOperation))extra.operation=details.diagnosticOperation;
+    if(['/bootstrap','/billing/status','/profile','/ai-price-actions','/orders/new-count','/guest/presence/count','/orders/list','/qr-service/queue','/tables','/orders/checkout/status','/address-check','/orders/checkout','/tables/order','/tables/settle'].includes(details.diagnosticOperation))extra.operation=details.diagnosticOperation;
    }
    if(scope==='PERSONNEL'&&personnelOperations.has(details.diagnosticOperation)){
     extra.operation=details.diagnosticOperation;
