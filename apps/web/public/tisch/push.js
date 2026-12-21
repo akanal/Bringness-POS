@@ -6,6 +6,11 @@
   const apple=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const standalone=()=>navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches;
   const blocked=()=>t('Mitteilungen nicht erlaubt. Bitte die Browsereinstellungen prüfen.');
+  const permissionHelp=()=>t('Öffnen Sie die Browsereinstellungen für bringness.de und erlauben Sie Benachrichtigungen. Prüfen Sie unter Android auch die Benachrichtigungen für Ihren Browser. Kehren Sie anschließend hierher zurück und tippen Sie erneut. Bis dahin diese Seite für die Abholanzeige geöffnet lassen.');
+  function showBlocked(button,status){
+    button.textContent=t('Freigabe erneut prüfen');
+    status.textContent=blocked()+' '+permissionHelp();
+  }
   const unsupported=()=>t('Bitte diese Seite direkt in Chrome oder Firefox öffnen. Hier sind keine Hintergrundmeldungen möglich.');
   const retry=()=>t('Verbindung fehlgeschlagen. Bitte erneut versuchen.');
   const waiting=()=>t('Mitteilungen werden eingerichtet …');
@@ -49,6 +54,7 @@
       if(!window.Notification||!window.PushManager||!navigator.serviceWorker){
         status.textContent=unsupported();return;
       }
+      if(Notification.permission==='denied'){showBlocked(button,status);return}
       const order=current;
       button.disabled=true;
       status.textContent=waiting();
@@ -56,7 +62,11 @@
         // Browser permission must be requested inside the user's tap.
         const permission=Notification.permission==='default'?await bounded(Notification.requestPermission()):Notification.permission;
         if(current!==order)return;
-        if(permission!=='granted'){status.textContent=blocked();return}
+        if(permission!=='granted'){
+          if(permission==='denied')showBlocked(button,status);
+          else status.textContent=t('Freigabe nicht bestätigt. Bitte erneut tippen.');
+          return;
+        }
         if(!config?.publicKey){
           const fresh=await api(order);
           if(current!==order)return;
@@ -84,7 +94,7 @@
         subscription=sub;
         button.hidden=true;disable.hidden=false;status.textContent=enabled();
       }catch(error){
-        if(current===order){config=null;status.textContent=explain(error)}
+        if(current===order){config=null;if(window.Notification?.permission==='denied')showBlocked(button,status);else status.textContent=explain(error)}
       }finally{if(current===order)button.disabled=false}
     };
     disable.onclick=async()=>{
@@ -120,7 +130,7 @@
       status.textContent=unavailable();return;
     }
     if(!config.publicKey){status.textContent=unavailable();return}
-    if(window.Notification?.permission==='denied'){status.textContent=blocked();return}
+    if(window.Notification?.permission==='denied'){showBlocked(button,status);return}
     if(!navigator.serviceWorker||window.Notification?.permission!=='granted')return;
     try{
       const reg=await bounded(navigator.serviceWorker.getRegistration('/tisch/'));

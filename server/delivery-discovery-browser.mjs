@@ -46,7 +46,9 @@ try {
   for(const entry of ['.fashion-product-photo','.fashion-product-name','.fashion-product-open']) {
    await page.locator(entry).first().click();await page.locator('#fashionProduct').waitFor();
    assert(await page.getByRole('heading',{name:'Testpullover',exact:true}).isVisible());
-   assert.equal(await page.locator('.fashion-details > button').last().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)','Article information action uses a neutral background');
+   // Fashion details already contain the product description; the redundant info action was removed.
+   assert.equal(await page.getByRole('button',{name:'Weitere Artikelinformationen',exact:true}).count(),0);
+   assert(await page.locator('.fashion-details > .fashion-add').isVisible(),'Fashion retains its separate add-to-basket action');
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    await page.locator('.fashion-back').click();
   }
