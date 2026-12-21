@@ -80,7 +80,12 @@ function render() {
     if (live) action.append(node('small',lang === 'de'
       ? 'Der Betrag wird auf deiner Karte vorgemerkt und beim Abholscan abgebucht.'
       : 'The amount is authorized on your card and charged when your pickup code is scanned.'));
-    card.append(node('h3',offer.title),node('p',offer.details),details,node('p',t.count(offer.remaining)),action);
+    const info = document.createElement('details');
+    info.append(node('summary',lang === 'de' ? 'Zutaten, Allergene und Zusatzstoffe' : 'Ingredients, allergens and additives'),
+      node('p',lang === 'de'
+        ? 'Der Inhalt der Tüte kann variieren. Bitte frage vor der Reservierung beim Shop nach Zutaten, Allergenen und Zusatzstoffen. Fehlende Angaben bedeuten nicht allergenfrei.'
+        : 'Bag contents may vary. Ask the shop about ingredients, allergens and additives before reserving. Missing information does not mean allergen-free.'));
+    card.append(node('h3',offer.title),node('p',offer.details),info,details,node('p',t.count(offer.remaining)),action);
     elements.offers.append(card);
   }
   elements.confirmation.hidden = !confirmation;

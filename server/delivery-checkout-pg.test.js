@@ -377,3 +377,24 @@ test('driver QR closes on verified payment, transfers once and requires kitchen 
   await f.cleanup();
  }
 });
+
+test('only fashion accepts checkout outside store hours and still requires release',async()=>{
+ const f=await fixture();try{
+  const checkout=()=>f.call('/api/v1/delivery-portal/checkout',{body:{...f.input,requestId:randomUUID()}});
+  const configure=(category,enabled=true)=>f.pool.query('UPDATE pos_delivery_catalog SET settings=$2 WHERE restaurant_id=$1',
+    [f.restaurant,{...f.settings,category,enabled,hours:Array(7).fill('')}]);
+  await configure('mode');
+  assert.equal((await checkout()).status,409);
+  assert.equal((await f.enable()).status,200);
+  for(const category of ['essen','lebensmittel','kiosk','blumen']){
+   await configure(category);
+   assert.equal((await checkout()).status,409);
+  }
+  await configure('mode',false);
+  assert.equal((await checkout()).status,409);
+  assert.equal(f.creates(),0);
+  await configure('mode');
+  assert.equal((await checkout()).status,200);
+  assert.equal(f.creates(),1);
+ }finally{await f.cleanup();}
+});

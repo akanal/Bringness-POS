@@ -131,6 +131,8 @@ window.HTMLElement.prototype.scrollIntoView = () => {};
 window.eval(asset('save-taste.js'));
 const document = window.document;
 await settle(()=>document.querySelector('#offers button'));
+assert.match(document.querySelector('#offers details summary').textContent,/Allergene/);
+assert.match(document.querySelector('#offers details p').textContent,/vor der Reservierung/);
 assert.match(document.querySelector('#offers').textContent,/Überraschungstüte/);
 assert.match(document.querySelector('#offers').textContent,/Du sparst 8,00\s*€/);
 assert.doesNotMatch(document.querySelector('#offers').textContent,/%/);

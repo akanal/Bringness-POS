@@ -55,7 +55,7 @@ function orderingUrl(filters) {
 }
 
 let storefrontRequestVersion = 0;
-let shopClosed = false;
+let orderingBlocked = false;
 let shopBasketRestored = false;
 let shopLanguageRefresh = null;
 async function renderStorefront(restaurant, mode, postcode) {
@@ -180,8 +180,10 @@ async function renderStorefront(restaurant, mode, postcode) {
       info.className = 'shop-product-info';
       info.textContent = 'i';
       info.setAttribute('aria-label','Artikelinfo: '+dish.name);
-      info.title = 'Zutaten, Allergene und Zusatzstoffe';
-      info.onclick = () => showShopProductInfo(dish,info);
+      info.title = !foodShop ? 'Produktdetails anzeigen' : 'Zutaten, Allergene und Zusatzstoffe';
+      info.onclick = !foodShop
+        ? () => showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout)
+        : () => showShopProductInfo(dish,info);
       titleRow.append(info,title);
       const price = document.createElement('span');
       price.textContent = money.format(dish.cents / 100);
@@ -223,7 +225,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       add.textContent = '+';
       add.title = 'Zum Warenkorb hinzufügen';
       add.setAttribute('aria-label', dish.name + ' · Zum Warenkorb hinzufügen');
-      add.disabled = shopClosed && document.body.dataset.category !== 'mode';
+      add.disabled = orderingBlocked;
       const alternatives = !foodShop && document.body.dataset.category === 'mode' && dish.modeVariant?.family
         ? menu.filter(other => other.modeVariant?.family === dish.modeVariant.family) : [];
       if (category === 'mode') {
@@ -253,7 +255,7 @@ async function renderStorefront(restaurant, mode, postcode) {
           button.type = 'button'; button.className = 'mode-variant-option';
           button.textContent = variant.modeVariant.label + ' · ' + money.format(variant.cents/100);
           button.onclick = () => {
-            if (shopClosed || sending || pendingOrder) return;
+            if (orderingBlocked || sending || pendingOrder) return;
             choose.close();
             addDish(restaurant,delivery,variant,postcode,checkout.mollieTestCheckout,checkout.onlinePickup,Boolean(checkout.basketPreview));
           };
@@ -275,7 +277,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     if (unifiedStorefront && groups.size) {
       const all = document.createElement('a'); all.href = '#'; all.textContent = 'Alle'; categories.prepend(all);
     }
-    const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('de');
+    const normalize=value=>String(value||'').replace(/[-‐‑–]/g,' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('de');
     function filterMenu() {
       const query = normalize(searchInput.value.trim());
       const terms=query.split(/\s+/).filter(Boolean);
@@ -333,7 +335,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       const first = menu.find(item=>item.id===requestedProduct) ?? (menu.length === 1 ? menu[0] : null);
       if(first) showFashionProduct(first,menu,restaurant,delivery,postcode,checkout);
     }
-    if (shopClosed) basket.hidden = true;
+    if (orderingBlocked) basket.hidden = true;
     else {
       basket.hidden = false;
       restoreShopBasket(restaurant, delivery, postcode, menu, checkout);
@@ -357,7 +359,7 @@ function showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout) {
   const panel=document.createElement('section');panel.id='fashionProduct';panel.className='fashion-product';
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
   const button=(text,action)=>{const b=el('button',text);b.type='button';b.onclick=action;return b};
-  const back=button('‹ Sortiment / '+(dish.category || 'Mode'),()=>{panel.remove();catalog.hidden=false;document.body.classList.remove('fashion-detail');catalog.scrollIntoView?.({block:'start'})});
+  const back=button('‹ Sortiment / '+(dish.category || (category === 'mode' ? 'Mode' : 'Artikel')),()=>{panel.remove();catalog.hidden=false;document.body.classList.remove('fashion-detail');catalog.scrollIntoView?.({block:'start'})});
   back.className='fashion-back';
   const originalBack=back.onclick;back.onclick=()=>{const url=new URL(location.href);url.searchParams.delete('product');history.replaceState(null,'',url);originalBack()};
   const gallery=el('div','','fashion-gallery'), thumbs=el('div','','fashion-thumbs'), stage=el('div','','fashion-stage');
@@ -366,7 +368,7 @@ function showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout) {
   const zoom=button('⌕',()=>{stage.classList.toggle('fashion-zoom');zoom.setAttribute('aria-pressed',String(stage.classList.contains('fashion-zoom')))});zoom.setAttribute('aria-label','Bild vergrößern');zoom.className='fashion-zoom-button';
   stage.append(main,previous,next,zoom);gallery.append(thumbs,stage);
   const details=el('div','','fashion-details'), title=el('h2'), price=el('strong','','fashion-price'), choices=el('div','','fashion-options'), availability=el('p','','fashion-availability'), count=el('output','1'), quantity=el('div','','fashion-quantity'), desc=el('p'), add=button('In den Warenkorb',()=>{
-    if(shopClosed||pendingOrder||sending)return;
+    if(orderingBlocked||pendingOrder||sending)return;
     addDish(restaurant,delivery,selected,postcode,checkout.mollieTestCheckout,checkout.onlinePickup,Boolean(checkout.basketPreview),amount);
   });
   add.className='fashion-add';
@@ -387,7 +389,7 @@ function showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout) {
       const description=document.querySelector('meta[name=description]');if(description)description.content=v.description||v.name;
 }
     desc.textContent=shopProductField(v,'description').value||'Keine weitere Produktbeschreibung hinterlegt.';
-    availability.textContent=shopClosed?'Shop geschlossen':'Im Sortiment verfügbar';add.disabled=shopClosed;
+    availability.textContent=orderingBlocked?'Shop geschlossen':'Im Sortiment verfügbar';add.disabled=orderingBlocked;
     for(const [j,b] of [...choices.querySelectorAll('button')].entries()) b.setAttribute('aria-pressed',String(variants[j]===v));
     const safe=s=>typeof s==='string'&&/^(https:\/\/|\/(?!\/)|data:image\/(?:jpeg|png|webp);base64,)/.test(s);
     images=[...new Set([v.image,...(Array.isArray(v.images)?v.images:[])].filter(safe))];
@@ -399,7 +401,10 @@ function showFashionProduct(dish,menu,restaurant,delivery,postcode,checkout) {
   const minus=button('−',()=>{amount=Math.max(1,amount-1);count.textContent=amount}),plus=button('+',()=>{amount=Math.min(99,amount+1);count.textContent=amount});
   minus.setAttribute('aria-label','Anzahl verringern');plus.setAttribute('aria-label','Anzahl erhöhen');quantity.append(el('strong','Anzahl:'),minus,count,plus);
   details.append(title,price,choices,availability,quantity,add,el('h3','Produktbeschreibung'),desc);
-  const info=button('Weitere Artikelinformationen',()=>showShopProductInfo(selected,info));details.append(info);
+  if (foodShop) {
+    const info=button('Weitere Artikelinformationen',()=>showShopProductInfo(selected,info));
+    details.append(info);
+  }
   panel.append(back,gallery,details);catalog.before(panel);catalog.hidden=true;document.body.classList.add('fashion-detail');selectVariant(dish);
 }
 
@@ -542,13 +547,19 @@ function openCustomerLogin(next) {
   document.getElementById('orderingMenu').open = false;
   if (!customerLogin.open) customerLogin.showModal();
 }
+async function refreshCustomerSession() {
+  const generation = customerGeneration;
+  const session = await customerRequest('session');
+  if (generation === customerGeneration) setCustomerSignedIn(session.signedIn === true);
+}
 async function customerRequest(action, data) {
+  const generation = customerGeneration;
   const response = await fetch('/api/v1/delivery-portal/customer/'+action,data ? {
     method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)
   } : {cache:'no-store'});
   const result = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && action !== 'confirm-code') setCustomerSignedIn(false);
+    if (generation === customerGeneration && response.status === 401 && action !== 'confirm-code') setCustomerSignedIn(false);
     throw Error(result.error || 'Kundenanmeldung derzeit nicht verfügbar.');
   }
   return result;
@@ -604,7 +615,7 @@ document.getElementById('customerNewCode').onclick = () => {
 };
 async function openCustomerAccess() {
   try {
-    setCustomerSignedIn((await customerRequest('session')).signedIn === true);
+    await refreshCustomerSession();
     if (customerSignedIn) {
       await openCustomerSection('account');
       return;
@@ -718,7 +729,7 @@ function showTestConfirmation(order) {
 async function openOrderHistory() {
   if (!customerSignedIn) {
     try {
-      setCustomerSignedIn((await customerRequest('session')).signedIn === true);
+      await refreshCustomerSession();
     } catch {}
     if (!customerSignedIn) { openCustomerLogin(openOrderHistory); return; }
   }
@@ -907,8 +918,8 @@ form.addEventListener('bringness:save-address',async event => {
   try { await customerRequest('address',address); complete(); }
   catch (error) { complete(error.message); }
 });
-addEventListener('pageshow',() => {
-  if (hasSearch && !demo) void loadCustomerProfile().catch(() => {});
+addEventListener('pageshow',event => {
+  if (event.persisted && hasSearch && !demo) void loadCustomerProfile().catch(() => {});
 });
 
 const trackingKey = 'bringness.portal.testTracking';
@@ -1033,7 +1044,7 @@ function renderBasket() {
     document.getElementById('shopBasketEmpty').hidden = !empty;
     document.getElementById('shopBasketSummary').hidden=empty;
     document.getElementById('basketHeading').textContent = 'Warenkorb';
-    finish.hidden = empty; finish.disabled = empty || shopClosed;
+    finish.hidden = empty; finish.disabled = empty || orderingBlocked;
     if (empty) { document.getElementById('basketAddressLoginNotice').hidden = true; document.getElementById('shopBasketProgress').hidden=true; basketTotal.textContent = ''; document.getElementById('basketMinimum').textContent = ''; addressFields.hidden = true; document.getElementById('basketPreviewNotice').hidden = true; document.getElementById('basketRestaurant').textContent = ''; if (shopBasketRestored) saveShopBasket(); return; }
   }
   if (basket.hidden) return;
@@ -1070,7 +1081,7 @@ function renderBasket() {
       const controls=document.createElement('div');controls.className='shop-quantity';remove.textContent='−';
       const count=document.createElement('span');count.textContent=String(quantity);count.setAttribute('aria-label','Menge');
       const increase=document.createElement('button');increase.type='button';increase.textContent='+';increase.setAttribute('aria-label','Eine Portion '+dish.name+' hinzufügen');
-      increase.disabled=Boolean(pendingOrder)||shopClosed||sending;
+      increase.disabled=Boolean(pendingOrder)||orderingBlocked||sending;
       increase.onclick=()=>addDish(restaurant,delivery,dish,selection.postcode,selection.mollieTestCheckout,selection.onlinePickup,selection.basketPreview);
       controls.append(remove,count,increase);row.append(controls);
     } else row.append(remove);
@@ -1122,7 +1133,7 @@ function renderBasket() {
   const testDelivery = foodShop && restaurant.id === orderingTestShopId;
   finish.textContent = needsAddress ? (testDelivery ? 'Testbestellung abschließen' : 'Lieferadresse auswählen') : 'Zur Bestellübersicht';
   finish.hidden = basket.contains(form);
-  finish.disabled = sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && shopClosed);
+  finish.disabled = sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && orderingBlocked);
   if (restaurantKey) saveShopBasket();
   document.getElementById('basketPreviewNotice').hidden = !selection.basketPreview || needsAddress;
 }
@@ -1213,7 +1224,7 @@ document.getElementById('orderReviewConfirm').addEventListener('click',event=>{
 });
 finish.addEventListener('click', event => void finishOrder(event));
 async function finishOrder(event, reviewed = false) {
-  if (basket.hidden || finish.hidden || finish.disabled || sending || (restaurantKey && shopClosed)) return;
+  if (basket.hidden || finish.hidden || finish.disabled || sending || (restaurantKey && orderingBlocked)) return;
   if (!customerSignedIn) { event.stopPropagation(); openCustomerLogin(); return; }
   if (selection.delivery && selection.restaurant.requiresDeliveryAddress) {
     event.stopPropagation();
@@ -1271,7 +1282,7 @@ async function finishOrder(event, reviewed = false) {
   if (!customerSignedIn) {
     sending = true;
     try {
-      setCustomerSignedIn((await customerRequest('session')).signedIn === true);
+      await refreshCustomerSession();
     } catch {
       basketMessage.textContent = 'Kundenanmeldung derzeit nicht erreichbar. Bitte versuche es erneut.';
       return;
@@ -1355,7 +1366,7 @@ async function finishOrder(event, reviewed = false) {
 }
 
 function addDish(restaurant, delivery, dish, postcode = '', mollieTestCheckout = false, onlinePickup = false, basketPreview = false, amount = 1) {
-  if (pendingOrder || sending || (restaurantKey && shopClosed)) return;
+  if (pendingOrder || sending || (restaurantKey && orderingBlocked)) return;
   const sameRestaurant = demo ? selection?.restaurant === restaurant : selection?.restaurant.id === restaurant.id;
   if (!sameRestaurant || selection.delivery !== delivery || selection.postcode !== postcode || selection.onlinePickup !== onlinePickup ||
       selection.mollieTestCheckout !== mollieTestCheckout || selection.basketPreview !== basketPreview) {
@@ -1514,6 +1525,7 @@ async function search() {
   }
   let matches;
   let showingDeliveryInstead = false;
+  let showingPickupInstead = false;
   try {
     if (modeDemo && postcode === modeDemoShop.postcode && !delivery) {
       matches = [modeDemoShop];
@@ -1524,15 +1536,29 @@ async function search() {
       const shops = await loadCatalog(restaurantKey);
       matches = restaurantKey ? shops : [...shops, ...testShops.filter(() => demo && !shops.some(real => isTestShopName(real.name)))];
     }
-    if (!restaurantKey && !delivery && !matches.length && !demo) {
+    if (!restaurantKey && delivery && !demo && !matches.some(shop => shop.delivery || shop.requiresDeliveryAddress)) {
+      const pickupShops = matches.filter(shop => shop.pickup === true);
+      if (pickupShops.length) {
+        matches = pickupShops;
+        mode = 'pickup';
+        showingPickupInstead = true;
+        delivery = false;
+        form.elements.mode.value = mode;
+      }
+    } else if (!restaurantKey && !delivery && !matches.length && !demo) {
       const deliveryShops = await loadCatalog(null,'delivery');
       matches = deliveryShops.filter(shop => shop.delivery === true || shop.requiresDeliveryAddress === true);
       if (matches.length) {
         mode = 'delivery';
         delivery = showingDeliveryInstead = true;
+        form.elements.mode.value = mode;
       }
     }
-    const missingShop = !matches.length || matches[0] === testAlias;
+    const selected = matches.find(shop => String(shop.id) === restaurantKey || (testAlias && isTestShopName(shop.name)));
+    const wrongMode = selected && (delivery
+      ? selected.delivery === false && !selected.requiresDeliveryAddress && selected.pickup
+      : selected.pickup === false && (selected.delivery || selected.requiresDeliveryAddress));
+    const missingShop = !matches.length || matches[0] === testAlias || wrongMode;
     if (restaurantKey && missingShop && !modeDemo) {
       const alternate = delivery ? 'pickup' : 'delivery';
       const otherShops = await loadCatalog(testAlias ? orderingTestShopId : restaurantKey, alternate);
@@ -1546,6 +1572,7 @@ async function search() {
         }
         history.replaceState(history.state,'',target);
         form.elements.mode.value = mode = alternate;
+        delivery = mode === 'delivery';
         matches = available;
       }
     }
@@ -1563,7 +1590,9 @@ async function search() {
     await renderStorefront(restaurant, mode, postcode);
     return;
   }
-  status.textContent = showingDeliveryInstead
+  status.textContent = showingPickupInstead
+    ? 'Für diese PLZ ist keine Lieferung verfügbar. Hier sind die Shops mit Abholung.'
+    : showingDeliveryInstead
     ? 'Für diese PLZ ist keine Abholung verfügbar. Hier sind die Shops mit Lieferung.'
     : matches.some(shop => shop.requiresDeliveryAddress)
       ? 'Öffne einen Shop und wähle deine Lieferadresse, um das Liefergebiet zu prüfen.'
@@ -1606,7 +1635,7 @@ async function search() {
     if (restaurant.openingStatus?.isOpen === false) {
       const badge = document.createElement('span');
       badge.className = 'restaurant-closed-badge';
-      badge.textContent = 'Geschlossen';
+      badge.textContent = category === 'mode' ? 'Laden geschlossen · Online rund um die Uhr bestellen' : 'Geschlossen';
       card.prepend(badge);
     }
     {
@@ -1737,10 +1766,11 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
     const ordered = [...cards];
     if (sort.value === 'time') ordered.sort((a, b) => Number(a.dataset.minutes) - Number(b.dataset.minutes));
     if (sort.value === 'name') ordered.sort((a, b) => a.dataset.name.localeCompare(b.dataset.name, 'de'));
-    const term = query.value.trim().toLocaleLowerCase('de');
+    const normalize = value => value.toLocaleLowerCase('de').replace(/[\s-]+/g,'');
+    const term = normalize(query.value);
     let shown = 0;
     for (const card of ordered) {
-      card.hidden = !card.dataset.name.toLocaleLowerCase('de').includes(term) ||
+      card.hidden = !normalize(card.dataset.name + ' ' + (card.dataset.offerCategory || '')).includes(term) ||
         (delivery && free.checked && card.dataset.freeDelivery !== 'true') ||
         (delivery && lowFee.checked && card.dataset.lowFee !== 'true') ||
         (quick.checked && !(Number(card.dataset.maxMinutes) <= 30)) ||
@@ -1841,7 +1871,7 @@ if (hasSearch) {
   const orderingMenu = document.getElementById('orderingMenu');
   const menuStatus = document.getElementById('orderingMenuStatus');
   orderingMenu.hidden = !customerSignedIn;
-  document.getElementById('shopHeaderLogin').hidden = customerSignedIn;
+  document.getElementById('shopHeaderLogin').hidden = !demo || customerSignedIn;
   document.getElementById('orderingLanguage').hidden = false;
   orderingMenu.addEventListener('toggle', () => {
     if (!orderingMenu.open) menuStatus.textContent = '';
@@ -2152,18 +2182,22 @@ function renderShopFacts(restaurant, delivery, postcode) {
 }
 function updateStorefrontAvailability(opening, todayHours) {
   const notice=document.getElementById('shopOpeningNotice');
-  shopClosed = opening?.isOpen === false;
-  notice.className=shopClosed?'shop-opening closed':'shop-opening';
-  if (shopClosed) {
+  const storeClosed = opening?.isOpen === false;
+  orderingBlocked = storeClosed && category !== 'mode';
+  notice.className=orderingBlocked?'shop-opening closed':'shop-opening';
+  if (storeClosed) {
     notice.textContent='Dieser Shop ist derzeit geschlossen.';
   } else {
     notice.textContent=opening?.isOpen===true ? 'Der Shop ist geöffnet.' : 'Öffnungszeiten sind noch nicht hinterlegt. Bitte die Verfügbarkeit beim Shop prüfen.';
   }
   if (unifiedStorefront || category === 'mode') {
     const label = typeof todayHours === 'string'
-      ? (todayHours ? 'Heute '+todayHours.replace('-', ' – ')+' Uhr · '+(shopClosed?'Geschlossen':'Geöffnet') : 'Heute keine regulären Öffnungszeiten'+(opening?.isOpen?' · Geöffnet':' · Geschlossen'))
-      : (opening?.isOpen === true ? 'Geöffnet' : shopClosed ? 'Geschlossen' : 'Öffnungszeiten noch nicht hinterlegt');
-    notice.replaceChildren(shopFact('clock',label));
+      ? (todayHours ? 'Heute '+todayHours.replace('-', ' – ')+' Uhr · '+(storeClosed?'Geschlossen':'Geöffnet') : 'Heute keine regulären Öffnungszeiten'+(opening?.isOpen?' · Geöffnet':' · Geschlossen'))
+      : (opening?.isOpen === true ? 'Geöffnet' : storeClosed ? 'Geschlossen' : 'Öffnungszeiten noch nicht hinterlegt');
+    const text = category === 'mode'
+      ? (opening ? 'Laden · '+label+' · ' : '')+'Online rund um die Uhr bestellen'
+      : label;
+    notice.replaceChildren(shopFact('clock',text));
   }
 }
 function shopBasketKey(postcode = initialPostcode) {
@@ -2225,4 +2259,13 @@ function showShopProductInfo(dish,trigger){
 }
 
 
-if (initialSearch.get('login') === '1' && !customerSignedIn) openCustomerLogin();
+async function restoreCustomerAccess() {
+  if (!demo) {
+    try { await loadCustomerProfile(); }
+    catch {
+      if (!customerSignedIn) document.getElementById('shopHeaderLogin').hidden = false;
+    }
+  }
+  if (initialSearch.get('login') === '1' && !customerSignedIn) openCustomerLogin();
+}
+void restoreCustomerAccess();

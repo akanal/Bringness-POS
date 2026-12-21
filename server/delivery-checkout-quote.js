@@ -1,4 +1,4 @@
-import {deliveryOpeningStatus} from './pos-delivery-catalog.js';
+import {acceptsDeliveryOrders} from './pos-delivery-catalog.js';
 import {depositQuote} from './pos-deposit.js';
 import {distanceKm} from './ai-planning-core.js';
 import {deliveryUuid,deliveryError} from './delivery-online-release.js';
@@ -33,7 +33,7 @@ export async function quoteDeliveryCheckout(db,input){
     AND c.merchant_id=release.merchant_id AND c.profile_id=release.profile_id AND c.status='verified'
   WHERE r.id=$1 FOR SHARE OF r,s,release,c`,[input.restaurantId])).rows[0];
  const settings=shop?.settings,delivery=input.mode==='delivery';
- if(!settings?.enabled||settings.category!=='essen'||!settings[input.mode]||deliveryOpeningStatus(settings.hours)?.isOpen===false)
+ if(!acceptsDeliveryOrders(settings)||!settings[input.mode])
   throw deliveryError(409,'Onlinebestellung für diesen Shop derzeit nicht verfügbar.');
  if(delivery ? settings.deliveryArea ? !point(input.deliveryPoint)||!point(settings.deliveryArea)||distanceKm(settings.deliveryArea,input.deliveryPoint)>settings.deliveryArea.radiusKm : !settings.zones?.includes(input.postcode) : settings.postcode!==input.postcode)
   throw deliveryError(409,'Adresse liegt außerhalb des Liefergebiets.');

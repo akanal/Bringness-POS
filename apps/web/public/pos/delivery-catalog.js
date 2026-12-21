@@ -79,6 +79,7 @@
         <details data-target="images"><summary>Titelbild und Logo</summary><div data-shop-images></div></details>
         <details data-target="hours"><summary>Öffnungszeiten</summary>
           <p>Berliner Ortszeit. Ein leeres Feld bedeutet Ruhetag. Ohne Einträge wird kein Öffnungsstatus angezeigt.</p>
+          <p data-fashion-hours hidden>Die Öffnungszeiten gelten für dein Ladengeschäft. Onlinebestellungen sind rund um die Uhr möglich.</p>
           <div data-opening-hours></div>
         </details>
         <details data-target="groups"><summary>Kategorien veröffentlichen</summary><div data-rules="groups"></div></details>
@@ -185,7 +186,10 @@
       }
       containers.items.closest('details')?.after(variantSection);
       if (!variantSection.isConnected) containers.items.after(variantSection);
-      const showVariants = () => { variantSection.hidden = fields.category.value !== 'mode'; };
+      const showVariants = () => {
+        variantSection.hidden = fields.category.value !== 'mode';
+        form.querySelector('[data-fashion-hours]').hidden = variantSection.hidden;
+      };
       fields.category.addEventListener('change',showVariants); showVariants();
       const offerLabel = document.createElement('label');
       const offer = document.createElement('input');

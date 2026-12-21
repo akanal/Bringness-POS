@@ -54,6 +54,12 @@ export function deliveryOpeningStatus(hours, now = new Date()) {
     previousStart && previousEnd < previousStart && time < previousEnd)};
 }
 
+// The physical store's schedule is informational for fashion orders.
+export function acceptsDeliveryOrders(settings) {
+  return settings?.enabled && (settings.category === 'mode' ||
+    (settings.category === 'essen' && deliveryOpeningStatus(settings.hours)?.isOpen !== false));
+}
+
 export function validateDeliveryCatalog(input) {
   const settings = {...defaults};
   for (const key of ['enabled','pickup','delivery']) {
@@ -172,8 +178,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
             distanceKm(settings.deliveryArea,input.deliveryPoint) <= settings.deliveryArea.radiusKm
           : settings.zones?.includes(input.postcode))
         : settings.pickup && settings.postcode === input.postcode;
-      if (!settings.enabled || settings.category !== 'essen' || !eligible ||
-          deliveryOpeningStatus(settings.hours)?.isOpen === false) {
+      if (!acceptsDeliveryOrders(settings) || !eligible) {
         return json(res,409,{error:'Testbestellung für diese Bestellart oder Adresse nicht verfügbar.'});
       }
       const ids = items.map(item => item.id.toLowerCase());
@@ -333,6 +338,10 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,
         'cents',p.price_cents,'taxRate',p.tax_rate,'category',c.name,'image',p.image_url,
+        'allergens',ARRAY(SELECT jsonb_build_object('code',a.code,'name',a.name_de)
+          FROM product_allergens pa JOIN allergen_catalog a USING(code) WHERE pa.product_id=p.id ORDER BY a.code),
+        'additives',ARRAY(SELECT jsonb_build_object('code',a.code,'name',a.name_de)
+          FROM product_additives pa JOIN additive_catalog a USING(code) WHERE pa.product_id=p.id ORDER BY a.code),
         'depositCents',coalesce(d.amount_cents * d.units,0), 'modeVariant',CASE WHEN $3='mode' THEN s.settings->'modeVariants'->p.id::text END)
         ORDER BY c.sort_order,c.name,p.name,p.id)
         FILTER (WHERE $4::uuid IS NOT NULL AND (rule.mode IN ($2,'both') OR ($7 AND rule.mode IN ('delivery','pickup','both')))) AS items,

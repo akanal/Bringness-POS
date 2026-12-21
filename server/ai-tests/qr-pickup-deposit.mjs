@@ -20,7 +20,7 @@ CREATE TABLE order_items(id uuid DEFAULT gen_random_uuid(),order_id uuid,product
 CREATE TABLE company_features(company_id uuid,feature_code text,status text,ends_at timestamptz,grace_until timestamptz);
 CREATE TABLE company_entitlements(company_id uuid,plan_id uuid,status text);CREATE TABLE billing_plans(id uuid,code text);
 CREATE TABLE pos_trade_sales(order_id uuid);`);
-const pool={query:(s,a)=>db.query(s,a),connect:async()=>({...pool,release(){}})};
+const pool={query:async(s,a)=>{const result=await db.query(s,a);return {...result,rowCount:result.rows.length || result.affectedRows};},connect:async()=>({...pool,release(){}})};
 await migrateDeposit({query:s=>db.exec(s)});await migrateDisplays({query:s=>db.exec(s)});
 const rid=crypto.randomUUID(),uid=crypto.randomUUID(),tid=crypto.randomUUID(),pid=crypto.randomUUID(),code='a'.repeat(48),token='fixture',hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 await db.query("INSERT INTO restaurants VALUES($1,$1,'Fixture','pickup',NULL,NULL)",[rid]);

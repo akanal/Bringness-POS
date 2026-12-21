@@ -1207,6 +1207,7 @@
   }
   select.addEventListener('change',()=>{language=codes.includes(select.value)?select.value:'de';try{localStorage.setItem(key,language)}catch{}update()});
   const observer = new MutationObserver(records => {
+    if (!window.document) return;
     if (records.some(record => {
       const element = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
       return !element?.closest('#addressSuggestions,#addressMessage');

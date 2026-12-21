@@ -8,6 +8,14 @@ import {deliveryOpeningStatus, handlePosDeliveryCatalog, migratePosDeliveryCatal
 
 const db = new PGlite();
 await db.exec(`
+  CREATE TABLE allergen_catalog(code text PRIMARY KEY,name_de text);
+  CREATE TABLE additive_catalog(code text PRIMARY KEY,name_de text);
+  CREATE TABLE product_allergens(product_id uuid,code text);
+  CREATE TABLE product_additives(product_id uuid,code text);
+  INSERT INTO allergen_catalog VALUES ('milk','Milch');
+`);
+
+await db.exec(`
   CREATE TABLE orders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),restaurant_id uuid,source text,status text,
     created_at timestamptz DEFAULT now(),total_cents int,guest_request_id uuid,qr_service_mode text);
   CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text);
@@ -63,8 +71,11 @@ assert.equal((await call(privateUrl,{...config,cover:picture,logo:picture})).ver
 assert.deepEqual((await call(privateUrl)).settings.cover,picture);
 assert.equal((await call(privateUrl,config)).status,409);
 await db.query('UPDATE products SET image_url=$2 WHERE id=$1',[first,picture]);
+await db.query("INSERT INTO product_allergens VALUES ($1,'milk')",[first]);
 const delivery = (await call(publicUrl+'delivery')).restaurants[0];
 assert.equal(delivery.menu[0].image,picture);
+assert.deepEqual(delivery.menu[0].allergens,[{code:'milk',name:'Milch'}]);
+assert.deepEqual(delivery.menu[0].additives,[]);
 assert.deepEqual(delivery.shopProfile,{cover:picture,logo:picture});
 assert.equal(delivery.delivery,true);
 assert.equal(delivery.pickup,true);
@@ -248,6 +259,29 @@ assert.ok((await call(browseUrl+'&postcode=80331',undefined,false,'GET',null)).r
 assert.equal((await db.query("SELECT to_regclass('delivery_merchant_legal') AS name")).rows[0].name,null);
 await db.query("UPDATE pos_delivery_catalog SET settings=jsonb_set(settings,'{enabled}','false') WHERE restaurant_id=$1",[restaurantId]);
 assert.equal((await call(browseUrl,undefined,false,'GET',null)).restaurants.length,0);
+{
+  const {repairTestCatalog} = await import('../../ops/shop/repair-test-catalog.mjs');
+  const burgers = randomUUID(), drinks = randomUUID();
+  await db.query("INSERT INTO categories VALUES ($1,$3,'Burger',true,1),($2,$3,'Alkohol freie Getränke',true,2)",[burgers,drinks,testId]);
+  const products = [
+    ['cdd9d833-0247-438d-b97e-3fb129f03f90','Coka-Cola',299,drinks],
+    ['8a9640f8-e545-4e91-8a84-dac51610e669','HAMBURGER',610,drinks],
+    ['6f60cfd9-bb29-4ed9-ad4f-a926cc7bc199','CHILI-CHEESEBURGER',595,burgers],
+    ['eb77847e-566f-4ff6-bd7a-4926d838e334','CHILI-CHEESEBURGER',750,burgers],
+    ['e0133aa3-1cc4-4f32-9b0f-ce91d15547ad','Pizza Margariter',999,drinks],
+  ];
+  for (const [id,name,cents,category] of products) {
+    await db.query('INSERT INTO products VALUES ($1,$2,$3,$4,NULL,$5,19,true,true,NULL)',[id,testId,category,name,cents]);
+  }
+  await db.query('UPDATE pos_delivery_catalog SET settings=$2 WHERE restaurant_id=$1',[testId,{items:{},groups:{[drinks]:'delivery',[burgers]:'both'}}]);
+  const rules = async () => (await db.query('SELECT settings FROM pos_delivery_catalog WHERE restaurant_id=$1',[testId])).rows[0].settings.items;
+  await repairTestCatalog(db);
+  assert.deepEqual(await rules(),{'8a9640f8-e545-4e91-8a84-dac51610e669':'delivery'});
+  const renamed = await db.query("SELECT name FROM products WHERE restaurant_id=$1 AND (name IN ('Coca-Cola','Pizza Margherita') OR (name='HAMBURGER' AND category_id=$2))",[testId,burgers]);
+  assert.equal(renamed.rows.length,3);
+  await repairTestCatalog(db,595);
+  assert.equal((await rules())['eb77847e-566f-4ff6-bd7a-4926d838e334'],'off');
+}
 await db.close();
 console.log('POS delivery catalogue: defaults, tenant, revision, mode rules, live prices and stock passed.');
 
@@ -322,7 +356,7 @@ for (const productCategory of ['Pullover','Socken']) {
   });
   const w=page.window;
   w.fetch=async()=>({ok:true,json:async()=>({restaurants:[{
-    ...delivery,pickup:true,menu:[
+    ...delivery,pickup:true,openingStatus:{isOpen:false},openingHoursToday:'09:00-17:00',menu:[
       {...delivery.menu[0],id:first,name:'Modeartikel A',category:productCategory,image:picture},
       {...delivery.menu[0],id:second,name:'Modeartikel B',category:productCategory}
     ]
@@ -332,6 +366,7 @@ for (const productCategory of ['Pullover','Socken']) {
   w.eval(storefront('preview.js'));
   await new Promise(resolve=>setTimeout(resolve,0));
   const d=w.document;
+  assert.match(d.querySelector('#shopOpeningNotice').textContent,/09:00.*17:00.*Geschlossen.*rund um die Uhr/);
   assert.match(d.querySelector('#fashionProduct').textContent,/Modeartikel B/,'Direct product URL opens exact product');
   d.querySelector('.fashion-back').click();
   assert.equal(new URL(w.location.href).searchParams.has('product'),false);
@@ -340,8 +375,11 @@ for (const productCategory of ['Pullover','Socken']) {
   assert.ok(open,'Mode products must open their own detail page for '+productCategory);
   assert.equal(d.querySelector('#storefrontMenu').dataset.layout,'grid','Fashion opens its product catalogue, not restaurant rows');
   assert.equal(open.textContent,'Produkt ansehen');
-  for(const entry of ['.fashion-product-name','.fashion-product-photo']) {
+  assert.equal(d.querySelector('.shop-product-info').title,'Produktdetails anzeigen');
+  for(const entry of ['.fashion-product-name','.fashion-product-photo','.shop-product-info']) {
     d.querySelector(entry).click();
+    assert.match(d.querySelector('#fashionProduct').textContent,/Produktbeschreibung/);
+    assert.doesNotMatch(d.querySelector('#fashionProduct').textContent,/Weitere Artikelinformationen|Allergene|Zusatzstoffe/);
     assert.match(d.querySelector('#fashionProduct').textContent,/Modeartikel A/);
     assert.equal(new URL(w.location.href).searchParams.get('product'),first);
     d.querySelector('.fashion-back').click();
@@ -469,7 +507,7 @@ const deliveryOnlyPage = new JSDOM(storefront('index.html'),{
 const deliveryOnlyWindow = deliveryOnlyPage.window;
 deliveryOnlyWindow.fetch = async path => {
   const params = new URL(path,deliveryOnlyWindow.location.href).searchParams;
-  if (params.get('mode') === 'pickup') return {ok:true,json:async()=>({restaurants:[]})};
+  if (params.get('mode') === 'pickup') return {ok:true,json:async()=>({restaurants:[{...radiusPreview,pickup:false,delivery:true}]})};
   assert.equal(params.get('addressPreview'),'1');
   return {ok:true,json:async()=>({restaurants:[radiusPreview]})};
 };
@@ -483,6 +521,7 @@ assert.equal(deliveryOnlyDocument.getElementById('headerPickup').hidden,true);
 assert.equal(deliveryOnlyDocument.getElementById('headerDelivery').hidden,false);
 assert.match(deliveryOnlyDocument.getElementById('storefrontCategories').textContent,/Speisen/);
 assert.match(deliveryOnlyDocument.getElementById('storefrontMenu').textContent,/Artikel A/);
+assert.equal(deliveryOnlyDocument.querySelector('.shop-product-info').title,'Zutaten, Allergene und Zusatzstoffe');
 const renderedPhoto = deliveryOnlyDocument.querySelector('.shop-product img');
 assert.equal(renderedPhoto.getAttribute('src'),picture);
 renderedPhoto.dispatchEvent(new deliveryOnlyWindow.Event('error'));
@@ -769,6 +808,35 @@ for(const category of ['essen','lebensmittel','kiosk','blumen']){
   assert.match(w.document.querySelector('.fashion-price').textContent,/Pfand/);
   w.document.querySelector('.fashion-back').click();
   assert.equal(new URL(w.location.href).searchParams.has('product'),false);
+  const info=w.document.querySelector('.shop-product-info');
+  if (category !== 'essen') {
+    info.click();
+    assert.match(w.document.querySelector('#fashionProduct').textContent,/Artikel A/);
+    assert.doesNotMatch(w.document.querySelector('#fashionProduct').textContent,/Weitere Artikelinformationen|Allergene/);
+    w.document.querySelector('.fashion-back').click();
+  } else assert.match(info.title,/Allergene/);
   const link=w.document.querySelector('.shop-product-title a');assert.equal(new URL(link.href).searchParams.get('category'),category);assert.equal(new URL(link.href).searchParams.get('product'),first);
+  w.close();
+}
+
+{
+  const {window:w} = new JSDOM(storefront('index.html'),{
+    url:'https://bringness.de/bestellen/?login=1&mode=delivery&postcode=10551',runScripts:'outside-only'
+  });
+  let resolveProfile;
+  const pending = new Promise(resolve => { resolveProfile = resolve; });
+  w.fetch = async path => path === customerUrl+'profile' ? pending :
+    {ok:true,json:async()=>({restaurants:[{...delivery,name:'Bringness Testbetrieb'}]})};
+  w.eval(storefront('preview.js'));
+  const byId = id => w.document.getElementById(id);
+  assert.equal(byId('shopHeaderLogin').hidden,true);
+  resolveProfile({ok:true,json:async()=>({favorites:[],addresses:[],details:null})});
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(byId('orderingMenu').hidden,false);
+  assert.equal(byId('customerLogin').open,false);
+  const input = byId('restaurantQuery');
+  input.value='Bringness-Testbetrieb';
+  input.dispatchEvent(new w.Event('input'));
+  assert.equal(w.document.querySelector('.restaurant-shop-link').parentElement.hidden,false);
   w.close();
 }
