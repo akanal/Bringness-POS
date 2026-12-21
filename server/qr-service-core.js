@@ -109,7 +109,7 @@ export function createQrService(pool) {
       (SELECT coalesce(json_agg(json_build_object('name',i.product_name_snapshot,'quantity',i.quantity,'note',i.guest_note,'extras',i.extras_snapshot) ORDER BY i.id),'[]'::json) FROM order_items i WHERE i.order_id=o.id) items
       FROM orders o JOIN dining_tables t ON t.id=o.table_id
       WHERE o.restaurant_id=$1 AND o.source='qr' AND o.status<>'cancelled'
-      AND ${displayQueue?"("+qrPickupEligible+") AND o.qr_ready_at>now()-interval '30 minutes' AND o.pickup_collected_at IS NULL AND (to_jsonb(o)->>'pickup_display_hidden_at') IS NULL AND o.status<>'served'":"(o.status<>'paid' OR (o.qr_service_mode='pickup' AND o.qr_ready_at IS NULL))"}
+      AND ${displayQueue?"("+qrPickupEligible+") AND o.qr_ready_at>now()-interval '8 minutes' AND o.pickup_collected_at IS NULL AND (to_jsonb(o)->>'pickup_display_hidden_at') IS NULL AND o.status<>'served'":"(o.status<>'paid' OR (o.qr_service_mode='pickup' AND o.qr_ready_at IS NULL))"}
       AND ($2::text<>'waiter' OR EXISTS(SELECT 1 FROM employees e WHERE (e.id=t.waiter_employee_id OR e.id=ANY(t.waiter_employee_ids)) AND e.user_id=$3 AND e.active=true))
       ORDER BY o.created_at,o.id`,[rid,u.role,u.id]);
     return send(res,200,{mode:r.rows[0].qr_service_mode,orders:queueOrder(q.rows).map(o=>displayQueue?{...o,displayOnly:true}:o)});
