@@ -1180,3 +1180,50 @@ test('terminal sale uses existing card selector, retains the key and waits for s
   assert.equal(await f.page.evaluate(()=>cart.length),0);
  }finally{await f.browser.close();}
 });
+
+test('pickup consent button explains a browser block and activates the same order after permission recovery',async()=>{
+ const browser=await engine.launch({headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const orderId='33333333-3333-4333-8333-333333333333',requestId='44444444-4444-4444-8444-444444444444';
+  let subscriptions=0,revocations=0;
+  await page.addInitScript(()=>{
+   window.fixturePermission='denied';window.fixturePermissionRequests=0;
+   Object.defineProperty(window,'Notification',{configurable:true,value:{get permission(){return window.fixturePermission},requestPermission:async()=>{
+    if(!navigator.userActivation.isActive)throw Error('Permission must be requested inside tap');
+    window.fixturePermissionRequests++;return window.fixturePermission;
+   }}});
+   window.PushManager=class{};
+   const subscription={toJSON:()=>({endpoint:'https://fcm.googleapis.com/fcm/send/fixture',keys:{auth:'fixture',p256dh:'fixture'}})};
+   const registration={pushManager:{getSubscription:async()=>null,subscribe:async()=>subscription}};
+   Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{register:async()=>registration,ready:Promise.resolve(registration),getRegistration:async()=>null}});
+  });
+  await page.route('https://pickup.test/**',async route=>{
+   const url=new URL(route.request().url());
+   if(url.pathname==='/tisch/')return route.fulfill({contentType:'text/html',body:'<html lang="de"><main><section class="panel"><h1 id="heading">Bestellung übermittelt</h1></section><p id="status"></p></main><script src="/tisch/push.js"></script></html>'});
+   if(url.pathname==='/tisch/push.js')return route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../apps/web/public/tisch/push.js',import.meta.url),'utf8')});
+   assert.equal(url.pathname,'/api/v1/guest/collection-push');
+   if(route.request().method()==='POST'){
+    const body=route.request().postDataJSON();assert.equal(body.orderId,orderId);assert.equal(body.requestId,requestId);
+    if(body.action==='subscribe'){assert.equal(body.consent,true);subscriptions++;return route.fulfill({json:{subscribed:true}});}
+    assert.equal(body.action,'disable');revocations++;return route.fulfill({json:{ok:true}});
+   }
+   return route.fulfill({json:{publicKey:'AQID'}});
+  });
+  await page.goto('https://pickup.test/tisch/?orderId='+orderId+'&requestId='+requestId);
+  const button=page.locator('#guestPushEnable'),status=page.locator('#guestPushStatus');
+  await page.getByRole('button',{name:'Freigabe erneut prüfen',exact:true}).waitFor();
+  await button.click();assert.match(await status.innerText(),/Browsereinstellungen.*bringness.de/);
+  assert.equal(subscriptions,0);assert.equal(await page.evaluate(()=>window.fixturePermissionRequests),0);
+  await page.evaluate(()=>{window.fixturePermission='default'});
+  await button.click();assert.match(await status.innerText(),/Freigabe nicht bestätigt/);
+  assert.equal(subscriptions,0);assert.equal(await page.evaluate(()=>window.fixturePermissionRequests),1);
+  await page.evaluate(()=>{window.fixturePermission='granted'});
+  await button.click();await page.locator('#guestPushDisable').waitFor({state:'visible'});
+  assert.match(await status.innerText(),/Mitteilungen aktiviert/);assert.equal(subscriptions,1);
+  assert.equal(await button.isVisible(),false);
+  await page.locator('#guestPushDisable').click();await button.waitFor({state:'visible'});
+  assert.equal(revocations,1);assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});

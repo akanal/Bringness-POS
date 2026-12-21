@@ -67,7 +67,13 @@ export async function requestPosStockAction(pool,actor,orderId,b){
   if(!o.table_id||o.source==='center'||o.qr_service_mode==='pickup')fail('Keine Tischbestellung');
   const previous=action==='finish'?'preparing':'ready';
   if(o.status!==b.status&&o.status!==previous)fail('Bestellstatus erlaubt diese Aktion nicht');
-  if(o.status!==b.status)await c.query('UPDATE orders SET status=$2 WHERE id=$1',[o.id,b.status]);
+  // Readiness is independent of payment; the display and guest push read this timestamp.
+  if(action==='finish')await c.query(`UPDATE orders AS o SET status=$2,
+   qr_ready_at=CASE WHEN to_jsonb(o)->>'pickup_collected_at' IS NULL
+    AND to_jsonb(o)->>'pickup_display_hidden_at' IS NULL
+    AND EXISTS(SELECT 1 FROM pos_displays d WHERE d.restaurant_id=o.restaurant_id AND d.mode='pickup')
+   THEN coalesce(o.qr_ready_at,now()) ELSE o.qr_ready_at END WHERE o.id=$1`,[o.id,b.status]);
+  else if(o.status!==b.status)await c.query('UPDATE orders SET status=$2 WHERE id=$1',[o.id,b.status]);
   await c.query('COMMIT');return {id:o.id,status:b.status};
  }
  if(o.status===b.status){await c.query('COMMIT');return {id:o.id,status:o.status}}

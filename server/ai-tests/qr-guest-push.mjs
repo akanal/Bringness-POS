@@ -51,6 +51,14 @@ blocked.w.Notification.permission='denied';
 await blocked.w.document.getElementById('guestPushEnable').onclick();
 assert.match(blocked.w.document.getElementById('guestPushStatus').textContent,/Browsereinstellungen/);
 assert.equal(blocked.w.document.getElementById('guestPushEnable').disabled,false);
+assert.match(blocked.w.document.getElementById('guestPushEnable').textContent,/erneut prüfen/);
+assert.match(blocked.w.document.getElementById('guestPushStatus').textContent,/bringness.de/);
+assert.equal(blocked.permissions(),0,'a browser block must not pretend to request permission');
+blocked.w.Notification.permission='granted';
+await blocked.w.document.getElementById('guestPushEnable').onclick();
+assert.equal(blocked.w.document.getElementById('guestPushEnable').hidden,true);
+assert.match(blocked.w.document.getElementById('guestPushStatus').textContent,/aktiviert/);
+await blocked.w.document.getElementById('guestPushDisable').onclick();
 blocked.w.close();
 const iphone=page(true);await flush();await iphone.w.document.getElementById('guestPushEnable').onclick();assert.equal(iphone.permissions(),0);assert.equal(iphone.w.document.getElementById('guestPushEnable').hidden,true);assert.match(iphone.w.document.getElementById('guestPushStatus').textContent,/geöffnet lassen/);iphone.w.close();
 // Service worker displays the notification while the page and LCD are asleep.
