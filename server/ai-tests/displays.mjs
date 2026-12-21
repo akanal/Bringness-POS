@@ -152,7 +152,7 @@ await query("INSERT INTO orders(id,restaurant_id,table_id,status,pickup_number) 
 assert((await numbers(pickup.token)).some(o=>o.number==='042'));
 // Readiness expiry is display-only, shared by every screen and the editor queue.
 const expired=id(),recent=id(),pending=id(),legacyReady=id();
-await query("INSERT INTO orders(id,restaurant_id,table_id,status,created_at,qr_ready_at) VALUES($1,$5,$6,'paid',now()-interval '2 days',now()-interval '30 minutes'),($2,$5,$6,'paid',now()-interval '2 days',now()-interval '29 minutes'),($3,$5,$6,'preparing',now()-interval '2 days',NULL),($4,$5,$6,'ready',now()-interval '31 minutes',NULL)",[expired,recent,pending,legacyReady,rid,counter]);
+await query("INSERT INTO orders(id,restaurant_id,table_id,status,created_at,qr_ready_at) VALUES($1,$5,$6,'paid',now()-interval '2 days',now()-interval '8 minutes'),($2,$5,$6,'paid',now()-interval '2 days',now()-interval '7 minutes'),($3,$5,$6,'preparing',now()-interval '2 days',NULL),($4,$5,$6,'ready',now()-interval '9 minutes',NULL)",[expired,recent,pending,legacyReady,rid,counter]);
 const beforeExpiry=(await query('SELECT * FROM orders WHERE id=ANY($1::uuid[]) ORDER BY id',[[expired,recent,pending,legacyReady]])).rows;
 const visible=(await numbers(pickup.token)).map(o=>o.number);
 assert(!visible.includes(expired.slice(0,8).toUpperCase()));assert(!visible.includes(legacyReady.slice(0,8).toUpperCase()));
@@ -160,9 +160,10 @@ assert(visible.includes(recent.slice(0,8).toUpperCase()));assert(visible.include
 assert.deepEqual(await numbers(first.token),await numbers(pickup.token));
 const queueIds=(await call(base+'/pickup'+q)).result.orders.map(o=>o.id);assert(!queueIds.includes(expired));assert(queueIds.includes(recent));
 const expiry=(await numbers(pickup.token)).find(o=>o.number===recent.slice(0,8).toUpperCase()).expiresAt;assert(Number.isFinite(Date.parse(expiry)));
+const readyAt=(await query('SELECT qr_ready_at FROM orders WHERE id=$1',[recent])).rows[0].qr_ready_at;assert.equal(Date.parse(expiry)-new Date(readyAt).getTime(),8*60*1000,'display deadline is exactly eight minutes after readiness');
 assert.equal((await numbers(pickup.token)).find(o=>o.number===pending.slice(0,8).toUpperCase()).expiresAt,null);
 w=await browser();const panel=[...w.document.querySelectorAll('section')].find(el=>el.querySelector('h3')?.textContent==='Abholbestellungen');await panel.querySelector('button').onclick();
-assert(![...panel.querySelectorAll('button')].some(b=>b.textContent==='Abgeholt'));assert.match(panel.textContent,/30 Minuten/);w.close();
+assert(![...panel.querySelectorAll('button')].some(b=>b.textContent==='Abgeholt'));assert.match(panel.textContent,/8 Minuten/);w.close();
 assert.deepEqual((await query('SELECT * FROM orders WHERE id=ANY($1::uuid[]) ORDER BY id',[[expired,recent,pending,legacyReady]])).rows,beforeExpiry,'display expiry never marks collected, paid or deletes orders');
 // Real POS order-board rendering offers one readiness action, without a collected command.
 w=new JSDOM('<body data-pos-view="bestellungen"><input id="restaurant"><div id="moduleBody"></div></body>',{runScripts:'outside-only'}).window;
@@ -190,7 +191,7 @@ await markingReady;
 assert.equal(w.document.getElementById('moduleBody').textContent,'Kasse');
 assert.equal(readinessRequests.length,1);
 w.close();
-console.log('Pickup display expiry passed: 30-minute boundary, pending retained, shared screens, queue, no order mutations and no collected buttons.');
+console.log('Pickup display expiry passed: 8-minute boundary, pending retained, shared screens, queue, no order mutations and no collected buttons.');
 
 const cleanupRid=id(),cleanupOther=id(),stale='e2569e58-0000-4000-8000-000000000001',foreign='e2569e58-0000-4000-8000-000000000002',readyCleanup='1132b4a1-0000-4000-8000-000000000001';
 await query("INSERT INTO restaurants(id,company_id,name) VALUES($1,$3,'Bringness Testbetrieb'),($2,$3,'Other')",[cleanupRid,cleanupOther,company]);

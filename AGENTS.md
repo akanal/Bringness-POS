@@ -1,3 +1,8 @@
+## Abholanzeige: höchstens acht Minuten — 21.12.2026
+- Inhaber bestätigt die erfolgreiche praktische Prüfung von Abholstatus beim Bezahlen und Gastbenachrichtigung. Neuester Auftrag: abholbereite Nummern auf dem TV nach höchstens acht Minuten ab Fertigmeldung ausblenden; ersetzt die frühere 30-Minuten-Fallbackdauer.
+- Nur Anzeigeablauf, keine Änderung von Bestellung, Zahlung, Abholbestätigung oder Belegen. Serverfenster, Player-Ablaufzeit und Kellner-Anzeigesteuerung konsistent halten. Zahlung/Neuladen starten keine neue Frist; laufende Zubereitung bleibt erhalten.
+- Umfang und tatsächliche Prüf-/Veröffentlichungsbelege: docs/pickup-eight-minutes-20261221.md. Bestehenden Netcup-Veröffentlichungsweg nach Prüfungen verwenden.
+
 ## Bringness Testshop und Lieferdienst – Übergabe für Folgesitzungen
 - Der Inhaber möchte nach Neustarts hier fortsetzen. Bei Fragen zum Bericht den Projektstand und den letzten Netcup-Lauf prüfen. Veröffentlichung des Shop-Codes beauftragt. Maßgeblich sind der erfolgreiche authentifizierte deploy pos und der Vergleich der Live-Dateien mit dem Commit.
 - Nur Lieferdienst → Mode nimmt rund um die Uhr Bestellungen an. Ladenzeiten bleiben optional und informativ. Zahlungsfreigabe, Liefergebiet und Bestand bleiben erforderlich. Keine allgemeine Änderung der Öffnungs- oder Abholzeiten.

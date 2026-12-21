@@ -100,8 +100,9 @@ assert((await call(service,'/api/v1/qr-service/queue?restaurantId='+rid)).data.o
 await db.query("UPDATE orders SET status='paid' WHERE id=$1",[newer]);
 assert(!(await call(service,'/api/v1/qr-service/queue?restaurantId='+rid)).data.orders.some(o=>o.id===newer),'paid ready order needs no collected action in the active work queue');
 assert.equal((await call(display,player)).data.orders.length,1,'payment does not hide the ready display number early');assert((await call(service,'/api/v1/qr-service/display-queue?restaurantId='+rid)).data.orders.some(o=>o.id===newer&&o.displayOnly),'paid ready numbers remain removable from waiter display controls');
-await db.query("UPDATE orders SET qr_ready_at=now()-interval '30 minutes' WHERE id=$1",[newer]);
-assert.equal((await call(display,player)).data.orders.length,0);assert.equal((await db.query('SELECT pickup_collected_at FROM orders WHERE id=$1',[newer])).rows[0].pickup_collected_at,null,'expiry is not collection');pos.close();
+await db.query("UPDATE orders SET qr_ready_at=now()-interval '8 minutes' WHERE id=$1",[newer]);
+assert.equal((await call(display,player)).data.orders.length,0);assert.equal((await db.query('SELECT pickup_collected_at FROM orders WHERE id=$1',[newer])).rows[0].pickup_collected_at,null,'expiry is not collection');
+assert(!(await call(service,'/api/v1/qr-service/display-queue?restaurantId='+rid)).data.orders.some(o=>o.id===newer),'expired ready number is also absent from display controls');pos.close();
 
 // Server-confirmed waiter dismissal reaches both displays, is undoable and keeps accounting intact.
 await db.exec('ALTER TABLE employees ADD COLUMN restaurant_id uuid;CREATE TABLE personnel_unlocks(token_hash text,session_hash text,user_id uuid,expires_at timestamptz)');
