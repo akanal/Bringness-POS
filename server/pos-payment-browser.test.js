@@ -1201,7 +1201,7 @@ test('pickup consent button explains a browser block and activates the same orde
   });
   await page.route('https://pickup.test/**',async route=>{
    const url=new URL(route.request().url());
-   if(url.pathname==='/tisch/')return route.fulfill({contentType:'text/html',body:'<html lang="de"><main><section class="panel"><h1 id="heading">Bestellung übermittelt</h1></section><p id="status"></p></main><script src="/tisch/push.js"></script></html>'});
+   if(url.pathname==='/tisch/')return route.fulfill({contentType:'text/html',body:'<html lang="de"><head><meta charset="utf-8"></head><main><section class="panel"><h1 id="heading">Bestellung übermittelt</h1></section><p id="status"></p></main><script src="/tisch/push.js"></script></html>'});
    if(url.pathname==='/tisch/push.js')return route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../apps/web/public/tisch/push.js',import.meta.url),'utf8')});
    assert.equal(url.pathname,'/api/v1/guest/collection-push');
    if(route.request().method()==='POST'){
