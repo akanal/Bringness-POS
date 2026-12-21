@@ -18,6 +18,12 @@ Bei `Notification.permission='denied'` konnte der Gastknopf keinen neuen Browser
 
 ## Veröffentlichung
 
-Noch nicht veröffentlicht. GitHub-Prüfungen, authentifiziertes Netcup-Deployment und Live-Dateiabgleich müssen getrennt bestätigt werden.
+PR #552 wurde nach allen sieben erfolgreichen Prüfungen zusammengeführt. Geprüfter Featurestand: `732a46572d3d1d6fa53d4b5bd4ca4d8375bdec21`; produktiver Squash-Commit: `dd06e24d2d0f64b40b10156c8a2ac28235a3a520`.
+
+Authentifizierte Netcup-Veröffentlichung: Lauf `50802336079`, Job `156779344303`, bestätigt am 21.12.2026 um 13:41:39 Europe/Berlin. Protokoll bestätigt genau den produktiven Commit; vorheriger Container und Datenbanksicherung bleiben erhalten.
+
+Live-Abgleich nach Veröffentlichung: `/tisch/push.js?v=guest-3` und `/tisch/language.js?v=guest-3` HTTP 200 und bytegleich zum geprüften Quellstand; Tischseite lädt beide neuen Versionsverweise. `/health` HTTP 200, Anwendung und Datenbank `ok`. Neue produktive Bestellungen oder Zahlungen wurden zur Abnahme nicht angelegt.
+
+Die vollständige Chromium-/WebKit-Prüfung einschließlich 50 Kassenbrowserfällen bestand in Lauf `50800989667`. POS-/AI-Integration einschließlich echter PostgreSQL-Tischabrechnung bestand in `50800989733`, Shopintegration in `50800989732`. Die vorher beschriebene lokale Browsergrenze wurde durch diese tatsächliche CI-Abnahme geschlossen. Der native Test enthält eine simulierte Browserfreigabe; physischer Samsung-Sperrbildschirm und Ton bleiben separat zu bestätigen.
 
 Offizielle Anleitung für die manuelle Android-/Chrome-Freigabe: https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=de
