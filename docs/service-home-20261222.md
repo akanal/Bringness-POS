@@ -1,0 +1,11 @@
+# Service-App: persönliche Startseite
+
+Die bisherige installierbare Service-App unter `/service/` erhält eine helle persönliche Startseite nach der bereitgestellten Vorlage: eigener Name und Initialen, aktuelles Datum, die nächsten drei tatsächlichen Dienste, Schichttausch, Krank-/Rückmeldung, Service-Team und Einstieg in den bestehenden Service-POS. Dezente grüne Bedienelemente, pastellfarbene Kacheln und eine Glocke im Kopf für die bestehenden Ton-, Sprach-, Vibrations- und Push-Testeinstellungen. Die App behält Anmeldung, Installation, Tischzuweisungen, Bestellentwürfe und Modulprüfungen.
+
+Die Startseite verwendet ausschließlich die bestehenden autorisierten Dienst- und Team-APIs. Die Teamübersicht zeigt freigegebene aktive Servicezugänge des eigenen Betriebs (maximal 100 weitere), keine Anwesenheitsbehauptung und keine administrativen Personal- oder Krankheitsdetails anderer Personen. Fehler und fehlende Modullizenzen werden angezeigt, keine Beispieldienste oder Mitarbeiterzahlen erfunden. Ohne Einstempeln bleibt der POS gesperrt; der Einstieg erklärt die bestehende Freigabe an der Kasse. Betreiber-App und Inhaberrechte werden nicht mit einem Kellnerkonto zusammengelegt.
+
+Krankmeldung öffnet die vorhandene persönliche Meldung mit ausdrücklicher Bestätigung. Schichttausch verwendet weiterhin Zustimmung des Kollegen und anschließende Betreiberfreigabe. Öffnen der Übersicht selbst erzeugt keine Personaländerung. Sitzungswechsel/Abmeldung räumen persönliche Startseitendaten weg und verwerfen verspätete Antworten; der bestehende Abwesenheitsleser prüft nun ebenfalls die Sitzung nach der Antwort.
+
+Prüfungen: gezielter DOM-Test `node server/ai-tests/service-home-ui.mjs`; vollständige Browser-Skriptkette mit synthetischen API-Antworten unter `node server/service-home-browser.mjs` in der bestehenden Chromium-/WebKit-CI bei 390, 768 und 1280 Pixeln. Bestehende Dienstplan-, Schichttausch-, Standby-, Signal- und Bestellentwurfsregressionen sowie `npm test`. Keine produktiven Mitarbeiter, Krankmeldungen, Bestellungen oder Zahlungen zu Testzwecken anlegen. Physische Handyinstallation und hörbare Push-Zustellung sind durch diese Prüfungen nicht nachgewiesen.
+
+Veröffentlichungsstand: Umsetzung vorbereitet; CI, Netcup-Veröffentlichung und Live-Abgleich erst nach tatsächlichem Erfolg ergänzen.
