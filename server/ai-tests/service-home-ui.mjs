@@ -26,3 +26,18 @@ try{
  w.document.querySelector('[data-home-action="pos"]').click();assert.equal(w.document.getElementById('app').dataset.scrolled,'true');assert.match(w.document.getElementById('homePosState').textContent,/Service öffnen/);w.bnServiceHome.show('pinSetup');assert(w.document.getElementById('serviceBell').hidden);assert(w.document.getElementById('serviceHome').hidden);
  console.log('Service home: real schedule, swaps, sickness entry, signal placement, safe team text, off-duty POS, empty state and stale-session isolation passed.');
 }finally{w.close();}
+
+// Exercise the real bootstrap hook, rather than only the isolated home controller.
+for(const change of ['logout','other-tab']){
+ const page=new JSDOM(html,{url:'https://service.test/service/',runScripts:'outside-only',pretendToBeVisual:true}).window;
+ try{
+  let finish;page.setInterval=()=>0;page.localStorage.setItem('bringness-waiter-token','old-session');
+  page.fetch=()=>new Promise(resolve=>finish=resolve);
+  page.eval(await readFile(new URL('home.js',root),'utf8'));page.eval(await readFile(new URL('app.js',root),'utf8'));
+  if(change==='logout')page.logout();else page.localStorage.setItem('bringness-waiter-token','new-session');
+  finish({ok:true,json:async()=>({name:'OLD ACCOUNT',employee:{id:'old',restaurant_id:rid,stamp_pin_digits:4,duty_state:'working'},products:[],tables:[]})});
+  await new Promise(resolve=>setTimeout(resolve,10));
+  assert(page.document.getElementById('serviceHome').hidden);assert(page.document.getElementById('app').hidden);assert(!page.document.getElementById('homeGreeting').textContent.includes('OLD ACCOUNT'));
+ }finally{page.close();}
+}
+console.log('Real bootstrap: logout and another tab changing the session discard late account data.');
