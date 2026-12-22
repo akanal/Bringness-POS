@@ -28,8 +28,10 @@ async function refresh(force=false){
   const host=q('homeShifts');host.replaceChildren();
   for(const shift of shifts.slice(0,3)){
    const item=document.createElement('article');item.className='home-shift';
-   const title=document.createElement('strong');title.textContent=fmt(shift.starts_at,{weekday:'short',day:'2-digit',month:'long'})+' · '+fmt(shift.starts_at,{hour:'2-digit',minute:'2-digit'})+' – '+fmt(shift.ends_at,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-   const note=document.createElement('p');note.className='muted';note.textContent=[c.boot.employee.restaurant_name,shift.note,shift.coverage_state==='replaced'?'Vertretung':null].filter(Boolean).join(' · ');item.append(title,note);host.append(item);
+   const day=document.createElement('p');day.className='muted home-shift-day';day.textContent=fmt(shift.starts_at,{weekday:'short',day:'2-digit',month:'long'});
+   const sameDay=new Date(shift.starts_at).toDateString()===new Date(shift.ends_at).toDateString();
+   const title=document.createElement('strong');title.textContent=fmt(shift.starts_at,{hour:'2-digit',minute:'2-digit'})+' – '+fmt(shift.ends_at,{...sameDay?{}:{day:'2-digit',month:'2-digit'},hour:'2-digit',minute:'2-digit'});
+   const note=document.createElement('p');note.className='muted';note.textContent=[c.boot.employee.restaurant_name,shift.note,shift.coverage_state==='replaced'?'Vertretung':null].filter(Boolean).join(' · ');item.append(day,title,note);host.append(item);
   }
   if(!shifts.length)host.textContent='Aktuell sind keine kommenden Dienste eingetragen.';
   loadedAt=Date.now();
