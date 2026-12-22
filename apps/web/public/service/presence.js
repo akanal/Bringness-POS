@@ -1,7 +1,7 @@
 (()=>{
   let started=false;
   const token=()=>localStorage.getItem("bringness-waiter-token");
-  async function api(path,opt={}){const t=token();if(!t)throw Error("Nicht angemeldet");const r=await fetch("/api/v1"+path,{...opt,headers:{"content-type":"application/json",authorization:"Bearer "+t,...(opt.headers||{})}}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||"Fehler");return j}
+  async function api(path,opt={}){const t=token();if(!t)throw Error("Nicht angemeldet");const r=await fetch("/api/v1"+path,{...opt,headers:{"content-type":"application/json",authorization:"Bearer "+t,...(opt.headers||{})}}),j=await r.json().catch(()=>({}));if(t!==token())throw Error("Anmeldung geändert");if(!r.ok)throw Error(j.error||"Fehler");return j}
   function esc(s){return String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]))}
   async function mountSchedule(){
     if(document.getElementById("waiterScheduleCard"))return;
