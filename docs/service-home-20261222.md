@@ -8,4 +8,14 @@ Krankmeldung öffnet die vorhandene persönliche Meldung mit ausdrücklicher Bes
 
 Prüfungen: gezielter DOM-Test `node server/ai-tests/service-home-ui.mjs`; vollständige Browser-Skriptkette mit synthetischen API-Antworten unter `node server/service-home-browser.mjs` in der bestehenden Chromium-/WebKit-CI bei 390, 768 und 1280 Pixeln. Bestehende Dienstplan-, Schichttausch-, Standby-, Signal- und Bestellentwurfsregressionen sowie `npm test`. Keine produktiven Mitarbeiter, Krankmeldungen, Bestellungen oder Zahlungen zu Testzwecken anlegen. Physische Handyinstallation und hörbare Push-Zustellung sind durch diese Prüfungen nicht nachgewiesen.
 
-Veröffentlichungsstand: Umsetzung vorbereitet; CI, Netcup-Veröffentlichung und Live-Abgleich erst nach tatsächlichem Erfolg ergänzen.
+## Verifizierte Prüfungen
+
+PR555, endgültiger Feature-Kopf `ac42135c73f872a253e68a40ed2a9b8faaf0418d`. Alle sechs PR-Workflows erfolgreich: Bringness checks51001150395, POS release51001150404, Center Chromium/WebKit51001150394, isolierte Anwendung51001150383, Shop51001150385 und POS/AI51001150290. 904 allgemeine Unit-Tests; gezielte Dienstplan-, Schichttausch-, Standby-, Signal-, Push-, Bestellentwurfs- und neue Startseitenprüfungen erfolgreich. Der neue Browserlauf verwendet die tatsächliche Service-Skriptkette und synthetische API-Antworten bei390/768/1280px, prüft Krankmeldung mit Bestätigung, Schichttausch, Teamdialog, Glocke, Abmelden, Dienststatus und Überstand. Die Bildschirmbilder der endgültigen mobilen Startansicht wurden geprüft.
+
+Die Browserabnahme fand einen sofort wieder schließenden Menüeinstieg; der vorhandene Dokument-Klickhandler berücksichtigt nun die Startseiten-Einstiege und den Avatar. Nach erfolgreicher Krankmeldung bleibt der Bereich mit der Rückmeldeaktion geöffnet. Persönliche Bootstrap-Antworten sind an die aktuelle Sitzung gebunden; Abmelden entwertet laufende Ladevorgänge. Diese Korrekturen gehören zum endgültig geprüften Feature-Kopf.
+
+Squash-Merge `ac372c6909570918ec5ef6ff407a7f6de53ff589` ist in main übernommen. Netcup51002442481/job157458550057 hat die Revision am22.12.2026 um08:43 Uhr Europe/Berlin erfolgreich über den authentifizierten `deploy pos` veröffentlicht. Serverprotokoll bestätigt genau diese Revision sowie aufbewahrten vorherigen Container und Datenbankbackup.
+
+## Live-Abgleich
+
+`https://bringness.de/service/` liefert200 und enthält Startseite, Glocke und neue Versionsreferenzen einschließlich der serverseitig ergänzten Dienstplan-Skripte. `home.js`, `home.css`, `app.js`, `duty-planning.js` und `presence.js` sind bytegleich mit dem geprüften Quellstand. `/health` liefert200/status:ok/database:ok/waiterPush:ready. Die persönlichen Dienst- und Team-APIs liefern ohne Sitzung401. Keine produktiven Mitarbeiter, Krankmeldungen, Bestellungen oder Zahlungen zu Testzwecken angelegt. Eine neue authentifizierte Mitarbeiter-Sitzung wurde live nicht zur Abnahme eröffnet; die Abläufe wurden in den nativen Browserläufen mit synthetischen API-Antworten getestet. Physische Handyinstallation und hörbare Push-Anzeige bleiben separat zu prüfen. Bereits geöffnete Apps einmal neu laden.
