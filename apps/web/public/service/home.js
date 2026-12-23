@@ -41,7 +41,7 @@ async function refresh(force=false){
 async function team(){
  const c=context;if(!c||!current(c))return;const dialog=q('homeTeamDialog');q('homeTeamList').textContent='Service-Team wird geladen…';if(!dialog.open)dialog.showModal();
  try{
-  const result=await read('/service-team?'+new URLSearchParams({restaurantId:c.boot.employee.restaurant_id,mode:'swaps'}),c);if(!current(c))return;
+  const result=await read('/service-team?'+new URLSearchParams({restaurantId:c.boot.employee.restaurant_id,mode:'directory'}),c);if(!current(c))return;
   const host=q('homeTeamList');host.replaceChildren();const self=document.createElement('p');self.textContent=(c.boot.name||'Mein Zugang')+' (ich)';host.append(self);
   for(const member of result.coworkers||[]){const row=document.createElement('p');row.textContent=member.display_name;host.append(row);}
   if(result.coworkers?.length===100){const note=document.createElement('p');note.textContent='Bis zu 100 weitere Servicezugänge angezeigt.';host.append(note);}

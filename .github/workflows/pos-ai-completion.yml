@@ -176,6 +176,7 @@ jobs:
       - run: node server/ai-tests/service-team.mjs
       - run: node server/ai-tests/service-team-ui.mjs
       - run: node server/ai-tests/service-home-ui.mjs
+      - run: node server/ai-tests/service-repair-ui.mjs
       - name: Verify atomic table handovers and owner-approved shift swaps on PostgreSQL 16
         run: node server/ai-tests/service-team.mjs
         env:
