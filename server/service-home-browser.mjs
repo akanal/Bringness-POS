@@ -29,14 +29,14 @@ try{
   if(process.env.RUNNER_TEMP){const dir=join(process.env.RUNNER_TEMP,'module-previews');await mkdir(dir,{recursive:true});await page.screenshot({path:join(dir,'service-home-'+(process.env.CENTER_TEST_BROWSER||'chromium')+'-'+width+'.png')});}
   assert(await page.locator('#serviceHome').isVisible());assert.match(await page.locator('#homePosState').innerText(),/einstempeln/);
   await page.locator('#serviceBell > summary').click();await page.locator('#signalTone').waitFor({state:'visible'});await page.locator('#signalTone').selectOption('bell');assert.equal(await page.locator('#signalTone').inputValue(),'bell');
-  await page.locator('#serviceBell > summary').click();await page.locator('[data-home-action=team]').click();await page.getByText('Kollegin',{exact:true}).waitFor();await page.locator('[data-home-close]').click();
+  await page.locator('#serviceBell > summary').click();await page.locator('[data-home-action=team]').click();await page.locator('#homeTeamList').getByText('Kollegin',{exact:true}).waitFor();await page.locator('[data-home-close]').click();
   page.on('dialog',dialog=>dialog.accept());await page.locator('[data-home-action=sick]').click();await page.locator('[data-action=sick]').waitFor({state:'visible'});await page.locator('[data-action=sick]').click();await page.locator('[data-action=return]').waitFor();assert.equal(writes.filter(x=>x.p==='/api/v1/waiter/duty').length,1);
   assert.equal(await page.locator('[data-home-action=swap]').count(),0);assert.equal(await page.getByText('Alle ansehen',{exact:true}).count(),0);
   await page.locator('#teamSwaps > summary').click();await page.locator('#teamSwapForm').waitFor({state:'visible'});
   await page.locator('#serviceMore > summary').click();await page.locator('#serviceAvatar').click();await page.locator('#accessSettings').waitFor({state:'visible'});
   for(const [id,kind]of [['moreForgotPassword','password'],['moreForgotPin','pin']]){await page.locator('#'+id).click();await page.getByText('Link wurde per E-Mail angefordert.',{exact:true}).waitFor();assert.equal(writes.at(-1).body.kind,kind);assert(await page.locator('#accessRecoveryMessage').isVisible());}
   await page.goBack();await page.waitForFunction(()=>!document.querySelector('#serviceMore').open);
-  await page.locator('[data-home-action=team]').click();await page.getByText('Kollegin',{exact:true}).waitFor();await page.goBack();await page.waitForFunction(()=>!document.querySelector('#homeTeamDialog').open);
+  await page.locator('[data-home-action=team]').click();await page.locator('#homeTeamList').getByText('Kollegin',{exact:true}).waitFor();await page.goBack();await page.waitForFunction(()=>!document.querySelector('#homeTeamDialog').open);
   await page.locator('#serviceAvatar').click();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'horizontal overflow at '+width);
   await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});assert(!await page.locator('#serviceHome').isVisible());assert.equal(await page.locator('#homeTeamList').innerText(),'');
