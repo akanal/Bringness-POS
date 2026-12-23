@@ -24,7 +24,7 @@ new MutationObserver(queue).observe(document.body,{subtree:true,attributes:true,
 window.addEventListener('popstate',event=>{
  restoring=true;
  const state=event.state?.serviceUI,panels=state?.scope===scope&&activeSession===token()?state.panels||[]:[];
- const wasPos=inPos;inPos=panels.includes('@pos');if(wasPos&&!inPos)document.getElementById('serviceHome')?.scrollIntoView?.({block:'start'});
+ inPos=panels.includes('@pos');window.bnServiceHome?.setPos(inPos);
  for(const selector of selectors){const el=document.querySelector(selector);if(!el)continue;const open=panels.includes(selector);
   if(el.tagName==='DIALOG'){if(!open&&el.open)el.close();else if(open&&!el.open&&visible(el))el.showModal();}
   else if(el.tagName==='DETAILS')el.open=open;
@@ -34,6 +34,7 @@ window.addEventListener('popstate',event=>{
  // Details toggle events are queued by the browser after the attribute mutation.
  setTimeout(()=>{restoring=false;last=JSON.stringify(snapshot());},0);
 });
-document.addEventListener('click',event=>{if(event.target.closest('[data-home-action=pos]')&&!document.getElementById('app')?.hidden){inPos=true;queue();}});
+document.addEventListener('click',event=>{if(event.target.closest('[data-home-action=pos]')&&document.body.classList.contains('service-pos-view')){inPos=true;queue();}});
+document.getElementById('serviceBack')?.addEventListener('click',()=>{if(history.state?.serviceUI?.scope===scope&&inPos)history.back();else window.bnServiceHome?.setPos(false);});
 window.addEventListener('storage',e=>{if(e.key==='bringness-waiter-token'||e.key===null)clear();});
 })();

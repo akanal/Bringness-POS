@@ -1,0 +1,9 @@
+# Service: Startseite und POS als getrennte Ansichten
+
+Der Inhaber bestätigt, dass das bloße Scrollen von der persönlichen Startseite zum darunterliegenden POS unerwünscht ist. Die bestehende Service-App zeigt jetzt entweder die Startseite oder den gewählten POS-/Standby-Bereich, ohne Neugestaltung der vorhandenen Inhalte. Ein sichtbarer Zurückknopf und die Browser-/Android-Zurücknavigation führen zurück. Wiederholtes Bootstrap-Polling erhält die gewählte Ansicht; Abmelden und Kontowechsel verwerfen sie.
+
+Die bestehenden hidden-Attribute der operativen Bereiche bleiben an den maßgeblichen Dienststatus gebunden. Die Darstellung trennt die Ansichten per CSS, damit Aufgaben-/Dienstplanung-/Präsenzlogik ihre bisherigen Freigaben behält. Nicht eingestempelte Nutzer erhalten weiterhin ausschließlich den bisherigen Standby-Bereich und können nicht bestellen. Entwürfe, unbestätigte Übertragungen und Sitzungs-/Modulregeln bleiben erhalten. Keine echten Personal-, Bestell- oder Finanzdaten zu Testzwecken verändern.
+
+Der Inhaber bestätigt: Mit „Display und Mein Display“ ist die Dopplung „Dienstplan / Mein Dienstplan“ gemeint. Die zusätzliche Dienstplan-Kachel entfällt. Der vorhandene Titel „Mein Dienstplan“ öffnet als einziger Startseiten-Einstieg die vollständige eigene Dienstübersicht. Die restlichen drei Kacheln und ihre bisherigen Farben bleiben erhalten. Keine Änderung an Kassen-/Kundenbildschirmfunktionen.
+
+Prüfungen: service-home-ui, service-repair-ui sowie bestehende Service-/Entwurfs-/Standby-Regressionen. Der native Service-Test prüft bei390/768/1280px in Chromium/WebKit: operativer Bereich initial unsichtbar, POS nach Auswahl allein sichtbar, Auswahl bleibt nach Bootstrap erhalten, Browser-Zurück und sichtbarer Zurückknopf zeigen wieder die Startseite. Veröffentlichung und Live-Abgleich erst nach erfolgreicher CI über den bestehenden Netcup-Weg.

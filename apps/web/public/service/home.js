@@ -1,7 +1,7 @@
 (()=>{
 'use strict';
 const q=id=>document.getElementById(id);
-let context=null,revision=0,loadedAt=0,loading=false;
+let context=null,revision=0,loadedAt=0,loading=false,posSelected=false,activeView=null;
 const token=()=>localStorage.getItem('bringness-waiter-token');
 const current=c=>context===c&&token()===c.session;
 const fmt=(value,options)=>new Date(value).toLocaleString('de-DE',{hourCycle:'h23',...options});
@@ -47,7 +47,13 @@ async function team(){
   if(result.coworkers?.length===100){const note=document.createElement('p');note.textContent='Bis zu 100 weitere Servicezugänge angezeigt.';host.append(note);}
  }catch(error){if(current(c))q('homeTeamList').textContent='Service-Team nicht verfügbar: '+(error.name==='AbortError'?'Bitte erneut versuchen.':error.message);}
 }
-function clear(){revision++;context=null;loading=false;loadedAt=0;q('serviceHome').hidden=true;q('serviceBell').hidden=true;q('serviceBell').open=false;q('serviceAvatar').hidden=true;if(q('homeTeamDialog').open)q('homeTeamDialog').close();for(const id of ['homeTeamList','homeShifts','mySchedule','homeGreeting','homeRestaurant','homeNotice','serviceAvatar'])q(id)?.replaceChildren();q('myAbsences')?.remove();}
+function setPos(selected){
+ posSelected=!!selected&&!!context&&['app','standby'].includes(activeView);
+ document.body.classList.toggle('service-pos-view',posSelected);
+ q('serviceHome').hidden=!context||posSelected||!['app','standby'].includes(activeView);
+ q('serviceBack').hidden=!posSelected;
+}
+function clear(){posSelected=false;activeView=null;document.body.classList.remove('service-pos-view');q('serviceBack').hidden=true;revision++;context=null;loading=false;loadedAt=0;q('serviceHome').hidden=true;q('serviceBell').hidden=true;q('serviceBell').open=false;q('serviceAvatar').hidden=true;if(q('homeTeamDialog').open)q('homeTeamDialog').close();for(const id of ['homeTeamList','homeShifts','mySchedule','homeGreeting','homeRestaurant','homeNotice','serviceAvatar'])q(id)?.replaceChildren();q('myAbsences')?.remove();}
 window.bnServiceHome={
  update(boot){
   const session=token(),employee=boot?.employee;if(!session||!employee||employee.stamp_pin_digits!==4){clear();return;}
@@ -57,13 +63,13 @@ window.bnServiceHome={
   q('serviceAvatar').textContent=name.split(/\s+/).filter(Boolean).map(part=>Array.from(part)[0]).slice(0,2).join('').toLocaleUpperCase('de-DE')||'B';
   q('homePosState').textContent=employee.duty_state==='working'?'Service öffnen':'Zuerst im Betrieb einstempeln';refresh();
  },
- show(view){const visible=!!context&&['app','standby'].includes(view);q('serviceHome').hidden=!visible;q('serviceBell').hidden=!visible;q('serviceAvatar').hidden=!visible;if(!visible)clear();},clear
+ show(view){activeView=view;const visible=!!context&&['app','standby'].includes(view);q('serviceBell').hidden=!visible;q('serviceAvatar').hidden=!visible;if(!visible)clear();else setPos(posSelected);},setPos,clear
 };
 for(const button of document.querySelectorAll('[data-home-action]'))button.addEventListener('click',()=>{
  if(!context||!current(context))return;const action=button.dataset.homeAction;
  if(['schedule','swap','sick'].includes(action))openTimes(action);
  else if(action==='team')team();
- else if(action==='pos'){const working=context.boot.employee.duty_state==='working';q(working?'app':'standby').scrollIntoView?.({behavior:'smooth',block:'start'});if(!working)q('homeNotice').textContent='Bitte zuerst an der Kasse im Betrieb einstempeln. Danach wird der Service-POS freigegeben.';}
+ else if(action==='pos'){const working=context.boot.employee.duty_state==='working';setPos(true);window.scrollTo?.({top:0,behavior:'instant'});if(!working)q('homeNotice').textContent='Bitte zuerst an der Kasse im Betrieb einstempeln. Danach wird der Service-POS freigegeben.';}
 });
 q('serviceAvatar').onclick=()=>{q('serviceBell').open=false;q('serviceMore').open=true;q('accessSettings').open=true;};
 q('serviceBell').addEventListener('toggle',()=>{if(q('serviceBell').open){q('signalSettings').open=true;q('serviceMore').open=false;}});
