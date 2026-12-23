@@ -12,10 +12,10 @@ try{
    const request=route.request(),url=new URL(request.url()),p=url.pathname;
    if(p.startsWith('/api/')){
     const body=request.postDataJSON();if(request.method()==='POST')writes.push({p,body});
-    const response=p==='/api/v1/waiter/bootstrap'?{name:'Yasemin Kanal',employee:{id:'employee-a',restaurant_id:rid,restaurant_name:'Testbistro',stamp_pin_digits:4,duty_state:duty},tables:[],products:[]}:
+    const response=p==='/api/v1/waiter/bootstrap'?{name:'Yasemin Kanal',email:'service@example.test',employee:{id:'employee-a',restaurant_id:rid,restaurant_name:'Testbistro',stamp_pin_digits:4,duty_state:duty},tables:[],products:[]}:
      p==='/api/v1/waiter/duty'?{shifts:[{starts_at:new Date(Date.now()+3600000).toISOString(),ends_at:new Date(Date.now()+7200000).toISOString(),note:'Terrasse'}],absences:sick?[{id:'absence-a',kind:'sick',state:'approved',ends_at:null}]:[]}:
      p==='/api/v1/service-team'?{coworkers:[{id:'employee-b',display_name:'Kollegin'}],schedules:[],swaps:[],orders:[],requests:[],messages:[],tables:[]}:
-     p.includes('/qr-orders')?{orders:[]}:p.includes('/display-queue')?{orders:[]}:p.includes('/extras')?{extras:[]}:p.includes('/alerts')?{orders:[],serverTime:new Date().toISOString(),dutyState:duty}:{ok:true};
+     p==='/api/v1/staff/recovery'?{message:'Link wurde per E-Mail angefordert.'}:p.includes('/qr-orders')?{orders:[]}:p.includes('/display-queue')?{orders:[]}:p.includes('/extras')?{extras:[]}:p.includes('/alerts')?{orders:[],serverTime:new Date().toISOString(),dutyState:duty}:{ok:true};
     if(p==='/api/v1/waiter/duty'&&request.method()==='POST'){sick=true;return route.fulfill({json:{message:'Krankmeldung gespeichert.'}});}
     return route.fulfill({json:response});
    }
@@ -31,8 +31,13 @@ try{
   await page.locator('#serviceBell > summary').click();await page.locator('#signalTone').waitFor({state:'visible'});await page.locator('#signalTone').selectOption('bell');assert.equal(await page.locator('#signalTone').inputValue(),'bell');
   await page.locator('#serviceBell > summary').click();await page.locator('[data-home-action=team]').click();await page.getByText('Kollegin',{exact:true}).waitFor();await page.locator('[data-home-close]').click();
   page.on('dialog',dialog=>dialog.accept());await page.locator('[data-home-action=sick]').click();await page.locator('[data-action=sick]').waitFor({state:'visible'});await page.locator('[data-action=sick]').click();await page.locator('[data-action=return]').waitFor();assert.equal(writes.filter(x=>x.p==='/api/v1/waiter/duty').length,1);
-  await page.locator('#serviceMore > summary').click();await page.locator('[data-home-action=swap]').click();await page.locator('#teamSwapForm').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-home-action=swap]').count(),0);assert.equal(await page.getByText('Alle ansehen',{exact:true}).count(),0);
+  await page.locator('#teamSwaps > summary').click();await page.locator('#teamSwapForm').waitFor({state:'visible'});
   await page.locator('#serviceMore > summary').click();await page.locator('#serviceAvatar').click();await page.locator('#accessSettings').waitFor({state:'visible'});
+  for(const [id,kind]of [['moreForgotPassword','password'],['moreForgotPin','pin']]){await page.locator('#'+id).click();await page.getByText('Link wurde per E-Mail angefordert.',{exact:true}).waitFor();assert.equal(writes.at(-1).body.kind,kind);assert(await page.locator('#accessRecoveryMessage').isVisible());}
+  await page.goBack();await page.waitForFunction(()=>!document.querySelector('#serviceMore').open);
+  await page.locator('[data-home-action=team]').click();await page.getByText('Kollegin',{exact:true}).waitFor();await page.goBack();await page.waitForFunction(()=>!document.querySelector('#homeTeamDialog').open);
+  await page.locator('#serviceAvatar').click();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'horizontal overflow at '+width);
   await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});assert(!await page.locator('#serviceHome').isVisible());assert.equal(await page.locator('#homeTeamList').innerText(),'');
   // Re-enter with active duty using the actual bootstrap and POS script chain.

@@ -1,0 +1,13 @@
+# Service-App: gezielte Korrekturen am bestehenden Aufbau
+
+Auftrag: Zusätzliche Startseiten-Buttons „Alle ansehen“ und „Schicht tauschen“ entfernen; Schichttausch unter Mehr erhalten. Passwort-/Stempel-PIN-Wiederherstellung und Mitarbeiterübersicht korrigieren, Browser-/Android-Zurück für geöffnete App-Bereiche ermöglichen. Bestehende Gestaltung und operative Abläufe erhalten.
+
+Die Wiederherstellung schrieb ihre Antwort bisher ausschließlich in unsichtbare Login-/POS-Nachrichten. Sie zeigt Erfolg, Wartezustand und Fehler jetzt unter Mein Zugang, sperrt doppelte Anforderungen während der Antwort und bindet die Ausgabe an die aktuelle Sitzung. Für angemeldete Nutzer wird ausschließlich die E-Mail der aktuellen Bootstrap-Antwort verwendet. Die bestehenden serverseitigen E-Mail-/Reset-/PIN-Regeln bleiben maßgeblich; keine Passwörter oder PINs werden automatisch geändert.
+
+Die Mitarbeiterkachel verwendete die komplette Schichttauschabfrage, einschließlich Personallizenz und Kalender-/Tauschanfragen. Ein eigener ausschließlich lesender directory-Modus liefert aktive Servicekollegen des autorisierten Betriebs mit Kennung/Anzeigename, ohne fremde Dienstpläne, Abwesenheiten, Anwesenheitsbehauptungen oder Schreibaktionen. Vorhandene Sitzung, Rolle, aktiver Mitarbeiter und gültiger Service-/Tischzugang bleiben erforderlich. Kein neues Personalverwaltungsrecht.
+
+Die Navigation speichert ausschließlich kurzlebige UI-Kennungen in der Browserhistorie, keine Zugangsdaten, Formulare oder API-Anfragen. Zurück schließt geöffnete Menüs/Teamdialoge, Tischdetails und Produktoptionen; der POS-Schnellzugriff kann zur Startseite zurückrollen. Vorherige Konten dürfen nicht wieder geöffnet werden. Keine Bestell-/Finanzanfrage wird wiederholt.
+
+„Display mehrfach“ ist in der Service-Startseite nicht reproduziert: dort gibt es keinen Display-Menüeintrag. Der genaue Ort wurde beim Inhaber erfragt. Keine spekulative Entfernung von Kassen-/Kundenbildschirmfunktionen oder individuellen QR-Bestellaktionen.
+
+Prüfungen: 904 allgemeine Unit-Tests; service-home-ui, service-repair-ui (sichtbare Recovery-Erfolge/Fehler, Kontobindung, Doppelklickschutz, Zurück und Sitzungswechsel), service-auth-submit, service-team-ui sowie tatsächlicher directory-/Rechte-/Modul-/Off-duty-/Mandantentest in service-team.mjs. Nativer Chromium-/WebKit-Lauf in der bestehenden CI vor Merge erforderlich. Lokales Chromium-Paket hat keinen ausführbaren Browser; daraus keine Browserabnahme ableiten. Keine produktiven Mitarbeiter, Reset-E-Mails, Stempelungen, Bestellungen oder Zahlungen zu Testzwecken anlegen. Livebereitstellung erst nach erfolgreicher CI und authentifiziertem Netcup-deploy; anschließend Quellvergleich.
