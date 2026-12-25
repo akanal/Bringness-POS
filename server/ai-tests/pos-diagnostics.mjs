@@ -152,7 +152,7 @@ console.log('Stock/trade diagnostics passed: uncertain count replay, stock polli
   await submit('incorrect');assert.match(w.document.querySelector('.personnel-dialog [data-message]').textContent,/Kontokennwort stimmt nicht/);
   assert.equal(el('posDiagnostic'),null,'incorrect password belongs to its own dialog');
   wrong=false;await submit('synthetic');assert.equal(await opening,true);
-  assert.equal(JSON.parse(w.sessionStorage.getItem('bringness-owner-app-admin')).unlockToken,fresh);
+  assert.equal(JSON.parse(w.localStorage.getItem('bringness-owner-app-admin')).unlockToken,fresh);
   assert.equal(el('posDiagnostic'),null);
   w.personnelViewChanged('einstellungen');w.personnelViewChanged('kasse');
   assert(!calls.some(c=>c.path.endsWith('/lock')||c.path.endsWith('/release')));
@@ -161,7 +161,7 @@ console.log('Stock/trade diagnostics passed: uncertain count replay, stock polli
   const reopened=w.ensurePersonnelAccess();await tick();
   assert.equal(el('posDiagnostic'),null);assert.match(el('moduleBody').textContent,/erneut freigeben/i);
   assert(calls.some(c=>c.path.endsWith('/release')&&c.grant===fresh));await submit('synthetic');assert.equal(await reopened,true);
-  assert.equal(JSON.parse(w.sessionStorage.getItem('bringness-owner-app-admin')).unlockToken,next);
+  assert.equal(JSON.parse(w.localStorage.getItem('bringness-owner-app-admin')).unlockToken,next);
   // Real authorization failures elsewhere remain visible, with only allowlisted operation and status.
   w.fetch=async()=>response(403,{error:'Keine Berechtigung'});
   await assert.rejects(w.bnPosDiagnostics.jsonRequest('PERSONNEL','/api/v1/personnel/employees?restaurantId=private-id'),/POS-PERSONNEL-ACCESS/);
