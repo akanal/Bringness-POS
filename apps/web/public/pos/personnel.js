@@ -23,7 +23,7 @@ function localDateTime(date,time){
  function grantActive(){return Boolean(unlockToken&&grantSession===auth()&&(ownerAppUntil?installedOwnerApp()&&ownerAppUntil>Date.now():Date.now()-lastActivity<180000))}
  function appGrantActive(){return Boolean(ownerAppUntil&&grantActive())}
  async function restoreAppGrant(session){
-  if(!installedOwnerApp())return false;
+  
   let grant;try{grant=JSON.parse(sessionStorage.getItem(appGrantKey)||'null')}catch{return false}
   if(!grant||! /^[a-f0-9]{64}$/.test(grant.unlockToken||'')||!Number.isFinite(Date.parse(grant.expiresAt))||Date.parse(grant.expiresAt)<=Date.now()){clearLocalGrant();return false;}
   const generation=grantGeneration;

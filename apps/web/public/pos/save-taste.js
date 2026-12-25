@@ -257,6 +257,6 @@
     card.dataset.settingsGroup = 'business';
     card.dataset.posSaveTaste = '';
     card.append(button('Save & Taste',open));
-    area.querySelector('[data-pos-delivery-catalog]').closest('.modulecard').after(card);
+    area.querySelector('[data-pos-delivery-catalog]').closest('.modulecard').after(card); const mollie=document.createElement('div'); mollie.className='modulecard'; mollie.dataset.settingsGroup='payment'; mollie.dataset.posMollie=''; mollie.append(text('h3','Mollie-Testverbindung für den Lieferdienst'),text('p','Online-Zahlung je Betrieb über dessen eigenes Mollie-Konto. Testmodus zuerst, Live erst nach ausdrücklicher Freigabe.'),button('Mollie-Testverbindung öffnen',open)); area.append(mollie);
   };
 })();
