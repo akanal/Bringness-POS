@@ -128,7 +128,7 @@ console.log('Stock/trade diagnostics passed: uncertain count replay, stock polli
  const {w,el}=fixture();try{
   const owner='test-owner-session',saved='a'.repeat(64),fresh='b'.repeat(64),next='c'.repeat(64),expiry=new Date(Date.now()+3600000).toISOString();
   const area=w.document.createElement('div');area.id='moduleBody';w.document.body.append(area);
-  w.localStorage.setItem('bringness-pos-token',owner);w.sessionStorage.setItem('bringness-owner-app-admin',JSON.stringify({unlockToken:saved,expiresAt:expiry}));
+  w.localStorage.setItem('bringness-pos-token',owner);w.localStorage.setItem('bringness-owner-app-admin',JSON.stringify({unlockToken:saved,expiresAt:expiry}));
   w.matchMedia=()=>({matches:true});w.alert=()=>assert.fail('Unexpected alert');
   const calls=[];let resolveRestore,restoring=true,wrong=true,revoked=false;
   const response=(status,body)=>({ok:status<400,status,json:async()=>body});
