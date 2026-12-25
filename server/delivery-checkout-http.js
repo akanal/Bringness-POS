@@ -1,3 +1,4 @@
+import {paymentErrorInfo} from './payment-error-codes.js';
 import {createMerchantLivePaymentAdapter} from './merchant-live-payment-adapter.js';
 import {createDeliveryCheckoutStore} from './delivery-checkout-store.js';
 import {storefrontCustomer} from './storefront-customer.js';
@@ -142,7 +143,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
    await reconcile(result.row.id,{fresh:result.fresh});
    return send(200,await store.status(result.row.id,customer.email));
   }catch(error){return send(error.status??(error.code==='UNAUTHORIZED'?401:error.code==='FORBIDDEN'?403:503),
-    {error:error.status?error.message:'Bestellstatus ist gerade nicht eindeutig. Bitte denselben Vorgang erneut abrufen.',...(deliveryUuid(error.resumeIntentId)?{resumeIntentId:error.resumeIntentId}:{})});}
+    {...paymentErrorInfo(error.code),error:error.status?error.message:'Bestellstatus ist gerade nicht eindeutig. Bitte denselben Vorgang erneut abrufen.',...(deliveryUuid(error.resumeIntentId)?{resumeIntentId:error.resumeIntentId}:{})});}
  }
  return {handle,tick,store,reconcile,refund:adapter?.refund};
 }
