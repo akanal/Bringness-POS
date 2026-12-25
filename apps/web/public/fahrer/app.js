@@ -37,3 +37,44 @@ $('activate').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async 
 $('signIn').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{b.restaurantId=b.restaurantId.trim();b.email=b.email.trim();await request('login',b);rememberBusiness(b.restaurantId);try{showDriver(await request('session'));}catch(e){if(e.status===401)throw Error('Anmeldung bestätigt, aber Sitzung nicht verfügbar. Bitte Cookies für Bringness erlauben und erneut anmelden.');throw e;}$('message').textContent='';});};
 $('logout').onclick=async()=>{authVersion++;try{await request('logout',{});loadVersion++;$('dashboard').hidden=true;$('orders').replaceChildren();$('login').hidden=false;$('message').textContent='Abgemeldet.';}catch(e){$('message').textContent=e.message;}};
 if(!invite){const version=authVersion;request('session').then(data=>{if(version===authVersion)showDriver(data);}).catch(e=>{if(version===authVersion&&e.status!==401)$('message').textContent=e.message;});}
+
+// Karte, Standort und Route je Lieferung
+function addMapActions(article){
+  if(article.querySelector('.map-actions'))return;
+  const destination=(article.querySelector('p')?.textContent||'').trim();
+  if(!destination||destination==='Keine Lieferadresse hinterlegt')return;
+  const encoded=encodeURIComponent(destination);
+  const routeUrl='https://www.google.com/maps/dir/?api=1&destination='+encoded+'&travelmode=driving';
+  const box=document.createElement('div');box.className='map-actions';
+  const route=document.createElement('a');route.className='map-link';route.textContent='🧭 Route starten';route.href=routeUrl;route.target='_blank';route.rel='noopener';
+  const mapButton=document.createElement('button');mapButton.type='button';mapButton.className='secondary map-button';mapButton.textContent='🗺️ Karte anzeigen';
+  const locationButton=document.createElement('button');locationButton.type='button';locationButton.className='secondary map-button';locationButton.textContent='📍 Mein Standort & Route';
+  const status=document.createElement('p');status.className='map-status';status.setAttribute('aria-live','polite');
+  let frame=null;
+  mapButton.onclick=()=>{
+    if(frame){frame.remove();frame=null;mapButton.textContent='🗺️ Karte anzeigen';return;}
+    frame=document.createElement('iframe');frame.className='map-frame';frame.title='Karte: '+destination;frame.loading='lazy';frame.referrerPolicy='no-referrer-when-downgrade';frame.src='https://www.google.com/maps?q='+encoded+'&output=embed';
+    box.after(frame);mapButton.textContent='🗺️ Karte ausblenden';
+  };
+  locationButton.onclick=()=>{
+    const tab=window.open('about:blank','_blank');
+    const openRoute=url=>{if(tab&&!tab.closed)tab.location.href=url;else window.open(url,'_blank','noopener');};
+    if(!navigator.geolocation){status.textContent='Standort nicht verfügbar (Fehlercode: nicht unterstützt). Route ohne Standort geöffnet.';openRoute(routeUrl);return;}
+    locationButton.disabled=true;status.textContent='Standort wird ermittelt …';
+    navigator.geolocation.getCurrentPosition(position=>{
+      locationButton.disabled=false;
+      const origin=position.coords.latitude+','+position.coords.longitude;
+      status.textContent='Standort ermittelt. Route wird geöffnet.';
+      openRoute('https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(origin)+'&destination='+encoded+'&travelmode=driving');
+    },error=>{
+      locationButton.disabled=false;
+      status.textContent='Standort nicht verfügbar (Fehlercode '+error.code+'). Route ohne Standort geöffnet.';
+      openRoute(routeUrl);
+    },{enableHighAccuracy:true,timeout:10000,maximumAge:60000});
+  };
+  box.append(route,mapButton,locationButton,status);
+  article.append(box);
+}
+function enhanceOrders(){document.querySelectorAll('#orders article').forEach(addMapActions);}
+new MutationObserver(enhanceOrders).observe($('orders'),{childList:true,subtree:true});
+enhanceOrders();
