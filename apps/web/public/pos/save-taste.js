@@ -113,9 +113,9 @@
     }
     async function refreshConnection() {
       const result = await connectionRequest();
-      connection.replaceChildren(text('h3','Mollie-Testverbindung für den Lieferdienst'));
+      connection.replaceChildren(text('h3','Mollie-Testverbindung für den Lieferdienst')); connection.append(text('p','Modus: Test vor Live-Freigabe. Webhook-URL: '+location.origin+'/api/v1/delivery-portal/payment-notification'));
       if (!result.configured) {
-        connection.append(text('p','Der Mollie-Testzugang ist serverseitig noch nicht eingerichtet.'));
+        connection.append(text('p','BRG-PAY-01 – Online-Zahlung für diesen Betrieb noch nicht eingerichtet: Der Mollie-Testzugang ist serverseitig noch nicht eingerichtet. Nächster Schritt: Mollie-Konto des Betriebs hier per OAuth verbinden (kein API-Key nötig), Testzahlung prüfen, danach Live-Profil und Freigabe.'));
       } else if (result.status === 'verified') {
         connection.append(text('p','Mollie-Testprofil verifiziert: '+result.profileId));
         const availability = text('p','');

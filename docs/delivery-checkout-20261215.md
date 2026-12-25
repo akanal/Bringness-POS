@@ -112,3 +112,7 @@ der Checkout vor dem Payment geschlossen.
 
 Keine reale Händlerfreigabe, Bestellung, Zahlung oder Auszahlung wird für
 diese automatisierten Prüfungen ausgeführt.
+
+## Online-Zahlung aktivieren (2026-12-25)
+
+Geld läuft je Betrieb über dessen eigenes Mollie-Konto (OAuth, kein API-Key, kein zentrales Bringness-Konto). Ablauf für Ahmet: POS → Einstellungen → Zahlung & Buchhaltung → Mollie-Testverbindung → Mollie-Konto verbinden, Verbindung testen, Testzahlung im Marktplatz prüfen, danach Live-Profil verifizieren (KYC bei Mollie) und Freigabe erteilen. Bis dahin zeigt der Checkout BRG-PAY-01 „Online-Zahlung für diesen Betrieb noch nicht eingerichtet“. Webhook: /api/v1/delivery-portal/payment-notification (Status wird per Mollie-API verifiziert, idempotent). Fehlercodes: BRG-PAY-01 nicht eingerichtet, 02 Profil nicht verifiziert/kein Zahlungseingang, 03 Modus/API-Key, 04 Betrag, 05 Zahlung nicht gefunden, 06 Statuskonflikt, 07 fehlgeschlagen, 08 abgelaufen, 09 abgebrochen, 99 sonstiger Zahlungsfehler (kein Plattform-Code).
