@@ -12,19 +12,19 @@ function localDateTime(date,time){
  let unlockToken='',lastActivity=0,currentView='',gate=null,ownerAppUntil=0,grantSession=null,grantGeneration=0,lastTouch=0,pendingTouch=null,locking=null;
  const installedOwnerApp=()=>Boolean(navigator.standalone||window.matchMedia?.('(display-mode: standalone)').matches||window.matchMedia?.('(display-mode: window-controls-overlay)').matches);
  const appGrantKey='bringness-owner-app-admin';
- function clearLocalGrant(){unlockToken='';lastActivity=0;lastTouch=0;ownerAppUntil=0;grantSession=null;pendingTouch=null;grantGeneration++;try{sessionStorage.removeItem(appGrantKey)}catch{}}
+ function clearLocalGrant(){unlockToken='';lastActivity=0;lastTouch=0;ownerAppUntil=0;grantSession=null;pendingTouch=null;grantGeneration++;try{localStorage.removeItem(appGrantKey)}catch{}}
  function rememberGrant(j,session,app=false){
   const until=app?Date.parse(j.expiresAt):0;
   if(auth()!==session||!session)throw Error('Anmeldung geändert. Bitte erneut freigeben.');
   if(typeof j.unlockToken!=='string'||!j.unlockToken||app&&(!/^[a-f0-9]{64}$/.test(j.unlockToken)||!Number.isFinite(until)||until<=Date.now()))throw Error('Verwaltungsfreigabe nicht verfügbar');
   clearLocalGrant();unlockToken=j.unlockToken;ownerAppUntil=until;grantSession=session;lastActivity=lastTouch=Date.now();
-  if(app)try{sessionStorage.setItem(appGrantKey,JSON.stringify({unlockToken,expiresAt:j.expiresAt}));}catch{}
+  if(app)try{localStorage.setItem(appGrantKey,JSON.stringify({unlockToken,expiresAt:j.expiresAt}));}catch{}
  }
- function grantActive(){return Boolean(unlockToken&&grantSession===auth()&&(ownerAppUntil?installedOwnerApp()&&ownerAppUntil>Date.now():Date.now()-lastActivity<180000))}
+ function grantActive(){return Boolean(unlockToken&&grantSession===auth()&&(ownerAppUntil?ownerAppUntil>Date.now():Date.now()-lastActivity<180000))}
  function appGrantActive(){return Boolean(ownerAppUntil&&grantActive())}
  async function restoreAppGrant(session){
   
-  let grant;try{grant=JSON.parse(sessionStorage.getItem(appGrantKey)||'null')}catch{return false}
+  let grant;try{grant=JSON.parse(localStorage.getItem(appGrantKey)||'null')}catch{return false}
   if(!grant||! /^[a-f0-9]{64}$/.test(grant.unlockToken||'')||!Number.isFinite(Date.parse(grant.expiresAt))||Date.parse(grant.expiresAt)<=Date.now()){clearLocalGrant();return false;}
   const generation=grantGeneration;
   // Validate privately: never expose an unverified cached grant to the fetch wrapper,
