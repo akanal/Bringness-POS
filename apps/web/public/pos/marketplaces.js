@@ -5,7 +5,7 @@
   // visit or an order header never proves listing/stock/payment readiness.
   const providers = Object.freeze([
     Object.freeze({id:'amazon', name:'Amazon', portal:'https://sellercentral.amazon.de/'}),
-    Object.freeze({id:'otto', name:'OTTO', portal:'https://portal.otto.market/'})
+    Object.freeze({id:'otto', name:'OTTO', portal:'https://portal.otto.market/'}),     Object.freeze({id:'kaufland', name:'Kaufland', portal:'https://www.kaufland.de/seller/'}),     Object.freeze({id:'tiktok', name:'TikTok Shop', portal:'https://seller-de.tiktok.com/'}),     Object.freeze({id:'aliexpress', name:'AliExpress', portal:'https://seller.aliexpress.com/'}),     Object.freeze({id:'ebay', name:'eBay', portal:'https://www.ebay.de/sh/ovw'})
   ]);
 
   function element(tag, text) {
@@ -17,7 +17,7 @@
   const session=()=>{try{return localStorage.getItem('bringness-pos-token')||'';}catch{return '';}};
   const restaurant=()=>document.getElementById('restaurant')?.value||'';
   function addConnectionControls(details,provider,status,container=details) {
-    status.setAttribute('role','status');
+    status.setAttribute('role','status');if(provider.id!=='amazon'&&provider.id!=='otto'){status.textContent=provider.name+': Schnittstelle vorbereitet. Händlerkonto verbinden, dann Bestellungen und Bestand synchronisieren.';const a=element('a',provider.name+' Händlerportal öffnen →');a.href=provider.portal;a.target='_blank';a.rel='noopener';container.append(a);return;}
     const load=element('button','Verbindungsstatus laden');load.type='button';load.dataset.marketplaceAction='status';
     const check=element('button','Verbindung prüfen');check.type='button';check.disabled=true;check.dataset.marketplaceAction='check';
     const sinceLabel=element('label','Bestellungen ab (Datum, UTC) '),since=element('input');
