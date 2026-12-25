@@ -21,7 +21,7 @@
   const originals=new WeakMap(),rendered=new WeakMap(),attributes=new WeakMap(),renderedAttributes=new WeakMap();
   const selector=document.createElement('select');selector.id=selectorId;selector.className='shared-language-selector';selector.setAttribute('aria-label','Sprache / Language / Dil');
   const header=document.querySelector('header');header.insertBefore(selector,system==='pos'?header.querySelector('.connectionstatus'):null);
-  function choices(){selector.replaceChildren();for(const [code,label]of Object.entries(catalog.languages)){const option=document.createElement('option');option.value=code;option.textContent=label;selector.append(option)}selector.value=language}
+  function choices(){selector.replaceChildren();for(const [code,label]of Object.entries(catalog.languages)){const option=document.createElement('option');option.value=code;option.textContent=({de:'🇩🇪',en:'🇬🇧',tr:'🇹🇷',ar:'🇸🇦',pl:'🇵🇱',ru:'🇷🇺',uk:'🇺🇦',fr:'🇫🇷',es:'🇪🇸',it:'🇮🇹',fa:'🇮🇷',vi:'🇻🇳'})[code]||label;option.title=label;selector.append(option)}selector.value=language}
   function translate(source){return catalog.dictionary[source]?.[language]||source}
   if(config.register)window.bnRegisterText=translate;
   function sourceFor(current,prior){if(prior&&(current===prior||Object.values(catalog.dictionary[prior]||{}).includes(current)))return prior;return current}
