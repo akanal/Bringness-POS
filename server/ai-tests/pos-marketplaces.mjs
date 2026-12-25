@@ -21,7 +21,7 @@ const group = area.querySelector('[data-settings-section="marketplaces"]');
 assert.equal(group.querySelector('summary').textContent, 'Marktplätze');
 assert.equal(group.open, false);
 assert.equal(group.querySelector('[data-pos-delivery-catalog]').textContent, 'Bringness-Liefershop');
-assert.equal(group.querySelectorAll('[data-pos-marketplace]').length, 2);
+assert.equal(group.querySelectorAll('[data-pos-marketplace]').length, 6);
 for (const name of ['amazon','otto']) {
   const card = group.querySelector('[data-pos-marketplace="'+name+'"]');
   assert.ok(card.querySelector('[data-setup-open]'));assert.ok(card.querySelector('[data-marketplace-setup]'));
@@ -38,7 +38,7 @@ w.bnRenderPosDeliveryCatalog(area); w.bnRenderPosMarketplaces(area); w.bnGroupPo
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(group.open, true);
 assert.equal(area.querySelectorAll('[data-pos-delivery-catalog]').length, 1);
-assert.equal(area.querySelectorAll('[data-pos-marketplace]').length, 2);
+assert.equal(area.querySelectorAll('[data-pos-marketplace]').length, 6);
 assert.ok(requests.every(({url,options})=>url==='/api/v1/driver/availability'&&!options?.method));
 // Existing delivery entry still uses the original dialog and requires a session.
 const deliveryButton = group.querySelector('[data-pos-delivery-catalog]');
