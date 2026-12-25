@@ -39,7 +39,7 @@ $('logout').onclick=async()=>{authVersion++;try{await request('logout',{});loadV
 if(!invite){const version=authVersion;request('session').then(data=>{if(version===authVersion)showDriver(data);}).catch(e=>{if(version===authVersion&&e.status!==401)$('message').textContent=e.message;});}
 
 // Karte, Standort und Route je Lieferung
-function addMapActions(article){
+function addMapActions(article){if(!article.querySelector)return;
   if(article.querySelector('.map-actions'))return;
   const destination=(article.querySelector('p')?.textContent||'').trim();
   if(!destination||destination==='Keine Lieferadresse hinterlegt')return;
@@ -76,11 +76,11 @@ function addMapActions(article){
   article.append(box);
 }
 function enhanceOrders(){document.querySelectorAll('#orders article').forEach(addMapActions);}
-new MutationObserver(enhanceOrders).observe($('orders'),{childList:true,subtree:true});
+(typeof MutationObserver==='undefined'?{observe(){}}:new MutationObserver(enhanceOrders)).observe($('orders'),{childList:true,subtree:true});
 enhanceOrders();
 
 // Korrektur: Lieferungen sind Abschnitte, Adresse steht in der Überschrift
-function addMapActionsToSection(section){
+function addMapActionsToSection(section){if(!section.querySelector)return;
   if(section.querySelector('.map-actions'))return;
   const parts=(section.querySelector('h2')?.textContent||'').split(' · ').map(part=>part.trim()).filter(Boolean);
   if(parts.length<2)return;
@@ -121,5 +121,5 @@ function addMapActionsToSection(section){
   section.append(box);
 }
 function enhanceOrderSections(){document.querySelectorAll('#orders > section').forEach(addMapActionsToSection);}
-new MutationObserver(enhanceOrderSections).observe($('orders'),{childList:true,subtree:true});
+(typeof MutationObserver==='undefined'?{observe(){}}:new MutationObserver(enhanceOrderSections)).observe($('orders'),{childList:true,subtree:true});
 enhanceOrderSections();
