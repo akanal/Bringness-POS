@@ -1357,7 +1357,7 @@ async function finishOrder(event, reviewed = false) {
     status.textContent = '';
   } catch (error) {
     basketMessage.textContent = pendingOrder
-      ? 'Antwort fehlt. Erneut klicken, um denselben Vorgang abzugleichen.'
+      ? (error.message?error.message+' Erneut klicken, um denselben Vorgang abzugleichen.':'BRG-PAY-03 Antwort fehlt. Erneut klicken, um denselben Vorgang abzugleichen.')
       : error.message;
   } finally {
     sending = false;
