@@ -260,3 +260,6 @@
     area.querySelector('[data-pos-delivery-catalog]').closest('.modulecard').after(card); const mollie=document.createElement('div'); mollie.className='modulecard'; mollie.dataset.settingsGroup='payment'; mollie.dataset.posMollie=''; mollie.append(text('h3','Mollie-Testverbindung für den Lieferdienst'),text('p','Online-Zahlung je Betrieb über dessen eigenes Mollie-Konto. Testmodus zuerst, Live erst nach ausdrücklicher Freigabe.'),button('Mollie-Testverbindung öffnen',open)); area.append(mollie);
   };
 })();
+
+// Mollie-Karte sicher in Zahlung & Buchhaltung anzeigen (bnRenderSaveTaste laeuft nicht in jeder Ansicht).
+(()=>{const inject=()=>{if(document.querySelector("[data-pos-mollie]"))return;const heads=[...document.querySelectorAll("summary,h3")];const target=heads.find(e=>e.textContent.includes("Abrechnung · Lieferdienst"));if(!target)return;const card=document.createElement("div");card.className="modulecard";card.dataset.posMollie="";card.dataset.settingsGroup="payment";card.append(text("h3","Mollie-Testverbindung für den Lieferdienst"),text("p","Online-Zahlung je Betrieb über dessen eigenes Mollie-Konto. Testmodus zuerst, Live erst nach ausdrücklicher Freigabe."),button("Mollie-Testverbindung öffnen",open));target.closest("details")?.after(card);};new MutationObserver(inject).observe(document.body,{childList:true,subtree:true});inject();})();
