@@ -3,7 +3,7 @@ import {isolatedPreview} from './preview-policy.js';
 import pg from "pg";
 import {processPreparedTse} from "./tse-signing-worker.js";
 import { ensureTseSchema, createUnconfiguredTseAdapter } from "./tse-core.js";
-import { createSwissbitTseAdapter } from "./tse-swissbit.js";
+import { createSwissbitTseAdapter } from "./tse-swissbit.js";import { createTseAdapter } from "./tse-adapter.js";
 
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
@@ -43,9 +43,9 @@ async function adapterForRestaurant(restaurantId){
     FROM tse_devices WHERE restaurant_id=$1
   `,[restaurantId]);
   const device=q.rows[0]||null;
-  const swissbitConfigured=Boolean(process.env.SWISSBIT_TSE_BRIDGE_COMMAND);
-  if(device?.provider==="swissbit" || swissbitConfigured) return createSwissbitTseAdapter();
-  return createUnconfiguredTseAdapter();
+  // PR1: globale Bridge-Config darf keinen fremden Betrieb aktivieren.
+  if(device?.provider==="swissbit" || false) return createTseAdapter({restaurantId,device,adapters:{swissbit:()=>createSwissbitTseAdapter()}});
+  return createTseAdapter({restaurantId,device,adapters:{swissbit:()=>createSwissbitTseAdapter()}});
 }
 
 export async function handleTseRoutes(req,res){
