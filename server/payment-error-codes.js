@@ -4,6 +4,7 @@ const MAP=new Map([
 ["LIVE_PROFILE_REQUIRED",["BRG-PAY-01","Online-Zahlung für diesen Betrieb noch nicht eingerichtet"]],
 ["LIVE_PROFILE_NOT_VERIFIED",["BRG-PAY-02","Mollie-Profil des Betriebs ist noch nicht verifiziert"]],
 ["LIVE_PROFILE_CANNOT_RECEIVE_PAYMENTS",["BRG-PAY-02","Mollie-Profil des Betriebs kann noch keine Zahlungen empfangen"]],
+["LIVE_PROVIDER_UNCERTAIN",["BRG-PAY-03","Mollie-Zahlungsstatus unklar; denselben Vorgang erneut abgleichen"]],
 ["LIVE_MERCHANT_MODE_MISMATCH",["BRG-PAY-03","Mollie-Modus (Test/Live) passt nicht zur Freigabe"]],
 ["LIVE_API_KEY_NOT_ALLOWED",["BRG-PAY-03","API-Keys sind nicht erlaubt; bitte Mollie-Konto per OAuth verbinden"]],
 ["LIVE_PAYMENT_AMOUNT_INVALID",["BRG-PAY-04","Zahlungsbetrag ungültig"]],

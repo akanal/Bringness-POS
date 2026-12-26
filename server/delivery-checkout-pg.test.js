@@ -57,12 +57,12 @@ async function fixture(){
  const input={requestId:randomUUID(),restaurantId:restaurant,mode:'delivery',postcode:'10551',items:[{id:product,qty:2}],expectedTotalCents:2668,
   address:{recipient:'Käufer',street:'Stromstraße 56',city:'Berlin'},deliveryPoint:{latitude:0,longitude:0}};
  const binding={kind:'mollie-oauth',status:'verified',sellerCompanyId:company,connectionId:connection,merchantId:'org_fixture',profileId:'pfl_fixture'};
- let ready=true,status='open',createCount=0,lost=false,proofChange={};
+ let ready=true,status='open',createCount=0,lost=false,providerFailure=false,proofChange={};
  const connections={configured:true,livePaymentReadiness:async()=>({providerPaymentReadiness:ready?'provider_ready':'not_confirmed'}),loadConnection:async()=>binding};
  let runtime;
  async function proof(id){const order=await runtime.store.loadApprovedOrder(id,'read');return {paymentId:'tr_'+id.replaceAll('-',''),status,mode:order.mode,merchantId:'org_fixture',amountCents:order.amountCents,currency:'EUR',
   checkoutUrl:['open','pending','authorized'].includes(status)?'https://checkout.mollie.com/fixture':null,paidVerified:status==='paid',paidAt:'2026-12-15T12:00:00Z',...proofChange};}
- const adapter={createPayment:async id=>{createCount++;if(lost)throw Error('NETWORK_LOST');return proof(id);},readPayment:proof,recoverPayment:proof};
+ const adapter={createPayment:async id=>{createCount++;if(providerFailure)throw Object.assign(Error('LIVE_PROVIDER_UNCERTAIN'),{providerStatus:422,providerDetail:'fixture-private-provider-detail'});if(lost)throw Error('NETWORK_LOST');return proof(id);},readPayment:proof,recoverPayment:proof};
  runtime=createDeliveryCheckoutRuntime(pool,{connections,adapter,verifyAddress:async()=>({latitude:52.53,longitude:13.34})});
  const release=createDeliveryOnlineRelease(pool,{connections,publicOrigin:'https://bringness.de'});
  async function call(path,{body,method=body?'POST':'GET',headers={},customer=true,handler=runtime.handle,form=false}={}){
@@ -77,7 +77,7 @@ async function fixture(){
  async function enable(mode='live'){return call(ownerUrl,{method:'PUT',body:{active:true,revision:0,confirm:true,mode},headers:{authorization:'Bearer owner-fixture','x-personnel-unlock':'release-pin'},handler:release});}
  async function wake(id){await pool.query('UPDATE delivery_checkout_intents SET next_check_at=clock_timestamp() WHERE id=$1',[id]);}
  return {pool,exec,cleanup,input,runtime,release,call,enable,wake,ownerUrl,settings,restaurant,product,second,company,binding,cookie,email,
-  changes:value=>{if('ready'in value)ready=value.ready;if('status'in value)status=value.status;if('lost'in value)lost=value.lost;if('proof'in value)proofChange=value.proof;},creates:()=>createCount};
+  changes:value=>{if('ready'in value)ready=value.ready;if('status'in value)status=value.status;if('lost'in value)lost=value.lost;if('providerFailure'in value)providerFailure=value.providerFailure;if('proof'in value)proofChange=value.proof;},creates:()=>createCount};
 }
 
 test('merchant activation is explicit, provider-gated, tenant-bound and revision checked',async()=>{
@@ -460,5 +460,15 @@ test('a reserved test checkout cannot create a payment after release mode change
   const reserved=await f.runtime.store.reserve(f.email,f.input);
   await f.pool.query("UPDATE delivery_online_release SET mode='live' WHERE restaurant_id=$1",[f.restaurant]);
   await assert.rejects(f.runtime.store.loadApprovedOrder(reserved.row.id,'create'),/LIVE_ORDER_NOT_APPROVED/);
+ }finally{await f.cleanup();}
+});
+
+test('provider diagnostic retains a single checkout intent and never returns raw provider data',async()=>{
+ const f=await fixture();try{
+  assert.equal((await f.enable('test')).status,200);f.changes({providerFailure:true});
+  const path='/api/v1/delivery-portal/checkout';const first=await f.call(path,{body:f.input});
+  assert.equal(first.status,503);assert.equal(first.data.errorCode,'BRG-PAY-03');assert.equal(first.data.error,'BRG-PAY-03 Mollie: HTTP 422 (LIVE_PROVIDER_UNCERTAIN).');
+  assert(!JSON.stringify(first.data).includes('fixture-private-provider-detail'));
+  const retry=await f.call(path,{body:f.input});assert.equal(retry.data.status,'uncertain');assert.equal(f.creates(),1);
  }finally{await f.cleanup();}
 });

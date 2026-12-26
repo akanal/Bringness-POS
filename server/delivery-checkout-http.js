@@ -34,7 +34,11 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
    if(row.state==='paid')await pool.query("UPDATE delivery_checkout_intents SET notification_id=NULL,next_check_at=clock_timestamp()+interval '15 minutes' WHERE id=$1 AND state='paid' AND notification_id IS NOT DISTINCT FROM $2::uuid",[id,claimed.rows[0].notification_id]);
   }catch(error){
    await store.uncertain(id);
-   if(fresh&&error?.providerDetail)throw deliveryError(503,'BRG-PAY-03 Mollie: '+error.providerDetail);if(fresh&&['LIVE_PROVIDER_NOT_READY','LIVE_ORDER_NOT_APPROVED','LIVE_CREATION_NOT_RESERVED'].includes(error.message))await pool.query("UPDATE delivery_checkout_intents SET state='failed' WHERE id=$1 AND provider_payment_id IS NULL AND state='uncertain'",[id]);
+   // Keep diagnostic codes from the concurrent hotfix, never raw provider/SQL messages.
+   const diagnostic=['LIVE_PROVIDER_UNCERTAIN','LIVE_PROVIDER_NOT_READY','LIVE_ORDER_NOT_APPROVED','LIVE_CREATION_NOT_RESERVED','LIVE_MERCHANT_CHANGED','LIVE_CHECKOUT_INVALID','LIVE_PAYMENT_MISMATCH','LIVE_MULTIPLE_PAYMENTS','LIVE_PAID_TIME_MISSING'].includes(error?.message)?error.message:error?.code==='DELIVERY_PAYMENT_CONFLICT'?'DELIVERY_PAYMENT_CONFLICT':'CHECKOUT_UNCERTAIN';
+   const providerStatus=Number.isInteger(error?.providerStatus)&&error.providerStatus>=400&&error.providerStatus<=599?error.providerStatus:null;
+   if(fresh)console.error('BRG-PAY-03 checkout',diagnostic,providerStatus??'');
+   if(fresh&&['LIVE_PROVIDER_NOT_READY','LIVE_ORDER_NOT_APPROVED','LIVE_CREATION_NOT_RESERVED'].includes(error.message))await pool.query("UPDATE delivery_checkout_intents SET state='failed' WHERE id=$1 AND provider_payment_id IS NULL AND state='uncertain'",[id]);
    if(/LIVE_(PAYMENT_MISMATCH|MULTIPLE_PAYMENTS|PAID_TIME_MISSING)/.test(error.message)||error.code==='DELIVERY_PAYMENT_CONFLICT'){
     const db=await pool.connect();try{await db.query('BEGIN');
      await db.query("UPDATE delivery_checkout_intents SET state='review' WHERE id=$1",[id]);
@@ -43,6 +47,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
     }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
    }
    // The durable intent remains recoverable. No second creation POST.
+   if(fresh&&providerStatus)throw Object.assign(deliveryError(503,'BRG-PAY-03 Mollie: HTTP '+providerStatus+' ('+diagnostic+').'),{code:'LIVE_PROVIDER_UNCERTAIN'});
   }
  }
  async function tick(){
