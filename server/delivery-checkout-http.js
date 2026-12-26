@@ -34,7 +34,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
    if(row.state==='paid')await pool.query("UPDATE delivery_checkout_intents SET notification_id=NULL,next_check_at=clock_timestamp()+interval '15 minutes' WHERE id=$1 AND state='paid' AND notification_id IS NOT DISTINCT FROM $2::uuid",[id,claimed.rows[0].notification_id]);
   }catch(error){
    await store.uncertain(id);
-   if(fresh&&['LIVE_PROVIDER_NOT_READY','LIVE_ORDER_NOT_APPROVED','LIVE_CREATION_NOT_RESERVED'].includes(error.message))await pool.query("UPDATE delivery_checkout_intents SET state='failed' WHERE id=$1 AND provider_payment_id IS NULL AND state='uncertain'",[id]);
+   if(fresh&&error?.providerDetail)throw deliveryError(503,'BRG-PAY-03 Mollie: '+error.providerDetail);if(fresh&&['LIVE_PROVIDER_NOT_READY','LIVE_ORDER_NOT_APPROVED','LIVE_CREATION_NOT_RESERVED'].includes(error.message))await pool.query("UPDATE delivery_checkout_intents SET state='failed' WHERE id=$1 AND provider_payment_id IS NULL AND state='uncertain'",[id]);
    if(/LIVE_(PAYMENT_MISMATCH|MULTIPLE_PAYMENTS|PAID_TIME_MISSING)/.test(error.message)||error.code==='DELIVERY_PAYMENT_CONFLICT'){
     const db=await pool.connect();try{await db.query('BEGIN');
      await db.query("UPDATE delivery_checkout_intents SET state='review' WHERE id=$1",[id]);
