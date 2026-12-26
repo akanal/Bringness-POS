@@ -184,7 +184,7 @@ export function createMarketplaceConnections(pool,{clientId,clientSecret,tokenKe
     // Do not silently replace a binding while it owns unresolved/paid test intents.
     const active=await hasActiveCheckout(db,seller);if(active)fail('MARKET_CONNECTION_IN_USE');
     await db.query(`INSERT INTO ${states}(state_hash,seller_company_id,session_hash,browser_hash,expires_at) VALUES($1,$2,$3,$4,clock_timestamp()+interval '10 minutes') ON CONFLICT(seller_company_id) DO UPDATE SET state_hash=excluded.state_hash,session_hash=excluded.session_hash,browser_hash=excluded.browser_hash,expires_at=excluded.expires_at,claimed_at=NULL`,[hash(state),seller,session,hash(browserNonce)]);
-   });const u=new URL('https://my.mollie.com/oauth2/authorize');for(const [k,v]of Object.entries({client_id:clientId,redirect_uri:callback,response_type:'code',scope:delivery?scopes+' refunds.read'+(process.env.MOLLIE_REFUND_LOCATIONS?' refunds.write':''):scopes,state,locale:'de_DE'}))u.searchParams.set(k,v);
+   });const u=new URL('https://my.mollie.com/oauth2/authorize');for(const [k,v]of Object.entries({client_id:clientId,redirect_uri:callback,response_type:'code',scope:delivery?scopes+' onboarding.read refunds.read'+(process.env.MOLLIE_REFUND_LOCATIONS?' refunds.write':''):scopes,state,locale:'de_DE'}))u.searchParams.set(k,v);
    return {authorizationUrl:u.href,browserNonce};
   },
   async complete({state,code,error,browserNonce}){requireConfig();if(!cookiePattern.test(state||'')||!cookiePattern.test(browserNonce||''))fail('MARKET_CONNECT_STATE');

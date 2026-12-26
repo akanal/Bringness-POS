@@ -44,8 +44,8 @@ try{
  await page.locator('#products button.product').filter({hasText:'Vorschau Kaffee'}).click();await display.locator('#display-lines').filter({hasText:'2 × Vorschau Kaffee'}).waitFor();assert.match(await display.locator('#display-total').textContent(),/5,00/);
  // Reopening from Settings must immediately show the existing basket without returning to Kasse.
  await display.close();await page.click('#userMenuBtn');await page.click('[data-user-view="einstellungen"]');
- await page.locator('input[name="pin"]').fill('583921');await page.getByRole('button',{name:'Freigeben',exact:true}).click();
- await openDevices();const reopened=page.waitForEvent('popup');await page.locator('#customerDisplayOpen').click();const settingsDisplay=await reopened;
+ // The existing management grant must survive returning from the register; do not enter a second PIN.
+ await openDevices();assert.equal(await page.locator('input[name="pin"]').count(),0,'management grant should remain active');const reopened=page.waitForEvent('popup');await page.locator('#customerDisplayOpen').click();const settingsDisplay=await reopened;
  await settingsDisplay.locator('#display-lines').filter({hasText:'2 × Vorschau Kaffee'}).waitFor();assert.match(await settingsDisplay.locator('#display-total').textContent(),/5,00/);
  await page.evaluate(()=>{cart=[];renderCart();});await settingsDisplay.locator('#display-welcome').waitFor();await settingsDisplay.close();
  console.log('Actual POS customer display passed: real bootstrap, PIN/settings activation, live product clicks, quantity change and reload without sender polling; no payment made.');

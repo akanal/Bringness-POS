@@ -34,15 +34,20 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
    if(row.state==='paid')await pool.query("UPDATE delivery_checkout_intents SET notification_id=NULL,next_check_at=clock_timestamp()+interval '15 minutes' WHERE id=$1 AND state='paid' AND notification_id IS NOT DISTINCT FROM $2::uuid",[id,claimed.rows[0].notification_id]);
   }catch(error){
    await store.uncertain(id);
-   console.error('BRG-PAY-03 checkout',error?.message,error?.providerDetail||'');if(fresh&&!/LIVE_(PROVIDER_NOT_READY|ORDER_NOT_APPROVED|MERCHANT_CHANGED|CHECKOUT_INVALID)/.test(error?.message||''))throw deliveryError(503,'BRG-PAY-03 '+(error?.providerDetail||error?.message||'unbekannt'));if(fresh&&['LIVE_PROVIDER_NOT_READY','LIVE_ORDER_NOT_APPROVED','LIVE_CREATION_NOT_RESERVED'].includes(error.message))await pool.query("UPDATE delivery_checkout_intents SET state='failed' WHERE id=$1 AND provider_payment_id IS NULL AND state='uncertain'",[id]);
+   // Keep diagnostic codes from the concurrent hotfix, never raw provider/SQL messages.
+   const diagnostic=['LIVE_PROVIDER_UNCERTAIN','LIVE_PROVIDER_NOT_READY','LIVE_ORDER_NOT_APPROVED','LIVE_CREATION_NOT_RESERVED','LIVE_MERCHANT_CHANGED','LIVE_CHECKOUT_INVALID','LIVE_PAYMENT_MISMATCH','LIVE_MULTIPLE_PAYMENTS','LIVE_PAID_TIME_MISSING'].includes(error?.message)?error.message:error?.code==='DELIVERY_PAYMENT_CONFLICT'?'DELIVERY_PAYMENT_CONFLICT':'CHECKOUT_UNCERTAIN';
+   const providerStatus=Number.isInteger(error?.providerStatus)&&error.providerStatus>=400&&error.providerStatus<=599?error.providerStatus:null;
+   if(fresh)console.error('BRG-PAY-03 checkout',diagnostic,providerStatus??'');
+   if(fresh&&['LIVE_PROVIDER_NOT_READY','LIVE_ORDER_NOT_APPROVED','LIVE_CREATION_NOT_RESERVED'].includes(error.message))await pool.query("UPDATE delivery_checkout_intents SET state='failed' WHERE id=$1 AND provider_payment_id IS NULL AND state='uncertain'",[id]);
    if(/LIVE_(PAYMENT_MISMATCH|MULTIPLE_PAYMENTS|PAID_TIME_MISSING)/.test(error.message)||error.code==='DELIVERY_PAYMENT_CONFLICT'){
     const db=await pool.connect();try{await db.query('BEGIN');
      await db.query("UPDATE delivery_checkout_intents SET state='review' WHERE id=$1",[id]);
-     await db.query("UPDATE orders SET status='payment_review' WHERE id=$1 AND source='shop_delivery_live' AND status='paid'",[id]);
+     await db.query("UPDATE orders SET status='payment_review' WHERE id=$1 AND ((source='shop_delivery_live' AND status='paid') OR (source='shop_pickup_test' AND status='test_paid'))",[id]);
      await db.query('COMMIT');
     }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
    }
    // The durable intent remains recoverable. No second creation POST.
+   if(fresh&&providerStatus)throw Object.assign(deliveryError(503,'BRG-PAY-03 Mollie: HTTP '+providerStatus+' ('+diagnostic+').'),{code:'LIVE_PROVIDER_UNCERTAIN'});
   }
  }
  async function tick(){
@@ -86,18 +91,18 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
       const own=await db.query('SELECT id FROM restaurants WHERE id=$1 AND company_id=$2',[rid,actor.company_id]);
       if(!own.rows.length)throw deliveryError(404,'Betrieb nicht gefunden.');
       const rows=await db.query(`SELECT o.id,o.status,o.total_cents,o.created_at,o.qr_ready_at,o.pickup_collected_at,
-       i.state payment_status,i.quote->'address' customer_address,i.quote->>'postcode' postcode,i.quote->>'mode' mode,
+       i.state payment_status,coalesce(i.quote->>'paymentMode','live') payment_mode,i.quote->'address' customer_address,i.quote->>'postcode' postcode,i.quote->>'mode' mode,
        (SELECT coalesce(json_agg(json_build_object('name',oi.product_name_snapshot,'quantity',oi.quantity)),'[]'::json) FROM order_items oi WHERE oi.order_id=o.id) items
        FROM orders o JOIN restaurants r ON r.id=o.restaurant_id AND r.company_id=$2
        JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=r.company_id
-       WHERE o.restaurant_id=$1 AND o.source='shop_delivery_live' ORDER BY o.created_at DESC,o.id DESC LIMIT 200`,[rid,actor.company_id]);
+       WHERE o.restaurant_id=$1 AND (o.source='shop_delivery_live' OR (o.source='shop_pickup_test' AND i.quote->>'paymentMode'='test')) ORDER BY o.created_at DESC,o.id DESC LIMIT 200`,[rid,actor.company_id]);
       await db.query('COMMIT');return send(200,{orders:rows.rows});
      }
      if(details){
       const intent=(await db.query(`SELECT i.quote,i.state,i.adjustment FROM delivery_checkout_intents i
        JOIN restaurants r ON r.id=i.restaurant_id AND r.company_id=i.company_id WHERE i.pos_order_id=$1 AND i.company_id=$2`,[details[1],actor.company_id])).rows[0];
       if(!intent)throw deliveryError(404,'Bestellung nicht gefunden.');
-      await db.query('COMMIT');return send(200,{address:intent.quote.address,postcode:intent.quote.postcode,mode:intent.quote.mode,paymentStatus:intent.state,...(intent.adjustment?{adjustment:intent.adjustment}:{})});
+      await db.query('COMMIT');return send(200,{address:intent.quote.address,postcode:intent.quote.postcode,mode:intent.quote.mode,paymentMode:intent.quote.paymentMode??'live',paymentStatus:intent.state,...(intent.adjustment?{adjustment:intent.adjustment}:{})});
      }
      const row=(await db.query(`SELECT o.id,o.qr_ready_at,o.pickup_collected_at FROM orders o
       JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=$2
