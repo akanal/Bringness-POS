@@ -13,7 +13,7 @@ function localDateTime(date,time){
  const installedOwnerApp=()=>Boolean(navigator.standalone||window.matchMedia?.('(display-mode: standalone)').matches||window.matchMedia?.('(display-mode: window-controls-overlay)').matches);
  const appGrantKey='bringness-owner-app-admin';
  function clearLocalGrant(){unlockToken='';lastActivity=0;lastTouch=0;ownerAppUntil=0;grantSession=null;pendingTouch=null;grantGeneration++;try{localStorage.removeItem(appGrantKey)}catch{}}
- function rememberGrant(j,session,app=false){
+ function rememberGrant(j,session,app=true){
   const until=app?Date.parse(j.expiresAt):0;
   if(auth()!==session||!session)throw Error('Anmeldung geändert. Bitte erneut freigeben.');
   if(typeof j.unlockToken!=='string'||!j.unlockToken||app&&(!/^[a-f0-9]{64}$/.test(j.unlockToken)||!Number.isFinite(until)||until<=Date.now()))throw Error('Verwaltungsfreigabe nicht verfügbar');
@@ -114,7 +114,7 @@ function localDateTime(date,time){
    let access;try{access=await api('/access',undefined,undefined,{session})}catch(e){alert(e.message);return false}
    if(auth()!==session)return false;
    if(!access.canManage){alert('Dieser Bereich ist nur für die Restaurantverwaltung freigegeben.');return false}
- if(installedOwnerApp()&&true){
+ try{if(await restoreAppGrant(session))return true;}catch(e){}if(installedOwnerApp()&&true){
   try{if(await restoreAppGrant(session))return true;}catch(e){alert(e.message);return false;}if(auth()!==session)return false;
   return new Promise(resolve=>{const d=dialog('Betreiber-App freigeben');d.content.innerHTML='<p>Einmal mit deinem Kontokennwort bestätigen. Danach ist auf diesem Gerät für bis zu 8 Stunden keine Verwaltungs-PIN nötig.</p><form autocomplete="off"><label>Kontokennwort<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label><button type="submit">Freigeben</button></form>';
    const close=d.close;d.close=()=>{close();resolve(false)};d.overlay.querySelector('[data-close]').onclick=d.close;d.overlay.onclick=e=>{if(e.target===d.overlay)d.close()};d.overlay.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();d.close()}});
