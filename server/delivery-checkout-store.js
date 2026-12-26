@@ -53,7 +53,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
    }
    if(await requiresStockWorkflow(db,input.restaurantId))throw deliveryError(409,'Lagerablauf erfordert eine Bestätigung vor Zahlung.');
    const quote=await quoteDeliveryCheckout(db,checked),id=randomUUID();
-   if(quote.mode==='delivery')await freezeConfiguredDeliveryCommission(db,{order:{channel:'bringness-delivery',mode:q.paymentMode==='test'?'test':'live',fulfilment:'delivery',
+   if(quote.mode==='delivery')await freezeConfiguredDeliveryCommission(db,{order:{channel:'bringness-delivery',mode:quote.paymentMode==='test'?'test':'live',fulfilment:'delivery',
     orderId:id,restaurantId:input.restaurantId,goodsNetCents:quote.goodsNetCents},method:'online',paymentReference:'intent:'+id});
    const row=(await db.query(`INSERT INTO delivery_checkout_intents(id,restaurant_id,company_id,customer_email,request_id,fingerprint,quote,state,next_check_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,'creating',clock_timestamp()+interval '1 minute') RETURNING *`,[id,input.restaurantId,quote.companyId,email,input.requestId,hash,quote])).rows[0];
