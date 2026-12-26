@@ -107,7 +107,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     const testOrder = !demo && foodShop && restaurant.id === orderingTestShopId;
     const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
     const online = !demo && restaurant.onlineCheckout === true;
-    const checkout = {onlinePickup:online, basketPreview: needsAddress || (!demo && !testOrder && !online)};
+    const checkout = {onlinePickup:online, basketPreview: (!demo && !testOrder && !online)};
     const offer = document.getElementById('shopOffer');
     if (offer) {
       offer.hidden = !restaurant.offer;
@@ -1131,7 +1131,7 @@ function renderBasket() {
   finish.classList.toggle('address-needs-login', addressNeedsLogin);
   document.getElementById('basketAddressLoginNotice').hidden = !addressNeedsLogin;
   const testDelivery = foodShop && restaurant.id === orderingTestShopId;
-  finish.textContent = needsAddress ? (testDelivery ? 'Testbestellung abschließen' : 'Lieferadresse auswählen') : 'Zur Bestellübersicht';
+  finish.textContent = online ? 'Online zahlen' : needsAddress ? (testDelivery ? 'Testbestellung abschließen' : 'Lieferadresse auswählen') : 'Zur Bestellübersicht';
   finish.hidden = basket.contains(form);
   finish.disabled = sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && orderingBlocked);
   if (restaurantKey) saveShopBasket();
