@@ -26,7 +26,7 @@ export function deliveryCheckoutInput(input){
 }
 
 export async function quoteDeliveryCheckout(db,input){
- const shop=(await db.query(`SELECT r.company_id,s.settings,release.connection_id,release.merchant_id,release.profile_id
+ const shop=(await db.query(`SELECT r.company_id,s.settings,release.connection_id,release.merchant_id,release.profile_id,release.mode AS payment_mode
   FROM restaurants r JOIN pos_delivery_catalog s ON s.restaurant_id=r.id
   JOIN delivery_online_release release ON release.restaurant_id=r.id AND release.company_id=r.company_id AND release.active
   JOIN delivery_mollie_connections c ON c.seller_company_id=r.company_id AND c.connection_id=release.connection_id
@@ -59,6 +59,6 @@ export async function quoteDeliveryCheckout(db,input){
  // only with the merchant's explicit configured tax rate for this fee.
  const deliveryTaxRate=feeCents===0?0:settings.deliveryTaxRate;
  if(feeCents&&!([0,7,19].includes(deliveryTaxRate)))throw deliveryError(409,'Bitte den Steuersatz der Liefergebühr im Lieferdienst speichern.');
- return {companyId:shop.company_id,connectionId:shop.connection_id,merchantId:shop.merchant_id,profileId:shop.profile_id,
+ return {companyId:shop.company_id,connectionId:shop.connection_id,merchantId:shop.merchant_id,profileId:shop.profile_id,paymentMode:shop.payment_mode==='test'?'test':'live',
   ...input,items,deposits,feeCents,deliveryTaxRate,totalCents,goodsNetCents:items.reduce((sum,i)=>sum+i.netCents,0)};
 }

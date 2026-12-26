@@ -8,7 +8,9 @@ export async function migrateDeliveryOnlineRelease(db){
  await db.query(`CREATE TABLE IF NOT EXISTS delivery_online_release(
  restaurant_id uuid PRIMARY KEY,company_id uuid NOT NULL,connection_id uuid NOT NULL,
  merchant_id text NOT NULL,profile_id text NOT NULL,active boolean NOT NULL DEFAULT false,
+ mode text NOT NULL DEFAULT 'live',
  revision integer NOT NULL DEFAULT 0,updated_at timestamptz NOT NULL DEFAULT clock_timestamp())`);
+ await db.query(`ALTER TABLE delivery_online_release ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'live'`);
  await db.query(`CREATE TABLE IF NOT EXISTS delivery_online_release_audit(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,restaurant_id uuid NOT NULL,
  actor_user_id uuid NOT NULL,active boolean NOT NULL,revision integer NOT NULL,
@@ -29,11 +31,12 @@ export function createDeliveryOnlineRelease(pool,{connections,publicOrigin}){
   try{
    const actor=await shopActor(pool,sessionHash(token));
    if(!(await pool.query('SELECT id FROM restaurants WHERE id=$1 AND company_id=$2',[restaurantId,actor.company_id])).rows.length)return send(404,{error:'Betrieb nicht gefunden.'});
-   const current=await pool.query('SELECT active,revision FROM delivery_online_release WHERE restaurant_id=$1',[restaurantId]);
-   if(req.method==='GET')return send(200,{active:current.rows[0]?.active??false,revision:current.rows[0]?.revision??0,configured:connections?.configured===true});
+   const current=await pool.query('SELECT active,revision,mode FROM delivery_online_release WHERE restaurant_id=$1',[restaurantId]);
+   if(req.method==='GET')return send(200,{active:current.rows[0]?.active??false,mode:current.rows[0]?.mode??'live',revision:current.rows[0]?.revision??0,configured:connections?.configured===true});
    if(![publicOrigin,'https://bringness-pos.de'].includes(req.headers.origin)||!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??''))return send(403,{error:'Ungültige Anfrage.'});
    const input=await readJsonObject(req,{maxBytes:2048});
-   if(typeof input.active!=='boolean'||input.confirm!==true||!Number.isSafeInteger(input.revision)||input.revision<0||Object.keys(input).some(k=>!['active','confirm','revision'].includes(k)))return send(400,{error:'Aktivierung ausdrücklich bestätigen.'});
+   const mode=input.mode??'live';
+   if(typeof input.active!=='boolean'||input.confirm!==true||!Number.isSafeInteger(input.revision)||input.revision<0||!['live','test'].includes(mode)||Object.keys(input).some(k=>!['active','confirm','revision','mode'].includes(k)))return send(400,{error:'Aktivierung ausdrücklich bestätigen.'});
    const unlock=req.headers['x-personnel-unlock'];
    if(!unlock)return send(403,{error:'Verwaltungs-PIN erforderlich.'});
    const unlocked=async db=>(await db.query(`SELECT 1 FROM personnel_unlocks p
@@ -46,8 +49,12 @@ export function createDeliveryOnlineRelease(pool,{connections,publicOrigin}){
     if(!connections?.configured)return send(503,{error:'Zuerst das Mollie-Händlerkonto verbinden.'});
     if(await requiresStockWorkflow(pool,restaurantId))return send(409,{error:'Lagerablauf erfordert eine Bestätigung vor Zahlung.'});
     const before=await connections.loadConnection(actor.company_id);
-    const readiness=await connections.livePaymentReadiness({token});
-    if(readiness.providerPaymentReadiness!=='provider_ready')return send(409,{error:'Mollie hat den Live-Zahlungsempfang noch nicht bestätigt.'});
+    // Testmodus braucht keine Live-Händlerprüfung: Mollie-Testzahlungen
+    // belasten niemanden. Live bleibt an provider_ready gebunden (BRG-PAY-02).
+    if(mode==='live'){
+     const readiness=await connections.livePaymentReadiness({token});
+     if(readiness.providerPaymentReadiness!=='provider_ready')return send(409,{error:'Mollie hat den Live-Zahlungsempfang noch nicht bestätigt.'});
+    }
     binding=await connections.loadConnection(actor.company_id);
     if(binding?.status!=='verified'||binding.connectionId!==before?.connectionId||binding.profileId!==before?.profileId||binding.merchantId!==before?.merchantId)return send(409,{error:'Händlerverbindung erneut prüfen.'});
    }
@@ -62,16 +69,16 @@ export function createDeliveryOnlineRelease(pool,{connections,publicOrigin}){
     const c=(await db.query("SELECT connection_id,merchant_id,profile_id FROM delivery_mollie_connections WHERE seller_company_id=$1 AND status='verified' FOR SHARE",[actor.company_id])).rows[0];
     if(!c||c.connection_id!==binding.connectionId||c.merchant_id!==binding.merchantId||c.profile_id!==binding.profileId)throw deliveryError(409,'Händlerverbindung wurde geändert.');
    }
-   if(!row&&!input.active){await db.query('COMMIT');return send(200,{active:false,revision:0,configured:connections?.configured===true});}
+   if(!row&&!input.active){await db.query('COMMIT');return send(200,{active:false,mode,revision:0,configured:connections?.configured===true});}
    const revision=(row?.revision??0)+1;
-   await db.query(`INSERT INTO delivery_online_release(restaurant_id,company_id,connection_id,merchant_id,profile_id,active,revision)
-    VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(restaurant_id) DO UPDATE SET
+   await db.query(`INSERT INTO delivery_online_release(restaurant_id,company_id,connection_id,merchant_id,profile_id,active,mode,revision)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(restaurant_id) DO UPDATE SET
     company_id=excluded.company_id,connection_id=excluded.connection_id,merchant_id=excluded.merchant_id,
-    profile_id=excluded.profile_id,active=excluded.active,revision=excluded.revision,updated_at=clock_timestamp()`,
-    [restaurantId,actor.company_id,binding?.connectionId??row.connection_id,binding?.merchantId??row.merchant_id,binding?.profileId??row.profile_id,input.active,revision]);
+    profile_id=excluded.profile_id,active=excluded.active,mode=excluded.mode,revision=excluded.revision,updated_at=clock_timestamp()`,
+    [restaurantId,actor.company_id,binding?.connectionId??row.connection_id,binding?.merchantId??row.merchant_id,binding?.profileId??row.profile_id,input.active,mode,revision]);
    const actorId=(await db.query('SELECT user_id FROM sessions WHERE token_hash=$1',[sessionHash(token)])).rows[0].user_id;
    await db.query('INSERT INTO delivery_online_release_audit(restaurant_id,actor_user_id,active,revision) VALUES($1,$2,$3,$4)',[restaurantId,actorId,input.active,revision]);
-   await db.query('COMMIT');return send(200,{active:input.active,revision,configured:connections?.configured===true});
+   await db.query('COMMIT');return send(200,{active:input.active,mode,revision,configured:connections?.configured===true});
   }catch(error){if(db)await db.query('ROLLBACK');return send(error.status??(error.code==='UNAUTHORIZED'?401:error.code==='FORBIDDEN'?403:503),{error:error.status?error.message:'Online-Zahlung konnte nicht freigeschaltet werden.'});}
   finally{db?.release();}
  };

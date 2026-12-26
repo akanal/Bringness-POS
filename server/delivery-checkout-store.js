@@ -53,7 +53,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
    }
    if(await requiresStockWorkflow(db,input.restaurantId))throw deliveryError(409,'Lagerablauf erfordert eine Bestätigung vor Zahlung.');
    const quote=await quoteDeliveryCheckout(db,checked),id=randomUUID();
-   if(quote.mode==='delivery')await freezeConfiguredDeliveryCommission(db,{order:{channel:'bringness-delivery',mode:'live',fulfilment:'delivery',
+   if(quote.mode==='delivery')await freezeConfiguredDeliveryCommission(db,{order:{channel:'bringness-delivery',mode:quote.paymentMode==='test'?'test':'live',fulfilment:'delivery',
     orderId:id,restaurantId:input.restaurantId,goodsNetCents:quote.goodsNetCents},method:'online',paymentReference:'intent:'+id});
    const row=(await db.query(`INSERT INTO delivery_checkout_intents(id,restaurant_id,company_id,customer_email,request_id,fingerprint,quote,state,next_check_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,'creating',clock_timestamp()+interval '1 minute') RETURNING *`,[id,input.restaurantId,quote.companyId,email,input.requestId,hash,quote])).rows[0];
@@ -71,7 +71,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
    if(!release||release.connection_id!==q.connectionId||release.merchant_id!==q.merchantId||release.profile_id!==q.profileId)throw deliveryError(409,'Online-Zahlung wurde zwischenzeitlich deaktiviert.');
   }
   return {id:row.id,intentId:row.id,companyId:row.company_id,restaurantId:row.restaurant_id,
-   connectionId:q.connectionId,merchantId:q.merchantId,profileId:q.profileId,mode:'live',liveApproved:true,
+   connectionId:q.connectionId,merchantId:q.merchantId,profileId:q.profileId,mode:q.paymentMode==='test'?'test':'live',liveApproved:true,
    state:row.state,providerPaymentId:row.provider_payment_id,amountCents:q.totalCents,currency:'EUR',postcode:q.postcode,fulfilment:q.mode};
  }
  async function uncertain(id){await pool.query("UPDATE delivery_checkout_intents SET state='uncertain',next_check_at=clock_timestamp()+interval '30 seconds' WHERE id=$1 AND state='creating' AND provider_payment_id IS NULL",[id]);}
