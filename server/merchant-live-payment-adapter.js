@@ -18,7 +18,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
  async function orderFor(orderId,operation){
   if(!uuid(orderId))fail('LIVE_ORDER_INVALID');
   const o=await loadApprovedOrder(orderId,operation);
-  if(o?.id!==orderId||o.mode!=='live'||o.liveApproved!==true||!uuid(o.companyId)||!uuid(o.intentId)||!uuid(o.connectionId)||
+  if(o?.id!==orderId||!['live','test'].includes(o.mode)||o.liveApproved!==true||!uuid(o.companyId)||!uuid(o.intentId)||!uuid(o.connectionId)||
     !Number.isSafeInteger(o.amountCents)||o.amountCents<=0||o.currency!=='EUR'||!/^org_[A-Za-z0-9]{1,100}$/.test(o.merchantId||'')||
     !/^pfl_[A-Za-z0-9]{1,100}$/.test(o.profileId||''))fail('LIVE_ORDER_NOT_APPROVED');
   return Object.freeze({...o});
@@ -29,7 +29,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
     b.merchantId!==o.merchantId||b.profileId!==o.profileId)fail('LIVE_MERCHANT_CHANGED');
  }
  function proof(raw,o,expectedId,allowAdjustment=false){
-  if(raw?.resource!=='payment'||raw.mode!=='live'||!paymentId(raw.id)||(expectedId&&raw.id!==expectedId)||
+  if(raw?.resource!=='payment'||raw.mode!==o.mode||!paymentId(raw.id)||(expectedId&&raw.id!==expectedId)||
     raw.profileId!==o.profileId||!statuses.has(raw.status)||raw.sequenceType!=='oneoff'||raw.subscriptionId||raw.mandateId||raw.applicationFee||raw.routing||
     raw.metadata?.bringnessOrderId!==o.id||raw.metadata?.bringnessIntentId!==o.intentId||raw.metadata?.bringnessMerchantCompanyId!==o.companyId||
     providerEuroCents(raw.amount)!==o.amountCents||!allowAdjustment&&((raw.amountRefunded&&providerEuroCents(raw.amountRefunded)!==0)||(raw.amountChargedBack&&providerEuroCents(raw.amountChargedBack)!==0)))fail('LIVE_PAYMENT_MISMATCH');
@@ -66,7 +66,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    // Only a persisted, fresh creation claim; uncertain orders require recovery.
    if(o.state!=='creating'||o.providerPaymentId)fail('LIVE_CREATION_NOT_RESERVED');
    return using(o,'create',async request=>proof(await request('payments',{
-    amount:money(o.amountCents),description:'Bringness Bestellung '+o.id,profileId:o.profileId,testmode:false,sequenceType:'oneoff',
+    amount:money(o.amountCents),description:'Bringness Bestellung '+o.id,profileId:o.profileId,testmode:o.mode==='test',sequenceType:'oneoff',
     redirectUrl:delivery?origin.origin+'/bestellen/?'+new URLSearchParams({restaurant:o.restaurantId,postcode:o.postcode,mode:o.fulfilment,category:'essen'})+'#onlinezahlung='+o.intentId:origin.origin+'/shop/merchant-payment-return.html?orderId='+encodeURIComponent(o.id),
     webhookUrl:origin.origin+(delivery?'/api/v1/delivery-portal/payment-notification':'/api/v1/shop/merchant-live-payment-notification'),
     metadata:{bringnessOrderId:o.id,bringnessIntentId:o.intentId,bringnessMerchantCompanyId:o.companyId}
@@ -76,7 +76,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    const o=await orderFor(orderId,'read');
    if(!delivery||!['paid','review'].includes(o.state)||!paymentId(o.providerPaymentId)||o.providerPaymentId!==command.provider_id)fail('LIVE_PAYMENT_MISMATCH');
    return using(o,'read',async request=>{
-    const raw=await request('payments/'+o.providerPaymentId+'?testmode=false');
+    const raw=await request('payments/'+o.providerPaymentId+'?testmode=${o.mode==='test'}');
     if(!proof(raw,o,o.providerPaymentId,true).paidVerified)fail('LIVE_PAYMENT_MISMATCH');
     return providerRefund(request,raw,command,fresh,true);
    });
@@ -85,7 +85,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    const o=await orderFor(orderId,'read');
    if(!paymentId(o.providerPaymentId))fail('LIVE_PAYMENT_ID_REQUIRED');
    return using(o,'read',async request=>{
-    const raw=await request('payments/'+o.providerPaymentId+'?testmode=false');
+    const raw=await request('payments/'+o.providerPaymentId+'?testmode=${o.mode==='test'}');
     const posted=delivery&&['paid','review'].includes(o.state);
     const result=proof(raw,o,o.providerPaymentId,posted);
     if(posted){
