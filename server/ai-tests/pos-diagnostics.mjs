@@ -176,7 +176,7 @@ console.log('Stock/trade diagnostics passed: uncertain count replay, stock polli
   w.eval(read('apps/web/public/pos/personnel.js'));const opening=w.ensurePersonnelAccess();await tick();
   const form=w.document.querySelector('.personnel-dialog form');assert(form);form.querySelector('input').value='123456';form.dispatchEvent(new w.Event('submit',{cancelable:true}));assert.equal(await opening,true);
   w.personnelViewChanged('einstellungen');w.personnelViewChanged('kasse');await tick();
-  assert(calls.some(c=>c.path.endsWith('/release')&&c.grant===pinGrant));assert(!calls.some(c=>c.path.endsWith('/lock')));
+  assert(!calls.some(c=>c.path.endsWith('/release')&&c.grant===pinGrant),'8-hour grant not released on view change');assert(!calls.some(c=>c.path.endsWith('/lock')));
  }finally{w.close();}
 }
 console.log('Personnel access recovery passed: no unverified token leakage, expired/revoked grant recovery, password feedback, isolated automatic release and safe actionable diagnostics.');
