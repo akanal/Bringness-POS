@@ -17,7 +17,7 @@ function localDateTime(date,time){
   const until=app?(Date.parse(j.expiresAt)||Date.now()+8*60*60*1000):0;
   if(auth()!==session||!session)throw Error('Anmeldung geändert. Bitte erneut freigeben.');
   if(typeof j.unlockToken!=='string'||!j.unlockToken||app&&(!/^[a-f0-9]{64}$/.test(j.unlockToken)||!Number.isFinite(until)||until<=Date.now())){if(typeof j.unlockToken!=='string'||!j.unlockToken)throw Error('Verwaltungsfreigabe nicht verfügbar');app=false;}
-  clearLocalGrant();unlockToken=j.unlockToken;ownerAppUntil=until;grantSession=session;lastActivity=lastTouch=Date.now();
+  clearLocalGrant();unlockToken=j.unlockToken;ownerAppUntil=app?until:0;grantSession=session;lastActivity=lastTouch=Date.now();
   if(app)try{localStorage.setItem(appGrantKey,JSON.stringify({unlockToken,expiresAt:new Date(until).toISOString()}));}catch{}
  }
  function grantActive(){return Boolean(unlockToken&&grantSession===auth()&&(ownerAppUntil?ownerAppUntil>Date.now():Date.now()-lastActivity<180000))}
