@@ -107,7 +107,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     const testOrder = !demo && foodShop && restaurant.id === orderingTestShopId;
     const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
     const online = !demo && restaurant.onlineCheckout === true;
-    const checkout = {onlinePickup:online, basketPreview: (!demo && !testOrder && !online)};
+    const checkout = {onlinePickup:online,mollieTestCheckout:online, basketPreview: (!demo && !testOrder && !online)};
     const offer = document.getElementById('shopOffer');
     if (offer) {
       offer.hidden = !restaurant.offer;
