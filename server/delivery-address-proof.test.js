@@ -11,6 +11,6 @@ test('server geocoding requires an unambiguous German street, house, postcode an
  for(const change of [{postcode:'99999'},{housenumber:'55'},{countrycode:'FR'},{city:'Hamburg'}]){
   await assert.rejects(resolveDeliveryAddress(address,'10551',{fetcher:async()=>Response.json({features:[{...feature,properties:{...feature.properties,...change}}]})}),error=>error.status===409);
  }
- await assert.rejects(resolveDeliveryAddress(address,'10551',{fetcher:async()=>Response.json({features:[feature,feature]})}),error=>error.status===409);
+ await assert.rejects(resolveDeliveryAddress(address,'10551',{fetcher:async()=>Response.json({features:[feature,{...feature,geometry:{coordinates:[13.35,52.53]}}]})}),error=>error.status===409);
  await assert.rejects(resolveDeliveryAddress(address,'10551',{fetcher:async()=>{throw Error('offline');}}),error=>error.status===503);
 });
