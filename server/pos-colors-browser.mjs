@@ -67,7 +67,7 @@ assert.equal(await sheet.evaluate(e=>getComputedStyle(e).fontSize),'13px');asser
  await page.route('**/api/v1/**',async route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.endsWith('/personnel/access'))return route.fulfill({json:{canManage:true,configured:true}});
-  if(path.endsWith('/personnel/unlock')){const body=route.request().postDataJSON();return route.fulfill(body.pin==='1234'?{json:{unlockToken:'fixture-only-unlock'}}:{status:403,json:{error:'PIN falsch'}});}
+  if(path.endsWith('/personnel/unlock')){const body=route.request().postDataJSON();return route.fulfill(body.pin==='1234'?{json:{unlockToken:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',expiresAt:new Date(Date.now()+8*60*60*1000).toISOString()}}:{status:403,json:{error:'PIN falsch'}});}
   if(path.endsWith('/pos/terminal-ready'))return route.fulfill({json:{ready:false}});
   if(path.endsWith('/orders/checkout')){const body=route.request().postDataJSON();checkoutCalls++;checkoutAmount=body.payments[0].amountCents;return route.fulfill({json:{id:'fixture-order',requestKey:body.requestKey,restaurantId:body.restaurantId,status:'paid',receiptNumber:'BN-FIXTURE',totalCents:checkoutAmount}});}
   if(path.endsWith('/deposit/rules')){
@@ -82,18 +82,18 @@ assert.equal(await sheet.evaluate(e=>getComputedStyle(e).fontSize),'13px');asser
  await page.locator('#products>div').first().locator('summary').click();
  await page.locator('[data-deposit-product]').first().click();
  await page.locator('dialog [data-enabled]').check();await page.locator('dialog [data-amount]').fill('0,15');await page.locator('dialog [data-tax]').selectOption('0');
- await page.locator('dialog>form>button[type=submit]').click();await page.locator('dialog.bn-drink-deposit').waitFor({state:'detached'});assert.equal(depositWrites,1);assert.equal(await page.locator('.personnel-overlay').count(),0);await page.evaluate(()=>manageProductDeposit('p0'));await page.evaluate(()=>{window.fixtureSettingsGate=ensurePersonnelAccess()});
+ await page.locator('dialog>form>button[type=submit]').click();await page.locator('dialog.bn-drink-deposit').waitFor({state:'detached'});const grant=await page.evaluate(()=>JSON.parse(localStorage.getItem('bringness-owner-app-grant-v1')||'null'));assert.ok(grant&&/^[a-f0-9]{64}$/.test(grant.unlockToken),'PIN grant stored in localStorage');assert.ok(Date.parse(grant.expiresAt)>Date.now()+7*60*60*1000,'PIN grant expires in about 8 hours');await page.reload();assert.ok(await page.evaluate(()=>localStorage.getItem('bringness-owner-app-grant-v1')),'PIN grant survives reload');assert.equal(depositWrites,1);assert.equal(await page.locator('.personnel-overlay').count(),0);await page.evaluate(()=>manageProductDeposit('p0'));await page.evaluate(()=>{window.fixtureSettingsGate=ensurePersonnelAccess()});
  const gate=page.locator('dialog .personnel-overlay');await gate.locator('input[name=pin]').fill('0000');
  assert(await gate.locator('input[name=pin]').evaluate(e=>document.activeElement===e),'PIN must receive focus inside native modal');
  await gate.locator('[data-close]').click();await gate.waitFor({state:'detached'});
- await page.waitForFunction(()=>!document.querySelector('dialog>form>button[type=submit]').disabled);assert.equal(depositWrites,1);
+ await page.waitForFunction(()=>!document.querySelector('dialog>form>button[type=submit]').disabled);const grant=await page.evaluate(()=>JSON.parse(localStorage.getItem('bringness-owner-app-grant-v1')||'null'));assert.ok(grant&&/^[a-f0-9]{64}$/.test(grant.unlockToken),'PIN grant stored in localStorage');assert.ok(Date.parse(grant.expiresAt)>Date.now()+7*60*60*1000,'PIN grant expires in about 8 hours');await page.reload();assert.ok(await page.evaluate(()=>localStorage.getItem('bringness-owner-app-grant-v1')),'PIN grant survives reload');assert.equal(depositWrites,1);
  await page.evaluate(()=>{window.fixtureSettingsGate=ensurePersonnelAccess()});await gate.locator('input[name=pin]').waitFor();await page.keyboard.press('Escape');await gate.waitFor({state:'detached'});assert(await page.locator('dialog.bn-drink-deposit').isVisible());
  await page.waitForFunction(()=>!document.querySelector('dialog>form>button[type=submit]').disabled);
  await page.evaluate(()=>{window.fixtureSettingsGate=ensurePersonnelAccess()});await gate.locator('input[name=pin]').fill('0000');await gate.locator('form button').click();
- await page.waitForFunction(()=>document.querySelector('.personnel-overlay [data-message]').textContent.includes('PIN falsch'));assert.equal(depositWrites,1);
+ await page.waitForFunction(()=>document.querySelector('.personnel-overlay [data-message]').textContent.includes('PIN falsch'));const grant=await page.evaluate(()=>JSON.parse(localStorage.getItem('bringness-owner-app-grant-v1')||'null'));assert.ok(grant&&/^[a-f0-9]{64}$/.test(grant.unlockToken),'PIN grant stored in localStorage');assert.ok(Date.parse(grant.expiresAt)>Date.now()+7*60*60*1000,'PIN grant expires in about 8 hours');await page.reload();assert.ok(await page.evaluate(()=>localStorage.getItem('bringness-owner-app-grant-v1')),'PIN grant survives reload');assert.equal(depositWrites,1);
  await gate.locator('input[name=pin]').fill('1234');await gate.locator('form button').click();await gate.waitFor({state:'detached'});
  await page.locator('dialog [data-close]').click();await page.locator('dialog.bn-drink-deposit').waitFor({state:'detached'});
- assert.equal(depositWrites,1);assert.equal(savedRule.amountCents,15);assert.equal(savedRule.taxRate,0);
+ const grant=await page.evaluate(()=>JSON.parse(localStorage.getItem('bringness-owner-app-grant-v1')||'null'));assert.ok(grant&&/^[a-f0-9]{64}$/.test(grant.unlockToken),'PIN grant stored in localStorage');assert.ok(Date.parse(grant.expiresAt)>Date.now()+7*60*60*1000,'PIN grant expires in about 8 hours');await page.reload();assert.ok(await page.evaluate(()=>localStorage.getItem('bringness-owner-app-grant-v1')),'PIN grant survives reload');assert.equal(depositWrites,1);assert.equal(savedRule.amountCents,15);assert.equal(savedRule.taxRate,0);
  // Match the owner's basket: 3 x 2.99 plus 3 x .25, separately itemised.
  savedRule.amountCents=25;
  await page.evaluate(()=>manageProductDeposit('p0'));await page.locator('dialog [data-close]').click();await page.locator('dialog').waitFor({state:'detached'});
@@ -112,7 +112,7 @@ assert.equal(await sheet.evaluate(e=>getComputedStyle(e).fontSize),'13px');asser
  await page.locator('dialog.bn-retail-options').waitFor({state:'visible'});
  assert.equal(await page.locator('dialog.bn-retail-options .bn-sale-tools').count(),2);
  await page.locator('dialog.bn-retail-options>button').click();await page.locator('dialog.bn-retail-options').waitFor({state:'detached'});
- assert.match(await page.locator('#total').textContent(),/9,72/);assert.equal(depositWrites,1);
+ assert.match(await page.locator('#total').textContent(),/9,72/);const grant=await page.evaluate(()=>JSON.parse(localStorage.getItem('bringness-owner-app-grant-v1')||'null'));assert.ok(grant&&/^[a-f0-9]{64}$/.test(grant.unlockToken),'PIN grant stored in localStorage');assert.ok(Date.parse(grant.expiresAt)>Date.now()+7*60*60*1000,'PIN grant expires in about 8 hours');await page.reload();assert.ok(await page.evaluate(()=>localStorage.getItem('bringness-owner-app-grant-v1')),'PIN grant survives reload');assert.equal(depositWrites,1);
  await page.addScriptTag({url:'/pos/payment-flow.js'});
  await page.evaluate(()=>{document.getElementById('pay').disabled=true;bnRefreshSaleTotal();});
  assert.equal(await page.locator('#pay').isDisabled(),false,'deposit refresh must restore payment availability');
