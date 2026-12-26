@@ -33,10 +33,10 @@ a.Date.now=()=>now;a.setInterval=fn=>{tick=fn;return 1};a.alert=message=>{throw 
 a.fetch=async(input,init={})=>{
  const path=new URL(input,a.location.href).pathname,headers=new Headers(init.headers);let body={},status=200;
  if(path==='/api/v1/personnel/access'){accessChecks++;body={canManage:true,configured:true};}
- else if(path==='/api/v1/personnel/unlock'){unlocks++;body={unlockToken:'fixture-unlock'};}
+ else if(path==='/api/v1/personnel/unlock'){unlocks++;body={unlockToken:'a'.repeat(64),expiresAt:new Date(now+8*60*60*1000).toISOString()};}
  else if(path==='/api/v1/personnel/lock'){locks++;}
- else if(path==='/api/v1/personnel/release'){assert.equal(headers.get('x-personnel-unlock'),'fixture-unlock');releases++;}
- else if(path.startsWith('/api/v1/displays')){displayHeaders.push(headers.get('x-personnel-unlock'));if(headers.get('x-personnel-unlock')!=='fixture-unlock'){status=403;body={error:'Verwaltungs-PIN erforderlich'};}else body=path.endsWith('/media')?{media:[]}:{displays:[]};}
+ else if(path==='/api/v1/personnel/release'){assert.equal(headers.get('x-personnel-unlock'),'a'.repeat(64));releases++;}
+ else if(path.startsWith('/api/v1/displays')){displayHeaders.push(headers.get('x-personnel-unlock'));if(headers.get('x-personnel-unlock')!=='a'.repeat(64)){status=403;body={error:'Verwaltungs-PIN erforderlich'};}else body=path.endsWith('/media')?{media:[]}:{displays:[]};}
  else if(path==='/api/v1/bootstrap')body={restaurants:[{id:'r',name:'Testbetrieb'}],categories:[],products:[]};
  return {ok:status<400,status,json:async()=>body};
 };
@@ -45,10 +45,10 @@ a.eval(await readFile(new URL('../../apps/web/public/pos/personnel.js',import.me
 a.eval(await readFile(new URL('../../apps/web/public/pos/displays.js',import.meta.url),'utf8'));
 async function authorize(){const opening=a.showModule('einstellungen');await new Promise(r=>setTimeout(r,0));const form=a.document.querySelector('.personnel-dialog form');assert(form);form.querySelector('[name="pin"]').value='123456';await form.onsubmit({preventDefault(){},currentTarget:form});await opening;}
 await authorize();assert.equal(unlocks,1);assert.equal(accessChecks,1);
-await a.showModule('displays');assert(a.document.getElementById('displayForm'),a.document.getElementById('moduleBody').textContent);assert.equal(locks,0);assert.deepEqual(displayHeaders,['fixture-unlock','fixture-unlock']);
+await a.showModule('displays');assert(a.document.getElementById('displayForm'),a.document.getElementById('moduleBody').textContent);assert.equal(locks,0);assert.deepEqual(displayHeaders,['a'.repeat(64),'a'.repeat(64)]);
 await a.showModule('einstellungen');await a.showModule('displays');assert.equal(unlocks,1);assert.equal(accessChecks,1);assert.equal(locks,0);
 // Timeout still expires the administrative workspace and clears editor previews.
-now+=180001;tick();await new Promise(r=>setTimeout(r,0));assert.equal(releases,1);assert.equal(locks,0);assert.equal(a.document.getElementById('displayForm'),null);assert.match(a.document.getElementById('moduleBody').textContent,/abgelaufen/);
+now+=8*60*60*1000+1;tick();await new Promise(r=>setTimeout(r,0));assert.equal(releases,1);assert.equal(locks,0);assert.equal(a.document.getElementById('displayForm'),null);assert.match(a.document.getElementById('moduleBody').textContent,/abgelaufen/);
 await authorize();assert.equal(unlocks,2);await a.showModule('displays');await a.showModule('kasse');await new Promise(r=>setTimeout(r,0));assert.equal(releases,2,'leaving settings and subpages still revokes the exact grant');assert.equal(locks,0,'automatic release must not revoke other app grants');
 const reopening=a.showModule('einstellungen');await new Promise(r=>setTimeout(r,0));assert(a.document.querySelector('.personnel-dialog'));a.document.querySelector('[data-close]').click();await reopening;assert.equal(unlocks,2);a.close();
 console.log('Administrative navigation passed: one PIN unlock survives settings/display/back transitions with real request headers; timeout and workspace exit revoke access and require a new explicit unlock.');
