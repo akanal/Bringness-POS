@@ -67,7 +67,7 @@ assert.equal(await sheet.evaluate(e=>getComputedStyle(e).fontSize),'13px');asser
  await page.route('**/api/v1/**',async route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.endsWith('/personnel/access'))return route.fulfill({json:{canManage:true,configured:true}});
-  if(path.endsWith('/personnel/unlock')){const body=route.request().postDataJSON();return route.fulfill(body.pin==='1234'?{json:{unlockToken:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',expiresAt:new Date(Date.now()+8*60*60*1000).toISOString()}}:{status:403,json:{error:'PIN falsch'}});}
+  if(path.endsWith('/personnel/unlock')){const body=route.request().postDataJSON();return route.fulfill(body.pin==='1234'?{json:{unlockToken:'a'.repeat(64),expiresAt:new Date(Date.now()+8*60*60*1000).toISOString()}}:{status:403,json:{error:'PIN falsch'}});}
   if(path.endsWith('/pos/terminal-ready'))return route.fulfill({json:{ready:false}});
   if(path.endsWith('/orders/checkout')){const body=route.request().postDataJSON();checkoutCalls++;checkoutAmount=body.payments[0].amountCents;return route.fulfill({json:{id:'fixture-order',requestKey:body.requestKey,restaurantId:body.restaurantId,status:'paid',receiptNumber:'BN-FIXTURE',totalCents:checkoutAmount}});}
   if(path.endsWith('/deposit/rules')){
