@@ -1131,7 +1131,7 @@ function renderBasket() {
   finish.classList.toggle('address-needs-login', addressNeedsLogin);
   document.getElementById('basketAddressLoginNotice').hidden = !addressNeedsLogin;
   const testDelivery = foodShop && restaurant.id === orderingTestShopId;
-  finish.textContent = online ? 'Online zahlen' : needsAddress ? (testDelivery ? 'Testbestellung abschließen' : 'Lieferadresse auswählen') : 'Zur Bestellübersicht';
+  finish.textContent = selection.onlinePickup ? 'Online zahlen' : needsAddress ? (testDelivery ? 'Testbestellung abschließen' : 'Lieferadresse auswählen') : 'Zur Bestellübersicht';
   finish.hidden = basket.contains(form);
   finish.disabled = sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && orderingBlocked);
   if (restaurantKey) saveShopBasket();
