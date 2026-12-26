@@ -9,8 +9,8 @@
   const state=document.createElement('p'),notice=document.createElement('p');notice.setAttribute('role','status');
   const check=document.createElement('input');check.type='checkbox';
   const label=document.createElement('label');label.append(check,' Online-Bestellungen mit echter Zahlung über unser Mollie-Händlerkonto freischalten.');
-  const save=document.createElement('button');save.type='button';save.textContent='Online-Zahlung speichern';
-  host.replaceChildren(title,state,label,save,notice);save.disabled=true;
+  const modeSelect=document.createElement('select');modeSelect.innerHTML='<option value="test">Mollie-Testmodus (keine echte Abbuchung)</option><option value="live">Live (echte Zahlung)</option>';const modeLabel=document.createElement('label');modeLabel.append('Zahlungsmodus ',modeSelect);const save=document.createElement('button');save.type='button';save.textContent='Online-Zahlung speichern';
+  host.replaceChildren(title,state,label,modeLabel,save,notice);save.disabled=true;
   void bringnessDeviceSettings(host,restaurantId,session,valid);
   let current,busy=false,merchantReady=false;
   async function request(body){
@@ -18,7 +18,7 @@
     ...(body?{method:'PUT',body:JSON.stringify(body)}:{})});
    const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error),{status:response.status});return result;
   }
-  function show(){check.checked=current.active;state.textContent=current.active?'Online-Zahlung ist für diesen Betrieb freigeschaltet.':'Online-Zahlung ist nicht freigeschaltet.';
+  function show(){check.checked=current.active;modeSelect.value=current.mode==='test'?'test':'live';state.textContent=current.active?'Online-Zahlung ist für diesen Betrieb freigeschaltet.':'Online-Zahlung ist nicht freigeschaltet.';
    save.disabled=!current.active&&(!current.configured||!merchantReady);notice.textContent=current.configured?'Zahlungen gehen direkt an das verbundene Händlerkonto. Bringness-Provision derzeit 0 %.':'Mollie ist serverseitig noch nicht eingerichtet.';}
   async function connectionRequest(body){
    const response=await fetch('/api/v1/pos/delivery/mollie?restaurantId='+encodeURIComponent(restaurantId),{
