@@ -28,11 +28,13 @@ export async function migrateDeliveryCheckout(db){
   WHERE state IN ('creating','uncertain','open','pending','authorized') OR (state='paid' AND NOT commission_recorded)`);
 }
 
+// Quotes predating the mode field were exclusively live; never reinterpret an existing intent using today's settings.
+const paymentMode=q=>q.paymentMode==='test'?'test':'live';
 const fingerprint=input=>createHash('sha256').update(JSON.stringify(input)).digest('hex');
 export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
  async function tx(fn){const db=await pool.connect();try{await db.query('BEGIN');await db.query("SET LOCAL statement_timeout='10s'");const value=await fn(db);await db.query('COMMIT');return value;}catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}}
  async function load(id){if(!deliveryUuid(id))throw deliveryError(400,'Bestellkennung ist ungültig.');return (await pool.query('SELECT * FROM delivery_checkout_intents WHERE id=$1',[id])).rows[0];}
- function view(row){return {intentId:row.id,status:row.state,checkoutUrl:['open','pending','authorized'].includes(row.state)?row.checkout_url:null,orderId:row.pos_order_id,mode:row.quote.mode};}
+ function view(row){return {intentId:row.id,status:row.state,checkoutUrl:['open','pending','authorized'].includes(row.state)?row.checkout_url:null,orderId:row.pos_order_id,mode:row.quote.mode,paymentMode:paymentMode(row.quote)};}
  async function reserve(email,raw){
   const input=deliveryCheckoutInput(raw),hash=fingerprint(input);
   return tx(async db=>{
@@ -53,7 +55,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
    }
    if(await requiresStockWorkflow(db,input.restaurantId))throw deliveryError(409,'Lagerablauf erfordert eine Bestätigung vor Zahlung.');
    const quote=await quoteDeliveryCheckout(db,checked),id=randomUUID();
-   if(quote.mode==='delivery')await freezeConfiguredDeliveryCommission(db,{order:{channel:'bringness-delivery',mode:quote.paymentMode==='test'?'test':'live',fulfilment:'delivery',
+   if(quote.mode==='delivery'&&paymentMode(quote)==='live')await freezeConfiguredDeliveryCommission(db,{order:{channel:'bringness-delivery',mode:'live',fulfilment:'delivery',
     orderId:id,restaurantId:input.restaurantId,goodsNetCents:quote.goodsNetCents},method:'online',paymentReference:'intent:'+id});
    const row=(await db.query(`INSERT INTO delivery_checkout_intents(id,restaurant_id,company_id,customer_email,request_id,fingerprint,quote,state,next_check_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,'creating',clock_timestamp()+interval '1 minute') RETURNING *`,[id,input.restaurantId,quote.companyId,email,input.requestId,hash,quote])).rows[0];
@@ -68,10 +70,10 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
   if(operation==='create'){
    if(await requiresStockWorkflow(pool,row.restaurant_id))throw Error('LIVE_ORDER_NOT_APPROVED');
    const release=(await pool.query('SELECT * FROM delivery_online_release WHERE restaurant_id=$1 AND company_id=$2 AND active',[row.restaurant_id,row.company_id])).rows[0];
-   if(!release||release.connection_id!==q.connectionId||release.merchant_id!==q.merchantId||release.profile_id!==q.profileId)throw deliveryError(409,'Online-Zahlung wurde zwischenzeitlich deaktiviert.');
+   if(!release||release.connection_id!==q.connectionId||release.merchant_id!==q.merchantId||release.profile_id!==q.profileId||paymentMode(q)!==(release.mode??'live'))throw Error('LIVE_ORDER_NOT_APPROVED');
   }
   return {id:row.id,intentId:row.id,companyId:row.company_id,restaurantId:row.restaurant_id,
-   connectionId:q.connectionId,merchantId:q.merchantId,profileId:q.profileId,mode:q.paymentMode==='test'?'test':'live',liveApproved:true,
+   connectionId:q.connectionId,merchantId:q.merchantId,profileId:q.profileId,mode:paymentMode(q),liveApproved:true,
    state:row.state,providerPaymentId:row.provider_payment_id,amountCents:q.totalCents,currency:'EUR',postcode:q.postcode,fulfilment:q.mode};
  }
  async function uncertain(id){await pool.query("UPDATE delivery_checkout_intents SET state='uncertain',next_check_at=clock_timestamp()+interval '30 seconds' WHERE id=$1 AND state='creating' AND provider_payment_id IS NULL",[id]);}
@@ -80,11 +82,12 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
    const row=(await db.query('SELECT * FROM delivery_checkout_intents WHERE id=$1 FOR UPDATE',[id])).rows[0];
    if(!row)throw deliveryError(404,'Bestellung nicht gefunden.');
    const q=row.quote;
-   if(!paymentId(proof?.paymentId)||proof.mode!=='live'||proof.merchantId!==q.merchantId||proof.currency!=='EUR'||proof.amountCents!==q.totalCents||
+   const testPayment=paymentMode(q)==='test';
+   if(!paymentId(proof?.paymentId)||proof.mode!==paymentMode(q)||proof.merchantId!==q.merchantId||proof.currency!=='EUR'||proof.amountCents!==q.totalCents||
     !['open','pending','authorized','paid','failed','expired','canceled'].includes(proof.status)||
     (row.provider_payment_id&&proof.paymentId!==row.provider_payment_id)||
     (proof.checkoutUrl!==null&&!safeCheckoutUrl(proof.checkoutUrl)))throw deliveryError(409,'Zahlungsnachweis stimmt nicht mit der Bestellung überein.');
-   if(proof.adjustments&&row.pos_order_id&&['paid','review'].includes(row.state)){
+   if(!testPayment&&proof.adjustments&&row.pos_order_id&&['paid','review'].includes(row.state)){
     if(proof.status!=='paid'||proof.paidVerified!==true)throw Error('LIVE_PAYMENT_MISMATCH');
     const receipt=(await db.query('SELECT id FROM receipts WHERE order_id=$1',[row.pos_order_id])).rows[0];
     if(!receipt)throw Error('LIVE_PAYMENT_MISMATCH');
@@ -100,20 +103,23 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
    if(proof.status==='paid'){
     if(!proof.paidVerified||typeof proof.paidAt!=='string'||!Number.isFinite(Date.parse(proof.paidAt)))throw deliveryError(409,'Zahlungsbestätigung ist unvollständig.');
     if(row.pos_order_id)throw deliveryError(409,'Bestellung muss abgeglichen werden.');
-    await db.query("SELECT set_config('bringness.deposit_checkout','yes',true)");
+    // A verified Mollie sandbox payment is visible in the existing POS test-order flow,
+    // but is not a real paid sale, receipt, deposit liability, commission or driver instruction.
+    if(!testPayment)await db.query("SELECT set_config('bringness.deposit_checkout','yes',true)");
     await db.query(`INSERT INTO orders(id,restaurant_id,source,status,total_cents,guest_request_id,qr_service_mode,guest_email,closed_at)
-     VALUES($1,$2,'shop_delivery_live','paid',$3,$4,$5,$6,$7)`,[id,row.restaurant_id,q.totalCents,row.request_id,q.mode==='pickup'?'pickup':'restaurant',row.customer_email,proof.paidAt]);
-    if(row.collection_driver_id&&q.mode==='delivery'&&process.env.BRINGNESS_DRIVER_ACCESS_ENABLED==='true'){
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[id,row.restaurant_id,testPayment?'shop_pickup_test':'shop_delivery_live',testPayment?'test_paid':'paid',q.totalCents,row.request_id,q.mode==='pickup'?'pickup':'restaurant',row.customer_email,testPayment?null:proof.paidAt]);
+    if(!testPayment&&row.collection_driver_id&&q.mode==='delivery'&&process.env.BRINGNESS_DRIVER_ACCESS_ENABLED==='true'){
      await db.query(`INSERT INTO driver_assignments(order_id,driver_id)
       SELECT $1,id FROM driver_accounts WHERE id=$2 AND restaurant_id=$3 AND active`,[id,row.collection_driver_id,row.restaurant_id]);
     }
     for(const i of q.items)await db.query(`INSERT INTO order_items(order_id,product_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity)
      VALUES($1,$2,$3,$4,$5,$6)`,[id,i.productId,i.name,i.unitCents,i.taxRate,i.qty]);
     for(const d of q.deposits){
-     await db.query('INSERT INTO pos_deposit_lines(order_id,product_id,label,unit_cents,tax_rate,quantity) VALUES($1,$2,$3,$4,$5,$6)',[id,d.productId,d.label,d.unitCents,d.taxRate,d.qty]);
+     if(!testPayment)await db.query('INSERT INTO pos_deposit_lines(order_id,product_id,label,unit_cents,tax_rate,quantity) VALUES($1,$2,$3,$4,$5,$6)',[id,d.productId,d.label,d.unitCents,d.taxRate,d.qty]);
      await db.query('INSERT INTO order_items(order_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity) VALUES($1,$2,$3,$4,$5)',[id,'Pfand: '+d.label,d.unitCents,d.taxRate,d.qty]);
     }
     if(q.feeCents)await db.query('INSERT INTO order_items(order_id,product_name_snapshot,unit_price_cents,tax_rate_snapshot,quantity) VALUES($1,$2,$3,$4,1)',[id,'Liefergebühr',q.feeCents,q.deliveryTaxRate]);
+    if(!testPayment){
     await db.query("INSERT INTO payments(order_id,method,amount_cents) VALUES($1,'mollie',$2)",[id,q.totalCents]);
     const number='BN-'+new Date(proof.paidAt).getUTCFullYear()+'-'+String((await db.query("SELECT nextval('receipt_number_seq') AS n")).rows[0].n).padStart(6,'0');
     await db.query(`INSERT INTO receipts(order_id,receipt_number,merchant_snapshot) SELECT $1,$2,
@@ -122,6 +128,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
      FROM restaurants r JOIN companies c ON c.id=r.company_id LEFT JOIN company_billing_profiles b ON b.company_id=c.id
      WHERE r.id=$3 AND c.id=$4`,[id,number,row.restaurant_id,row.company_id]);
     if(!(await db.query('SELECT 1 FROM receipts WHERE order_id=$1',[id])).rows.length)throw deliveryError(409,'Betrieb wurde geändert. Zahlung bitte abgleichen.');
+    }
     await db.query('INSERT INTO storefront_customer_orders(order_id,email) VALUES($1,$2)',[id,row.customer_email]);
    }
    return (await db.query(`UPDATE delivery_checkout_intents SET provider_payment_id=$2,state=$3,checkout_url=$4,
@@ -131,7 +138,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
  }
  async function commission(row){
   if(row.state!=='paid'||row.commission_recorded)return;
-  if(row.quote.mode==='delivery')await recordDeliveryCommissionEvent(pool,{restaurantId:row.restaurant_id,orderId:row.id,
+  if(row.quote.mode==='delivery'&&paymentMode(row.quote)==='live')await recordDeliveryCommissionEvent(pool,{restaurantId:row.restaurant_id,orderId:row.id,
    event:{id:'paid:'+row.provider_payment_id,kind:'paid',paymentReference:'intent:'+row.id,paidAt:row.paid_at.toISOString()}});
   await pool.query("UPDATE delivery_checkout_intents SET commission_recorded=true WHERE id=$1 AND state='paid'",[row.id]);
  }

@@ -1009,7 +1009,8 @@ if (paymentReturn) {
         }
         showOrderConfirmation(payment.orderId,payment.orderNumber);
         const status = statusLabels[payment.fulfillmentStatus];
-        trackingText.textContent = status ? 'Online bezahlt · ' + status : 'Online bezahlt';
+        const paidLabel=payment.paymentMode==='test'?'Mollie-Testzahlung bezahlt – keine Abbuchung':'Online bezahlt';
+        trackingText.textContent = status ? paidLabel+' · '+status : paidLabel;
         renderOrderProgress(payment.fulfillmentStatus,payment.mode ?? initialMode);
         if (['collected','delivered','cancelled'].includes(payment.fulfillmentStatus)) return;
         trackingTimer = setTimeout(refreshPayment,5000);

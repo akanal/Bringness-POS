@@ -38,7 +38,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
    if(/LIVE_(PAYMENT_MISMATCH|MULTIPLE_PAYMENTS|PAID_TIME_MISSING)/.test(error.message)||error.code==='DELIVERY_PAYMENT_CONFLICT'){
     const db=await pool.connect();try{await db.query('BEGIN');
      await db.query("UPDATE delivery_checkout_intents SET state='review' WHERE id=$1",[id]);
-     await db.query("UPDATE orders SET status='payment_review' WHERE id=$1 AND source='shop_delivery_live' AND status='paid'",[id]);
+     await db.query("UPDATE orders SET status='payment_review' WHERE id=$1 AND ((source='shop_delivery_live' AND status='paid') OR (source='shop_pickup_test' AND status='test_paid'))",[id]);
      await db.query('COMMIT');
     }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
    }
@@ -86,18 +86,18 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
       const own=await db.query('SELECT id FROM restaurants WHERE id=$1 AND company_id=$2',[rid,actor.company_id]);
       if(!own.rows.length)throw deliveryError(404,'Betrieb nicht gefunden.');
       const rows=await db.query(`SELECT o.id,o.status,o.total_cents,o.created_at,o.qr_ready_at,o.pickup_collected_at,
-       i.state payment_status,i.quote->'address' customer_address,i.quote->>'postcode' postcode,i.quote->>'mode' mode,
+       i.state payment_status,coalesce(i.quote->>'paymentMode','live') payment_mode,i.quote->'address' customer_address,i.quote->>'postcode' postcode,i.quote->>'mode' mode,
        (SELECT coalesce(json_agg(json_build_object('name',oi.product_name_snapshot,'quantity',oi.quantity)),'[]'::json) FROM order_items oi WHERE oi.order_id=o.id) items
        FROM orders o JOIN restaurants r ON r.id=o.restaurant_id AND r.company_id=$2
        JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=r.company_id
-       WHERE o.restaurant_id=$1 AND o.source='shop_delivery_live' ORDER BY o.created_at DESC,o.id DESC LIMIT 200`,[rid,actor.company_id]);
+       WHERE o.restaurant_id=$1 AND (o.source='shop_delivery_live' OR (o.source='shop_pickup_test' AND i.quote->>'paymentMode'='test')) ORDER BY o.created_at DESC,o.id DESC LIMIT 200`,[rid,actor.company_id]);
       await db.query('COMMIT');return send(200,{orders:rows.rows});
      }
      if(details){
       const intent=(await db.query(`SELECT i.quote,i.state,i.adjustment FROM delivery_checkout_intents i
        JOIN restaurants r ON r.id=i.restaurant_id AND r.company_id=i.company_id WHERE i.pos_order_id=$1 AND i.company_id=$2`,[details[1],actor.company_id])).rows[0];
       if(!intent)throw deliveryError(404,'Bestellung nicht gefunden.');
-      await db.query('COMMIT');return send(200,{address:intent.quote.address,postcode:intent.quote.postcode,mode:intent.quote.mode,paymentStatus:intent.state,...(intent.adjustment?{adjustment:intent.adjustment}:{})});
+      await db.query('COMMIT');return send(200,{address:intent.quote.address,postcode:intent.quote.postcode,mode:intent.quote.mode,paymentMode:intent.quote.paymentMode??'live',paymentStatus:intent.state,...(intent.adjustment?{adjustment:intent.adjustment}:{})});
      }
      const row=(await db.query(`SELECT o.id,o.qr_ready_at,o.pickup_collected_at FROM orders o
       JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=$2

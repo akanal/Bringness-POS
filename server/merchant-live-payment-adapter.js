@@ -18,7 +18,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
  async function orderFor(orderId,operation){
   if(!uuid(orderId))fail('LIVE_ORDER_INVALID');
   const o=await loadApprovedOrder(orderId,operation);
-  if(o?.id!==orderId||!['live','test'].includes(o.mode)||o.liveApproved!==true||!uuid(o.companyId)||!uuid(o.intentId)||!uuid(o.connectionId)||
+  if(o?.id!==orderId||!['live','test'].includes(o.mode)||(!delivery&&o.mode!=='live')||o.liveApproved!==true||!uuid(o.companyId)||!uuid(o.intentId)||!uuid(o.connectionId)||
     !Number.isSafeInteger(o.amountCents)||o.amountCents<=0||o.currency!=='EUR'||!/^org_[A-Za-z0-9]{1,100}$/.test(o.merchantId||'')||
     !/^pfl_[A-Za-z0-9]{1,100}$/.test(o.profileId||''))fail('LIVE_ORDER_NOT_APPROVED');
   return Object.freeze({...o});
@@ -74,7 +74,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
   },
   async refund(orderId,command,fresh){
    const o=await orderFor(orderId,'read');
-   if(!delivery||!['paid','review'].includes(o.state)||!paymentId(o.providerPaymentId)||o.providerPaymentId!==command.provider_id)fail('LIVE_PAYMENT_MISMATCH');
+   if(!delivery||o.mode!=='live'||!['paid','review'].includes(o.state)||!paymentId(o.providerPaymentId)||o.providerPaymentId!==command.provider_id)fail('LIVE_PAYMENT_MISMATCH');
    return using(o,'read',async request=>{
     const raw=await request('payments/'+o.providerPaymentId+'?testmode='+(o.mode==='test'));
     if(!proof(raw,o,o.providerPaymentId,true).paidVerified)fail('LIVE_PAYMENT_MISMATCH');
@@ -86,7 +86,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    if(!paymentId(o.providerPaymentId))fail('LIVE_PAYMENT_ID_REQUIRED');
    return using(o,'read',async request=>{
     const raw=await request('payments/'+o.providerPaymentId+'?testmode='+(o.mode==='test'));
-    const posted=delivery&&['paid','review'].includes(o.state);
+    const posted=delivery&&o.mode==='live'&&['paid','review'].includes(o.state);
     const result=proof(raw,o,o.providerPaymentId,posted);
     if(posted){
      if(!result.paidVerified)fail('LIVE_PAYMENT_MISMATCH');

@@ -70,3 +70,20 @@ test('delivery refund binds the live merchant, payment and immutable request bef
  assert.equal(post.body.amount.value,'10.00');
  assert.equal(post.body.testmode,false);
 });
+
+test('delivery test mode explicitly creates sandbox payment, skips live onboarding and reads sandbox only',async()=>{
+ const f=setup(true);f.order.mode='test';f.change({onboarding:false,rawMode:'test'});
+ const p=await f.adapter.createPayment(f.order.id);
+ assert.equal(p.mode,'test');assert.equal(p.status,'open');assert.match(p.checkoutUrl,/checkout.mollie.com/);
+ const post=f.calls.find(c=>c.method==='POST');
+ assert.equal(post.body.testmode,true);assert.equal(f.calls.some(c=>c.path==='/v2/onboarding/me'),false);
+ f.order.providerPaymentId=p.paymentId;f.order.state='open';f.change({status:'paid'});
+ assert.equal((await f.adapter.readPayment(f.order.id)).paidVerified,true);
+ assert.equal(f.calls.at(-1).query,'?testmode=true');
+ f.order.state='paid';await f.adapter.readPayment(f.order.id);
+ assert.equal(f.calls.at(-1).query,'?testmode=true');
+ assert.equal(f.calls.some(c=>c.path.endsWith('/refunds')),false);
+ f.change({rawMode:'live'});await assert.rejects(f.adapter.readPayment(f.order.id),/LIVE_PAYMENT_MISMATCH/);
+ const nonDelivery=setup();nonDelivery.order.mode='test';nonDelivery.change({rawMode:'test'});
+ await assert.rejects(nonDelivery.adapter.createPayment(nonDelivery.order.id),/LIVE_ORDER_NOT_APPROVED/);
+});
