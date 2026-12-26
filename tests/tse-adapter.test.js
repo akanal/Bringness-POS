@@ -1,7 +1,6 @@
-'use strict';
-const test=require('node:test');
-const assert=require('node:assert/strict');
-const {createTseAdapter,signReceiptOrMarkUnsigned,receiptLabelFor,TSE_ADAPTER_METHODS}=require('../server/tse-adapter');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createTseAdapter,signReceiptOrMarkUnsigned,receiptLabelFor,TSE_ADAPTER_METHODS} from '../server/tse-adapter.js';
 function fakeAdapter(seen){return{async status(){return{connected:true,certified:true,status:'connected'};},async start(i){seen.push(['start',i.restaurantId]);return{};},async finish(i){seen.push(['finish',i.restaurantId]);return{signature:'sig'};},async export(i){seen.push(['export',i.restaurantId]);return{};}};}
 test('Default not_configured, Checkout moeglich, Export verweigert',async()=>{const a=createTseAdapter({});for(const m of TSE_ADAPTER_METHODS)assert.equal(typeof a[m],'function');const s=await a.status();assert.equal(s.status,'not_configured');assert.equal(s.code,'TSE_NOT_CONFIGURED');assert.equal(s.certified,false);await assert.rejects(()=>a.export({}),{code:'TSE_NOT_CONFIGURED'});const r=await signReceiptOrMarkUnsigned(a,{total:1});assert.deepEqual({signed:r.signed,label:r.receiptLabel,code:r.code},{signed:false,label:'Nicht TSE-signiert',code:'TSE_NOT_CONFIGURED'});});
 test('Feature-Flag je Betrieb aus schlaegt Provider',async()=>{const seen=[];const a=createTseAdapter({restaurantId:'r1',device:{provider:'swissbit',certified:true,enabled:false},adapters:{swissbit:fakeAdapter(seen)}});assert.equal((await a.status()).status,'not_configured');assert.deepEqual(seen,[]);});
