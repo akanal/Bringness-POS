@@ -97,7 +97,7 @@
    if(busy||!valid())return;busy=true;save.disabled=check.disabled=true;
    try{
     if(!window.ensurePersonnelAccess||!await window.ensurePersonnelAccess()||!valid()){notice.textContent='Zum Speichern ist die Verwaltungs-PIN erforderlich.';return;}
-    current=await request({active:check.checked,revision:current.revision,confirm:true});if(!valid())return;show();notice.textContent='Einstellung gespeichert.';
+    current=await request({active:check.checked,revision:current.revision,confirm:true,mode:modeSelect.value});if(!valid())return;show();notice.textContent='Einstellung gespeichert.';
    }catch(error){if(!valid())return;notice.textContent=error.message;
     if(error.status===409){try{current=await request();if(valid()){const message=notice.textContent;show();notice.textContent=message;}}catch{}}
    }finally{busy=false;if(valid()){save.disabled=!current.active&&(!current.configured||!merchantReady);check.disabled=false;}}
