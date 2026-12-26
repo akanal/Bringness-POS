@@ -169,7 +169,7 @@ const handleOnlineRegisters=createOnlineRegisters(platformGatewayPool);
 const handlePosDiagnosticReports=createPosDiagnosticReports(platformGatewayPool,{publicOrigin:process.env.PUBLIC_BASE_URL||'https://bringness.de'});
 const handleDeliveryAccounting=createDeliveryAccounting(platformGatewayPool);
 const handlePosMarketplaces=createPosMarketplaces(platformGatewayPool);
-const handlePosSetup=createPosSetup(platformGatewayPool,{fiscalStatus:readFiscalSetupStatus});
+const handlePosSetup=createPosSetup(platformGatewayPool,{fiscalStatus:async(...args)=>{try{return await readFiscalSetupStatus(...args);}catch{return{connection:'not_connected',status:'not_configured',code:'TSE_NOT_CONFIGURED',message:'Keine zertifizierte TSE angeschlossen',receiptLabel:'Nicht TSE-signiert',salesSigningActive:false};}}});
 const handlePlaceTerminology=createPlaceTerminology(platformGatewayPool);
 const handleMenuImport=createMenuImport(platformGatewayPool);
 const handlePackageAccess=createPackageAccess(platformGatewayPool);
