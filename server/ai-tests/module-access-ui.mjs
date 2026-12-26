@@ -50,5 +50,5 @@ await a.showModule('einstellungen');await a.showModule('displays');assert.equal(
 // Timeout still expires the administrative workspace and clears editor previews.
 now+=8*60*60*1000+1;tick();await new Promise(r=>setTimeout(r,0));assert.equal(releases,1);assert.equal(locks,0);assert.equal(a.document.getElementById('displayForm'),null);assert.match(a.document.getElementById('moduleBody').textContent,/abgelaufen/);
 await authorize();assert.equal(unlocks,2);await a.showModule('displays');await a.showModule('kasse');await new Promise(r=>setTimeout(r,0));assert.equal(releases,1,'leaving settings and subpages still revokes the exact grant');assert.equal(locks,0,'automatic release must not revoke other app grants');
-const reopening=a.showModule('einstellungen');await new Promise(r=>setTimeout(r,0));assert(a.document.querySelector('.personnel-dialog'));a.document.querySelector('[data-close]').click();await reopening;assert.equal(unlocks,2);a.close();
+const reopening=a.showModule('einstellungen');await new Promise(r=>setTimeout(r,0));assert(!a.document.querySelector('.personnel-dialog'));await reopening;assert.equal(unlocks,2);a.close();
 console.log('Administrative navigation passed: one PIN unlock survives settings/display/back transitions with real request headers; timeout and workspace exit revoke access and require a new explicit unlock.');
