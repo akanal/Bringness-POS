@@ -1,0 +1,38 @@
+name: Uptime check
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  uptime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: POS erreichbar pruefen
+        id: check
+        run: |
+          code=$(curl -sS -o /tmp/pos.html -w '%{http_code}' --max-time 20 https://bringness.de/pos/ || echo 000)
+          echo "HTTP $code"
+          if [ "$code" != "200" ] || ! grep -qi "Bringness" /tmp/pos.html; then
+            echo "down=true" >> "$GITHUB_OUTPUT"
+            echo "code=$code" >> "$GITHUB_OUTPUT"
+          else
+            echo "down=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Alarm-Issue oeffnen
+        if: steps.check.outputs.down == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title='ALARM: Bringness POS nicht erreichbar'
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$title in:title" --json number --jq 'length')
+          if [ "$existing" = "0" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "Uptime-Check fehlgeschlagen: https://bringness.de/pos/ HTTP ${{ steps.check.outputs.code }}. Bitte Server, Caddy und Datenbank pruefen. Keine Zugangsdaten in dieses Issue schreiben."
+          fi
+          exit 1
