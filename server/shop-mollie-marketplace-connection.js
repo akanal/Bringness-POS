@@ -6,7 +6,7 @@ import {mollieFetch} from './mollie-request.js';
 
 const fail=code=>{throw shopError(code);};
 const hash=s=>createHash('sha256').update(s).digest('hex');
-const scopes='organizations.read profiles.read payments.read payments.write';
+const scopes='organizations.read profiles.read payments.read payments.write onboarding.read';
 const cookiePattern=/^[a-f0-9]{64}$/;
 const profilePattern=/^pfl_[A-Za-z0-9]{1,100}$/;
 const tokenValid=s=>typeof s==='string'&&s.length>=10&&s.length<=4096&&!/\s/.test(s)&&!/^(test|live)_/.test(s);
