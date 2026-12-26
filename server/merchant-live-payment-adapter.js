@@ -47,7 +47,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    invoked=true;
    const request=async(path,body,key)=>{
     const response=await mollieFetch('https://api.mollie.com/v2/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json',...(body?{'Content-Type':'application/json','Idempotency-Key':key}:{})},...(body?{body:JSON.stringify(body)}:{})},fetcher);
-    if(!response.ok)fail('LIVE_PROVIDER_UNCERTAIN');
+    if(!response.ok){const d=await response.json().catch(()=>null);const e=new Error('LIVE_PROVIDER_UNCERTAIN');e.providerStatus=response.status;e.providerDetail=String(d?.detail||d?.title||'').slice(0,300);console.error('BRG-PAY-03 Mollie',path,response.status,e.providerDetail);throw e;}
     return response.json();
    };
    const org=await request('organizations/me');
