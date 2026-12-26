@@ -1,5 +1,2 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-const personnel=readFileSync(new URL("../apps/web/public/pos/personnel.js",import.meta.url),"utf8");
-const saveTaste=readFileSync(new URL("../apps/web/public/pos/save-taste.js",import.meta.url),"utf8");
+import test from "node:test";import assert from "node:assert/strict";import fs from "node:fs";const personnel=fs.readFileSync(new URL("../apps/web/public/pos/personnel.js",import.meta.url),"utf8");const saveTaste=fs.readFileSync(new URL("../apps/web/public/pos/save-taste.js",import.meta.url),"utf8");
+test("PIN-Freigabe wird auch im Browser gespeichert",()=>{assert.match(personnel,/function rememberGrant\(j,session,app=true\)/);});test("PIN-Freigabe wird nach Reload auch im Browser wiederhergestellt",()=>{assert.match(personnel,/try\{if\(await restoreAppGrant\(session\)\)return true;\}catch\(e\)\{\}if\(installedOwnerApp/);});test("Mollie-Testverbindung Karte vorhanden",()=>{assert.match(saveTaste,/Mollie-Testverbindung/);});
