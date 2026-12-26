@@ -76,7 +76,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    const o=await orderFor(orderId,'read');
    if(!delivery||!['paid','review'].includes(o.state)||!paymentId(o.providerPaymentId)||o.providerPaymentId!==command.provider_id)fail('LIVE_PAYMENT_MISMATCH');
    return using(o,'read',async request=>{
-    const raw=await request('payments/'+o.providerPaymentId+'?testmode='+(o.mode==='test')');
+    const raw=await request('payments/'+o.providerPaymentId+'?testmode='+(o.mode==='test'));
     if(!proof(raw,o,o.providerPaymentId,true).paidVerified)fail('LIVE_PAYMENT_MISMATCH');
     return providerRefund(request,raw,command,fresh,true);
    });
@@ -85,7 +85,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    const o=await orderFor(orderId,'read');
    if(!paymentId(o.providerPaymentId))fail('LIVE_PAYMENT_ID_REQUIRED');
    return using(o,'read',async request=>{
-    const raw=await request('payments/'+o.providerPaymentId+'?testmode='+(o.mode==='test')');
+    const raw=await request('payments/'+o.providerPaymentId+'?testmode='+(o.mode==='test'));
     const posted=delivery&&['paid','review'].includes(o.state);
     const result=proof(raw,o,o.providerPaymentId,posted);
     if(posted){
