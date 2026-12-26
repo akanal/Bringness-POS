@@ -54,7 +54,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    if(org?.id!==o.merchantId)fail('LIVE_MERCHANT_CHANGED');
    if(operation==='create'){
     const profile=await request('profiles/'+o.profileId),onboarding=o.mode==='live'?await request('onboarding/me'):null;
-    if(profile?.id!==o.profileId||(o.mode==='live'&&(profile.status!=='verified'||onboarding?.resource!=='onboarding'||(o.mode==='live'&&onboarding.canReceivePayments!==true)))fail('LIVE_PROVIDER_NOT_READY');
+    if(profile?.id!==o.profileId||(o.mode==='live'&&(profile.status!=='verified'||onboarding?.resource!=='onboarding'||(o.mode==='live'&&onboarding.canReceivePayments!==true))))fail('LIVE_PROVIDER_NOT_READY');
    }
    await binding(o);return fn(request);
   });
