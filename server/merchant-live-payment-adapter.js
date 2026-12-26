@@ -36,7 +36,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
   const checkoutUrl=['open','pending','authorized'].includes(raw.status)?raw._links?.checkout?.href:null;
   if(checkoutUrl!==null&&!safeCheckoutUrl(checkoutUrl))fail('LIVE_CHECKOUT_INVALID');
   if(raw.status==='paid'&&(typeof raw.paidAt!=='string'||!Number.isFinite(Date.parse(raw.paidAt))))fail('LIVE_PAID_TIME_MISSING');
-  return {paymentId:raw.id,status:raw.status,mode:'live',merchantId:o.merchantId,amountCents:o.amountCents,currency:'EUR',checkoutUrl,
+  return {paymentId:raw.id,status:raw.status,mode:o.mode,merchantId:o.merchantId,amountCents:o.amountCents,currency:'EUR',checkoutUrl,
    ...(raw.status==='paid'?{paidAt:new Date(raw.paidAt).toISOString()}:{}),
    paidVerified:raw.status==='paid',payoutVerified:false};
  }
@@ -54,7 +54,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    if(org?.id!==o.merchantId)fail('LIVE_MERCHANT_CHANGED');
    if(operation==='create'){
     const profile=await request('profiles/'+o.profileId),onboarding=await request('onboarding/me');
-    if(profile?.id!==o.profileId||profile.status!=='verified'||onboarding?.resource!=='onboarding'||onboarding.canReceivePayments!==true)fail('LIVE_PROVIDER_NOT_READY');
+    if(profile?.id!==o.profileId||profile.status!=='verified'||onboarding?.resource!=='onboarding'||(o.mode==='live'&&onboarding.canReceivePayments!==true))fail('LIVE_PROVIDER_NOT_READY');
    }
    await binding(o);return fn(request);
   });
@@ -76,7 +76,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    const o=await orderFor(orderId,'read');
    if(!delivery||!['paid','review'].includes(o.state)||!paymentId(o.providerPaymentId)||o.providerPaymentId!==command.provider_id)fail('LIVE_PAYMENT_MISMATCH');
    return using(o,'read',async request=>{
-    const raw=await request('payments/'+o.providerPaymentId+'?testmode=${o.mode==='test'}');
+    const raw=await request('payments/'+o.providerPaymentId+'?testmode='+(o.mode==='test')');
     if(!proof(raw,o,o.providerPaymentId,true).paidVerified)fail('LIVE_PAYMENT_MISMATCH');
     return providerRefund(request,raw,command,fresh,true);
    });
@@ -85,7 +85,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    const o=await orderFor(orderId,'read');
    if(!paymentId(o.providerPaymentId))fail('LIVE_PAYMENT_ID_REQUIRED');
    return using(o,'read',async request=>{
-    const raw=await request('payments/'+o.providerPaymentId+'?testmode=${o.mode==='test'}');
+    const raw=await request('payments/'+o.providerPaymentId+'?testmode='+(o.mode==='test')');
     const posted=delivery&&['paid','review'].includes(o.state);
     const result=proof(raw,o,o.providerPaymentId,posted);
     if(posted){
@@ -103,7 +103,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    return using(o,'read',async request=>{
     let from;const matches=new Map();
     for(let page=0;page<4;page++){
-     const params=new URLSearchParams({profileId:o.profileId,testmode:'false',limit:'250',...(from?{from}: {})});
+     const params=new URLSearchParams({profileId:o.profileId,testmode:String(o.mode==='test'),limit:'250',...(from?{from}: {})});
      const result=await request('payments?'+params),payments=result?._embedded?.payments;
      if(!Array.isArray(payments))fail('LIVE_RECOVERY_UNCERTAIN');
      for(const raw of payments)if(raw.metadata?.bringnessIntentId===o.intentId)matches.set(raw.id,proof(raw,o));
