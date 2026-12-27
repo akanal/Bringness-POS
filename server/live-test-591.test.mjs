@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";import fs from "node:fs";
+const read=p=>fs.readFileSync(new URL("../"+p,import.meta.url),"utf8");
+test("live-test 591 regressions",()=>{const shop=read("apps/web/public/bestellen/preview.js");assert.ok(shop.includes("isTestShopName(shop.name)"));assert.ok(shop.includes("shopBasketPostcode"));assert.ok(shop.includes("pc.onchange"));assert.ok(read("apps/web/public/pos/app.js").includes("Lieferbereit"));const d=read("apps/web/public/pos/delivery-orders.js");assert.ok(d.includes("Testbeleg erzeugen"));assert.ok(d.includes("nicht fiskalisch"));assert.ok(read("apps/web/public/pos/index.html").includes("POS konnte nicht geladen werden"));});

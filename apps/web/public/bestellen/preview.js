@@ -118,7 +118,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     form.dataset.requireDeliveryAddress = String(needsAddress);
     if (needsAddress) form.querySelector('.search-row > button').textContent = 'Lieferadresse prüfen';
     document.querySelector('.shop-checkout-note').textContent = needsAddress ? (category === 'mode' ? 'Du kannst Artikel sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.') : checkout.onlinePickup ? 'Online-Bestellung: Zahlung direkt über den Anbieter des Shops.' : checkout.basketPreview ? 'Online zahlen: BRG-PAY-01 – Online-Zahlung für diesen Betrieb noch nicht eingerichtet. Warenkorb-Vorschau; Zahlung vor Ort ist erst möglich, wenn der Betrieb Bestellungen annimmt.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
-    document.getElementById('shopBasketPostcode').textContent = postcode;
+    const pc=document.getElementById('shopBasketPostcode');if(pc){pc.value=postcode;pc.onchange=()=>{const v=pc.value.trim();if(v.length===5){const u=new URL(location.href);u.searchParams.set('postcode',v);location.href=u.toString();}else{pc.setCustomValidity('Bitte 5-stellige PLZ eingeben.');pc.reportValidity();}};}
     renderBasket();
     const cover = document.getElementById('storefrontCover');
     const coverSource = profile.cover || (restaurant.name === samples[0].name || demo || (location.hostname === 'sandbox-bestellen.bringness.de' &&
@@ -1538,7 +1538,7 @@ async function search() {
       matches = restaurantKey ? shops : [...shops, ...testShops.filter(() => demo && !shops.some(real => isTestShopName(real.name)))];
     }
     if (!restaurantKey && delivery && !demo && !matches.some(shop => shop.delivery || shop.requiresDeliveryAddress)) {
-      const pickupShops = matches.filter(shop => shop.pickup === true);
+      const pickupShops = matches.filter(shop => shop.pickup === true || isTestShopName(shop.name));
       if (pickupShops.length) {
         matches = pickupShops;
         mode = 'pickup';
@@ -1557,8 +1557,8 @@ async function search() {
     }
     const selected = matches.find(shop => String(shop.id) === restaurantKey || (testAlias && isTestShopName(shop.name)));
     const wrongMode = selected && (delivery
-      ? selected.delivery === false && !selected.requiresDeliveryAddress && selected.pickup
-      : selected.pickup === false && (selected.delivery || selected.requiresDeliveryAddress));
+      ? selected.delivery === false && !selected.requiresDeliveryAddress && (selected.pickup || isTestShopName(selected.name))
+      : (selected.pickup || isTestShopName(selected.name)) === false && (selected.delivery || selected.requiresDeliveryAddress));
     const missingShop = !matches.length || matches[0] === testAlias || wrongMode;
     if (restaurantKey && missingShop && !modeDemo) {
       const alternate = delivery ? 'pickup' : 'delivery';
@@ -2141,7 +2141,7 @@ function setupStorefrontUI() {
     link.innerHTML='<svg aria-hidden="true" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7">'+icon+'</svg><span>'+label+'</span>';
     segment.append(link);
   }
-  const postcode=document.createElement('small');postcode.innerHTML='Liefer-/Abhol-PLZ <span id="shopBasketPostcode"></span>';
+  const postcode=document.createElement('small');postcode.innerHTML='Liefer-/Abhol-PLZ <input id="shopBasketPostcode" inputmode="numeric" maxlength="5" aria-label="Liefer-/Abhol-PLZ">';
   mode.append(segment,postcode);
   document.getElementById('basketHeading').after(mode,empty);
   const summary=document.createElement('p');summary.id='shopBasketSummary';summary.hidden=true;document.getElementById('basketTotal').before(summary);
