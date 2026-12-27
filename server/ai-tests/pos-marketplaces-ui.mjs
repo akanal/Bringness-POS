@@ -13,7 +13,7 @@ const button=action=>details.querySelector('[data-marketplace-action='+action+']
 const status=details.querySelector('[role=status]');
 const reply=async(data,ok=true)=>{pending.shift().resolve({ok,status:ok?200:403,json:async()=>data});await tick();};
 const payload=(configured=true,orders=[])=>({restaurantId:rid,channels:[{provider:'amazon',configured,mode:configured?'sandbox':null,orders,moreOrders:false}]});
-assert.equal(requests.length,0,'opening does not call external providers or start an import');
+assert.equal(requests.length,0,'opening does not call external providers or start an import');const etsy=w.document.querySelectorAll('[data-pos-marketplace=etsy] details');assert.equal(etsy.length,1,'Etsy appears exactly once');assert.match(etsy[0].textContent,/vorbereitet, noch nicht verbunden/);assert.match(etsy[0].textContent,/Etsy-API-OAuth-Freigabe von Ahmet\/Yilmaz/);assert.equal(etsy[0].querySelector('[data-marketplace-action]'),null,'Etsy has no fake connection actions');assert.equal(etsy[0].querySelector('a').href,'https://www.etsy.com/your/shops/me/dashboard');
 button('status').click();await tick();await reply(payload(false));
 assert.match(status.textContent,/Noch nicht eingerichtet/);assert.equal(button('check').disabled,true);
 button('status').click();await tick();await reply(payload());
