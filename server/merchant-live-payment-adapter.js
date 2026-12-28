@@ -33,7 +33,8 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
     raw.profileId!==o.profileId||!statuses.has(raw.status)||raw.sequenceType!=='oneoff'||raw.subscriptionId||raw.mandateId||raw.applicationFee||raw.routing||
     raw.metadata?.bringnessOrderId!==o.id||raw.metadata?.bringnessIntentId!==o.intentId||raw.metadata?.bringnessMerchantCompanyId!==o.companyId||
     providerEuroCents(raw.amount)!==o.amountCents||!allowAdjustment&&((raw.amountRefunded&&providerEuroCents(raw.amountRefunded)!==0)||(raw.amountChargedBack&&providerEuroCents(raw.amountChargedBack)!==0)))fail('LIVE_PAYMENT_MISMATCH');
-  const checkoutUrl=['open','pending','authorized'].includes(raw.status)?raw._links?.checkout?.href:null;
+  // Delivery checkout is actionable only while open. A processing/authorized proof needs no redirect URL.
+  const checkoutUrl=(delivery?raw.status==='open':['open','pending','authorized'].includes(raw.status))?raw._links?.checkout?.href:null;
   if(checkoutUrl!==null&&!safeCheckoutUrl(checkoutUrl))fail('LIVE_CHECKOUT_INVALID');
   if(raw.status==='paid'&&(typeof raw.paidAt!=='string'||!Number.isFinite(Date.parse(raw.paidAt))))fail('LIVE_PAID_TIME_MISSING');
   return {paymentId:raw.id,status:raw.status,mode:o.mode,merchantId:o.merchantId,amountCents:o.amountCents,currency:'EUR',checkoutUrl,

@@ -357,6 +357,16 @@ test('driver QR closes on verified payment, transfers once and requires kitchen 
   await f.pool.query("INSERT INTO driver_sessions VALUES($1,$2,now()+interval '10 minutes')",[createHash('sha256').update(sessionToken).digest('hex'),driver]);
   await f.pool.query("UPDATE delivery_checkout_intents SET collection_driver_id=$1 WHERE id=$2",[driver,id]);
   assert.equal((await collectionQR(f.pool,sessionToken,id)).cents,2668);
+  for(const [status,expected] of [['pending','pending'],['open','pending'],['authorized','authorized'],['pending','authorized'],['open','authorized']]){
+   f.changes({status});
+   await f.wake(id);await f.runtime.reconcile(id);
+   const current=await f.runtime.store.status(id,f.email);
+   assert.equal(current.status,expected);
+   assert.equal(current.checkoutUrl,null);
+   assert.equal(current.orderId,null);
+   assert.equal((await f.runtime.store.load(id)).checkout_url,null);
+   await assert.rejects(collectionQR(f.pool,sessionToken,id),{status:409});
+  }
   f.changes({status:'paid'});
   for(let n=0;n<2;n++){await f.wake(id);await f.runtime.reconcile(id)}
   assert.equal(f.creates(),1);
@@ -417,6 +427,15 @@ test('Mollie test delivery at 2 EUR: open redirect, idempotency, webhook and tes
   const retry=await f.call(checkout,{body:{...input,requestId:randomUUID()}});
   assert.equal(retry.status,409);assert.equal(retry.data.resumeIntentId,id);assert.equal(f.creates(),1);
   assert.equal((await f.pool.query('SELECT count(*)::int n FROM orders')).rows[0].n,0);
+  for(const [status,expected] of [['pending','pending'],['open','pending'],['authorized','authorized'],['pending','authorized'],['open','authorized']]){
+   f.changes({status});
+   await f.wake(id);await f.runtime.reconcile(id);
+   const current=await f.runtime.store.status(id,f.email);
+   assert.equal(current.status,expected);
+   assert.equal(current.paymentMode,'test');
+   assert.equal(current.checkoutUrl,null);
+   assert.equal(current.orderId,null);
+  }
   f.changes({status:'paid'});
   const notify=()=>f.call('/api/v1/delivery-portal/payment-notification',{body:'id=tr_'+id.replaceAll('-',''),form:true,customer:false});
   assert.equal((await notify()).status,200);
