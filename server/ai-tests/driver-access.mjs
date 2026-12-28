@@ -35,12 +35,22 @@ try{
  assert.deepEqual(await issue(loginInput),wrong);
  assert.equal(await queueCount(),1);
  assert.deepEqual(await issue(loginInput),wrong);assert.equal(await queueCount(),1);
+ // Simulate a long wait in the mail queue: another request must not replace the queued link.
+ const queuedHash=(await db.query('SELECT login_hash FROM driver_accounts')).rows[0].login_hash;
+ await db.query("UPDATE driver_accounts SET login_expires_at=now()+interval '10 minutes' WHERE id=$1",[invitation.id]);
+ assert.deepEqual(await issue(loginInput),wrong);assert.equal(await queueCount(),1);
+ assert.equal((await db.query('SELECT login_hash FROM driver_accounts')).rows[0].login_hash,queuedHash);
  assert.equal((await db.query('SELECT count(*)::int n FROM driver_sessions')).rows[0].n,0);
  const sent=[];
  const worker=createMailWorker(db,{env:{SMTP_HOST:'synthetic',SMTP_USER:'synthetic',SMTP_PASSWORD:'synthetic',SMTP_FROM:'sender@example.test'},connect:async()=>({sendMail:async m=>{sent.push(m);return {accepted:[m.to]}},close(){}})});
  await worker();
  const lastToken=()=>sent.filter(m=>m.subject.includes('Anmeldelink')).at(-1).text.match(/#login=([a-f0-9]{64})/)[1];
  const firstToken=lastToken();assert.equal((await db.query('SELECT login_hash FROM driver_accounts')).rows[0].login_hash,hash(firstToken));
+ assert.equal(hash(firstToken),queuedHash);
+ const seconds=(await db.query("SELECT extract(epoch from (login_expires_at-now()))::int AS seconds FROM driver_accounts WHERE id=$1",[invitation.id])).rows[0].seconds;
+ assert.ok(seconds>=3540&&seconds<=3600,'full hour remains at SMTP submission');
+ assert.match(sent.filter(m=>m.subject.includes('Anmeldelink')).at(-1).text,/ab Versand 60 Minuten/);
+ assert.deepEqual(await issue(loginInput),wrong);assert.equal(await queueCount(),1);
  await assert.rejects(redeem({kind:'activate',token:firstToken}),{status:400,code:'DRIVER_LINK_EXPIRED'});
  const first=await redeem({kind:'login',token:firstToken});
  assert.equal(first.restaurantId,restaurant);assert.equal(first.driverId,invitation.id);
