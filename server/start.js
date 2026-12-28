@@ -61,7 +61,7 @@ import {createRemoteSupport,migrateRemoteSupport,cleanupRemoteSupport} from './r
 import {handlePlatformAiAssets} from './platform-ai-assets.js';
 import {handleAccountantAccess,migrateAccountantAccess} from './accountant-access.js';
 import {handleOfflineSales,migrateOfflineSales} from './offline-sales.js';
-import {handlePosStockBridge,migratePosStockEvents} from './pos-stock-bridge.js';
+import {handlePosStockBridge,migratePosStockEvents} from './pos-stock-bridge.js';import {handleBringnessAgent} from './bringness-agent.js';
 import {handleLanguageCatalog,ensureLanguageDatabase} from "./language-catalog.js";
 import fs from "node:fs";
 import {handleCenter,migrateCenter} from "./center.js";
@@ -252,7 +252,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handleAdminTeam(req,res)) return;
       if (await handleStaffInvitations(req,res)) return;
       if (await handleDriverHttp(req,res)) return;
-      if (await handleAdminAuditExport(req,res)) return;
+      if (await handleBringnessAgent(req,res)) return;if (await handleAdminAuditExport(req,res)) return;
       if (await handleBillingTerms(req,res)) return;
       if (await handlePlatformAiGateway(req,res)) return;
       if (appMode!=='ai' && await handleDeliveryAccounting(req,res)) return;
