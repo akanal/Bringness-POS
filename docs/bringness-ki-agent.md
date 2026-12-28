@@ -13,7 +13,7 @@ Stand: Grundgeruest, ohne Kosten und ohne Vertrag. Es ist kein externer KI-Diens
 ## Verhalten
 
 - Ueber 35 FAQ-Antworten: Bestellen, Liefergebiet, Lieferzeit, Verspaetung, Status, Mindestbestellwert, Lieferkosten, Oeffnungszeiten, Feiertage, Zahlung, Barzahlung, Gutschein, Tipps, Storno, Aenderung, Abholung, Allergene, vegan, halal, glutenfrei, Reservierung, Beschwerde-Aufnahme, Rechnung, Konto, Passwort, Adresse, kontaktlose Lieferung, Trinkgeld, Restaurant-Hilfe, Speisekarte/Zeiten, Kasse/Drucker-Hilfe, Bestellprobleme, Datenschutz, Telefon, Sprachen. Keine Werbung und kein Verkauf.
-- Telefonmenue: natuerliche Anrede, Taste 1 Betrieb, Taste 2 Kunde (DTMF, zusaetzlich Sprache moeglich). Beschwerden nimmt der Agent zuerst selbst auf. Team-Uebergabe nur wenn noetig: ausdruecklicher Wunsch nach einem Menschen, Erstattung oder doppelte Abbuchung, Gesundheits-/Sicherheitsfall, Rechtliches, oder zweimal hintereinander unverstanden. Beim ersten Unverstaendnis fragt der Agent nach.
+- Telefonmenue: natuerliche Anrede, Taste 1 Kunden (Bestellung, Beschwerde, Lieferproblem), Taste 2 Betriebe (Einrichtung, Verwaltung, Technik). Voice-Stichworte wie Apps, QR, Display, Name, Zeiten und Standort werden erkannt und erklaert. Hilfe zu allen Einstellungen: Name, Oeffnungszeiten, Standort, Display, QR, Apps versenden, Produkte, Zahlung, Personal, Marktplaetze, Geraete, Konto (DTMF, zusaetzlich Sprache moeglich). Beschwerden nimmt der Agent zuerst selbst auf. Team-Uebergabe nur wenn noetig: ausdruecklicher Wunsch nach einem Menschen, Erstattung oder doppelte Abbuchung, Gesundheits-/Sicherheitsfall, Rechtliches, oder zweimal hintereinander unverstanden. Beim ersten Unverstaendnis fragt der Agent nach.
 - Keine erfundenen Preise, Zeiten oder Nummern: Wo Werte restaurantabhaengig sind, verweist die Antwort auf die Restaurantseite.
 - Der Agent stellt sich als digitaler Assistent vor (Transparenz) und fragt nie nach Passwoertern oder Zahlungsdaten.
 
@@ -30,7 +30,7 @@ Es wurde bewusst nichts gebucht, portiert oder weitergeleitet. Drei Wege, sobald
 ```text
 AGENT_WEBHOOK_SECRET=        # gemeinsames Secret fuer Telefon-/WhatsApp-Adapter
 VOICE_WEBHOOK_SECRET=        # alternativ nur Telefon
-AGENT_HANDOVER_NUMBER=       # Team-Nummer fuer die Uebergabe, Format +49...
+AGENT_HANDOVER_NUMBER=       # Team-Nummer fuer die Uebergabe, Format +49... AGENT_MENU_ANNOUNCEMENT=     # Menue-Ansage im System aenderbar (optional) AGENT_MENU_CUSTOMER_TEXT=    # Ansage nach Taste 1 Kunden (optional) AGENT_MENU_BUSINESS_TEXT=    # Ansage nach Taste 2 Betriebe (optional)
 WHATSAPP_VERIFY_TOKEN=       # frei waehlbares Token fuer die Meta-Verifizierung
 WHATSAPP_APP_SECRET=         # fuer die Signaturpruefung x-hub-signature-256
 WHATSAPP_ACCESS_TOKEN=       # erst nach Meta-Freigabe, zum Senden von Antworten
