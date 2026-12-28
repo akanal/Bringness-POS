@@ -1,12 +1,13 @@
 import {readJsonObject} from './http-body.js';
 import {BoundedLoginAttempts} from './auth-attempts.js';
-import {activateDriver,authenticateDriver,requestDriverPasswordReset,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
+import {driverLoginInput,requestDriverLoginLink,redeemDriverLink,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
 import {collectionQR,assignCollection,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from './driver-dispatch.js';
+import {createMailProbe} from './ai-mail-health.js';
 import {createHash} from 'node:crypto';
 const prefix='/api/v1/driver/',cookie='__Host-bringness-driver';
 const digest=x=>createHash('sha256').update(x).digest('hex');
 function readToken(req){return (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1);}
-export function createDriverHttp(pool,{enabled=false,origin='https://bringness.de'}={}){
+export function createDriverHttp(pool,{enabled=false,origin='https://bringness.de',mailStatus=createMailProbe()}={}){
  const attempts=new BoundedLoginAttempts({maxEntries:5000});
  const send=(res,status,body)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(body));return true;};
  function limit(key){const now=Date.now(),entry=attempts.get(key),count=entry?.until>now?entry.count:0;if(count>=10)throw Object.assign(Error('Bitte später erneut versuchen.'),{status:429});attempts.set(key,{count:count+1,until:entry?.until>now?entry.until:now+15*60000});}
@@ -31,13 +32,19 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
     const data=action==='invite'?await transaction(db=>inviteDriver(db,{...body,origin,ownerToken,unlockToken:req.headers['x-personnel-unlock']})):await transaction(db=>revokeDriver(db,{...body,ownerToken}));
     return send(res,action==='invite'?201:200,data);
    }
-   if(action==='activate'||action==='login'||action==='password-reset'){
+   if(['activate','login','password-reset'].includes(action))return send(res,409,{code:'DRIVER_APP_UPDATE',error:'Bitte die Fahrer-App neu laden. Die Anmeldung funktioniert jetzt ohne Passwort per E-Mail-Link.'});
+   if(action==='login-link'||action==='redeem-link'){
     limit('source:'+String(req.socket?.remoteAddress||'unknown'));
-    limit('account:'+digest(action==='activate'?String(body.token||''):String(body.restaurantId||'').trim().toLowerCase()+':'+String(body.email||'').trim().toLowerCase()));
-    if(action==='activate')return send(res,200,await activateDriver(pool,body));if(action==='password-reset')return send(res,200,await requestDriverPasswordReset(pool,{...body,origin}));
-    const login=await authenticateDriver(pool,body);
+    if(action==='login-link'){
+     const input=driverLoginInput(body);
+     limit('account:'+digest(input.restaurantId+':'+input.email));
+     if(!(await mailStatus()).available)return send(res,503,{code:'DRIVER_MAIL_UNAVAILABLE',error:'E-Mail-Versand derzeit nicht verfügbar. Bitte später erneut versuchen.'});
+     return send(res,200,await transaction(db=>requestDriverLoginLink(db,{...input,origin})));
+    }
+    limit('link:'+digest(String(body.token||'')));
+    const login=await transaction(db=>redeemDriverLink(db,body));
     res.setHeader('Set-Cookie',cookie+'='+login.token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800');
-    return send(res,200,{signedIn:true});
+    return send(res,200,{signedIn:true,driverId:login.driverId,restaurantId:login.restaurantId,email:login.email});
    }
    if(action==='logout'){
     if(/^[a-f0-9]{64}$/.test(token||''))await pool.query('DELETE FROM driver_sessions WHERE token_hash=$1',[digest(token)]);
