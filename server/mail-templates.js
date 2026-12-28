@@ -10,7 +10,7 @@ export function formatMail(message){
  const text=String(message.text||'')+(String(message.text||'').includes(supportFooter)?'':'\n\n'+supportFooter);
  const html=renderBringnessMail({text:message.text||'',html:message.html});
  const attachments=[...(message.attachments||[]).filter(a=>a.cid!==logoCid),{filename:'bringness-logo.png',content:logo,cid:logoCid,contentType:'image/png',contentDisposition:'inline'}];
- return {...message,text,html,attachments,replyTo:message.replyTo||supportAddress};
+ return {...message,text,html,attachments,replyTo:message.replyTo||supportAddress,headers:{'Auto-Submitted':'auto-generated','X-Auto-Response-Suppress':'All'}};
 }
 export function accessMail(kind,{restaurant='Ihr Betrieb',link}){
  if(!/^https:\/\//.test(String(link)))throw Error('HTTPS_LINK_REQUIRED');

@@ -1,4 +1,4 @@
-const CACHE="bringness-fahrer-v3";
+const CACHE="bringness-fahrer-v4";
 const SHELL=["/fahrer/","/fahrer/index.html","/fahrer/app.js","/fahrer/install.js","/fahrer/recovery.js","/fahrer/style.css","/fahrer/icon.svg","/fahrer/manifest.webmanifest"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
