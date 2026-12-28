@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {cleanMailAddress,enqueueMail} from './transactional-mail.js';
+import {saltedSecretHash,secretMatches} from './secret-derivation.js';
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tokenPattern=/^[a-f0-9]{64}$/;
@@ -40,13 +41,13 @@ export async function inviteDriver(db,{ownerToken,restaurantId,email,name,origin
  const result=await db.query(`INSERT INTO driver_accounts(restaurant_id,email,display_name,invitation_hash,invitation_expires_at)
  VALUES($1,$2,$3,$4,$5) ON CONFLICT(restaurant_id,email) DO NOTHING RETURNING id`,[restaurantId,email,name.trim(),hash(token),expiresAt]);
  const driver=result.rows[0];if(!driver)fail('Fahrerzugang besteht bereits',409);
- if(delivery==='email')await enqueueMail(db,'driver:'+driver.id,email,{subject:'Bringness – Dein Fahrerzugang',text:'Dein Betrieb hat dich als Fahrer eingeladen. Öffne den persönlichen Link auf deinem Smartphone, bestätige deinen Zugang ohne Passwort und tippe danach auf der Seite auf Fahrer-App installieren. Kein App Store erforderlich.\n\n'+link+'\n\nDer Link ist 48 Stunden gültig und nur einmal nutzbar.',expiresAt});
+ if(delivery==='email')await enqueueMail(db,'driver:'+driver.id,email,{subject:'Bringness – Dein Fahrerzugang',text:'Dein Betrieb hat dich als Fahrer eingeladen. Öffne den persönlichen Link auf deinem Smartphone, setze dein Passwort und du bist sofort angemeldet. Tippe danach auf der Seite auf Fahrer-App installieren. Kein App Store erforderlich.\n\n'+link+'\n\nDer Link ist 48 Stunden gültig und nur einmal nutzbar.',expiresAt});
  return {id:driver.id,status:'pending',mailStatus:delivery==='email'?'queued':'manual',...(delivery==='share'?{invitationLink:link,expiresAt}:{})};
 }
 // Only a previously invited or active account can receive a new link. Revocation clears
 // invitation_hash, so a previously revoked driver cannot reactivate via public login.
 const eligible="(active=true OR (active=false AND password_hash IS NULL AND invitation_hash IS NOT NULL))";
-const expired=()=>fail('Dieser Anmeldelink ist ungültig, abgelaufen oder bereits benutzt. Bitte fordere einen neuen Link an.',400,'DRIVER_LINK_EXPIRED');
+const expired=()=>fail('Dieser Link ist ungültig, abgelaufen oder bereits benutzt. Bitte fordere einen neuen Link an.',400,'DRIVER_LINK_EXPIRED');
 export function driverLoginInput({restaurantId,email}={}){
  const rid=typeof restaurantId==='string'?restaurantId.trim().toLowerCase():'';
  let mail;try{if(typeof email==='string')mail=cleanMailAddress(email);}catch{}
@@ -79,25 +80,27 @@ export async function requestDriverLoginLink(db,{restaurantId,email,origin='http
    const expiresAt=new Date(Date.now()+120*60000).toISOString();
    const link=driverInvitationLink(origin,token,'login');
    await db.query('INSERT INTO driver_login_links(driver_id,token_hash,expires_at) VALUES($1,$2,$3)',[row.id,tokenHash,expiresAt]);
-   await enqueueMail(db,'driver-login:'+row.id+':'+tokenHash,row.email,{kind:'driver_login',linkVersion:2,driverId:row.id,email:row.email,tokenHash,subject:'Bringness – Dein Anmeldelink für die Fahrer-App',text:'Hallo,\n\nmit diesem persönlichen Link meldest du dich ohne Passwort in deiner Bringness Fahrer-App an. Öffne den Link auf deinem Smartphone und bestätige die Anmeldung. Der Link ist ab Versand 2 Stunden gültig und nur einmal verwendbar. Nach erfolgreicher Anmeldung werden alle weiteren offenen Anmeldelinks ungültig.\n\n'+link+'\n\nFalls du die Anmeldung nicht angefordert hast, ignoriere diese E-Mail.',expiresAt});
+   await enqueueMail(db,'driver-login:'+row.id+':'+tokenHash,row.email,{kind:'driver_login',linkVersion:2,driverId:row.id,email:row.email,tokenHash,subject:'Bringness – Passwort setzen für die Fahrer-App',text:'Hallo,\n\nmit diesem persönlichen Link setzt du dein Passwort für die Bringness Fahrer-App. Öffne den Link auf deinem Smartphone, setze dein Passwort und du bist sofort angemeldet. Der Link ist ab Versand 2 Stunden gültig und nur einmal verwendbar. Nach dem Setzen des Passworts werden alle weiteren offenen Links ungültig.\n\n'+link+'\n\nFalls du die Anmeldung nicht angefordert hast, ignoriere diese E-Mail.',expiresAt});
   }
  }
  // Do not disclose existence, revocation or whether a particular message was queued.
- return {ok:true,code:'DRIVER_LINK_REQUESTED',message:'Anfrage angenommen. Wenn ein freigegebener oder eingeladener Fahrerzugang mit diesen Daten besteht, erhältst du einen Anmeldelink per E-Mail (2 Stunden ab Versand gültig). Bitte warte auf die E-Mail und prüfe auch Spam/Junk. Bereits versandte Links bleiben bis zur erfolgreichen Anmeldung oder ihrem Ablauf gültig. Falls keine E-Mail ankommt, lass Betriebskennung und E-Mail vom Betrieb prüfen.'};
+ return {ok:true,code:'DRIVER_LINK_REQUESTED',message:'Anfrage angenommen. Wenn ein freigegebener oder eingeladener Fahrerzugang mit diesen Daten besteht, erhältst du einen Link zum Setzen deines Passworts per E-Mail (2 Stunden ab Versand gültig). Bitte warte auf die E-Mail und prüfe auch Spam/Junk. Bereits versandte Links bleiben bis zum Setzen des Passworts oder ihrem Ablauf gültig. Falls keine E-Mail ankommt, lass Betriebskennung und E-Mail vom Betrieb prüfen.'};
 }
 // Serialize redemption against issue and revoke on the account row. Recheck after locking.
 // Session creation and invalidation of every outstanding link are in the same transaction.
-// Old owner-issued invitations and still-valid legacy reset links continue to work without a password.
-export async function redeemDriverLink(db,{token,kind}={}){
+// Old owner-issued invitations and still-valid legacy reset links now set a password before the session starts.
+export async function redeemDriverLink(db,{token,kind,password}={}){
+ if(password!==undefined&&password!==''&&(typeof password!=='string'||password.length<10||password.length>128))fail('Das Passwort muss 10 bis 128 Zeichen lang sein.');
+ const passwordHash=password?await saltedSecretHash(password):null;
  if(typeof token!=='string'||!tokenPattern.test(token)||!['activate','login'].includes(kind))expired();
  const match=kind==='activate'?'d.invitation_hash=$1 AND d.invitation_expires_at>now()':`((d.login_hash=$1 AND d.login_expires_at>now())
  OR EXISTS(SELECT 1 FROM driver_login_links l WHERE l.driver_id=d.id AND l.token_hash=$1 AND l.expires_at>now()))`;
  const tokenHash=hash(token);
  const account=(await db.query(`SELECT d.id FROM driver_accounts d WHERE ${match} AND ${eligible} FOR UPDATE OF d`,[tokenHash])).rows[0];
- if(!account)expired();
+ if(!account)expired();if(!passwordHash)return{ok:true,needsPassword:true,code:'DRIVER_PASSWORD_REQUIRED',message:'Setze dein Passwort. Danach bist du sofort angemeldet.'};
  // A competing redemption may have deleted the challenge while we waited for the lock.
- const row=(await db.query(`UPDATE driver_accounts d SET active=true,invitation_hash=NULL,invitation_expires_at=NULL,login_hash=NULL,login_expires_at=NULL
- WHERE d.id=$2 AND ${match} AND ${eligible} RETURNING d.id,d.restaurant_id,d.email`,[tokenHash,account.id])).rows[0];
+ const row=(await db.query(`UPDATE driver_accounts d SET active=true,password_hash=$3,invitation_hash=NULL,invitation_expires_at=NULL,login_hash=NULL,login_expires_at=NULL
+ WHERE d.id=$2 AND ${match} AND ${eligible} RETURNING d.id,d.restaurant_id,d.email`,[tokenHash,account.id,passwordHash])).rows[0];
  if(!row)expired();
  await db.query('DELETE FROM driver_login_links WHERE driver_id=$1',[row.id]);
  await cancelLoginMail(db,row.id,'driver_link_used');
@@ -106,6 +109,14 @@ export async function redeemDriverLink(db,{token,kind}={}){
  const sessionToken=crypto.randomBytes(32).toString('hex');
  await db.query("INSERT INTO driver_sessions(token_hash,driver_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",[hash(sessionToken),row.id]);
  return {token:sessionToken,driverId:row.id,restaurantId:row.restaurant_id,email:row.email};
+}
+export async function loginDriver(db,{restaurantId,email,password}){
+ if(typeof password!=='string'||!password||password.length>128)fail('Betriebskennung, E-Mail oder Passwort ist falsch.',401,'DRIVER_LOGIN_INVALID');
+ const row=(await db.query('SELECT id,restaurant_id,email,password_hash FROM driver_accounts WHERE restaurant_id=$1 AND lower(email)=lower($2) AND active=true AND password_hash IS NOT NULL',[restaurantId,email])).rows[0];
+ if(!row||!await secretMatches(password,row.password_hash))fail('Betriebskennung, E-Mail oder Passwort ist falsch.',401,'DRIVER_LOGIN_INVALID');
+ const sessionToken=crypto.randomBytes(32).toString('hex');
+ await db.query("INSERT INTO driver_sessions(token_hash,driver_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",[hash(sessionToken),row.id]);
+ return{token:sessionToken,driverId:row.id,restaurantId:row.restaurant_id,email:row.email};
 }
 export async function driverSession(db,token){
  if(!tokenPattern.test(token||''))return null;

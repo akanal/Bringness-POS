@@ -34,3 +34,5 @@ header strong{color:#174b35;font:700 24px system-ui}
 .auth-card .auth-note{margin:16px 0 0}
 #installApp{background:transparent;color:#4b5563;border:1px solid #d8dcd6;border-radius:12px;font-weight:550}
 @media(max-width:480px){main{width:calc(100% - 28px);padding:10px 0 28px}.auth-card{padding:20px}}
+
+.linklike{background:none;border:0;color:#5b6b60;text-decoration:underline;font-size:14px;padding:6px;cursor:pointer;justify-self:center}
