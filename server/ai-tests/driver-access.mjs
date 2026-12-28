@@ -25,7 +25,7 @@ try{
  await db.query('UPDATE driver_accounts SET invitation_hash=$1 WHERE id=$2',[hash(inviteToken),invitation.id]);
  const loginInput={restaurantId:restaurant,email:input.email};
  const issue=b=>db.transaction(tx=>requestDriverLoginLink(tx,b));
- const redeem=b=>db.transaction(tx=>redeemDriverLink(tx,b));
+ const redeem=b=>db.transaction(tx=>redeemDriverLink(tx,{password:'sicheres-passwort',...b}));
  const queueCount=async()=>(await db.query("SELECT count(*)::int n FROM transactional_mail WHERE starts_with(dedupe_key,'driver-login:')")).rows[0].n;
  const wrong=await issue({...loginInput,restaurantId:other});
  assert.equal(await queueCount(),0);
@@ -44,12 +44,12 @@ try{
  const sent=[];
  const worker=createMailWorker(db,{env:{SMTP_HOST:'synthetic',SMTP_USER:'synthetic',SMTP_PASSWORD:'synthetic',SMTP_FROM:'sender@example.test'},connect:async()=>({sendMail:async m=>{sent.push(m);return {accepted:[m.to]}},close(){}})});
  await worker();
- const lastToken=()=>sent.filter(m=>m.subject.includes('Anmeldelink')).at(-1).text.match(/#login=([a-f0-9]{64})/)[1];
+ const lastToken=()=>sent.filter(m=>m.subject.includes('Passwort setzen')).at(-1).text.match(/#login=([a-f0-9]{64})/)[1];
  const firstToken=lastToken();assert.equal((await db.query('SELECT token_hash FROM driver_login_links')).rows[0].token_hash,hash(firstToken));
  assert.equal(hash(firstToken),queuedHash);
  const seconds=(await db.query("SELECT extract(epoch from (expires_at-now()))::int AS seconds FROM driver_login_links WHERE driver_id=$1",[invitation.id])).rows[0].seconds;
  assert.ok(seconds>=7140&&seconds<=7200,'full two hours remain at SMTP submission');
- assert.match(sent.filter(m=>m.subject.includes('Anmeldelink')).at(-1).text,/ab Versand 2 Stunden/);
+ assert.match(sent.filter(m=>m.subject.includes('Passwort setzen')).at(-1).text,/2 Stunden ab Versand/);
  // Resend after the original request is old: a late first email must still work.
  assert.deepEqual(await issue(loginInput),wrong);assert.equal(await queueCount(),2);
  await worker();const siblingToken=lastToken();assert.notEqual(siblingToken,firstToken);
@@ -67,7 +67,7 @@ try{
  await assert.rejects(redeem({kind:'login',token:legacyToken}),{code:'DRIVER_LINK_EXPIRED'});
  assert.equal((await db.query('SELECT count(*)::int n FROM driver_login_links')).rows[0].n,0);
  await assert.rejects(redeem({kind:'activate',token:inviteToken}),{code:'DRIVER_LINK_EXPIRED'});
- // Existing accounts with historical password hashes still use the same passwordless flow.
+ // Existing accounts with historical password hashes still work; links now set a password.
  await db.query("UPDATE driver_accounts SET password_hash='legacy-hash' WHERE id=$1",[invitation.id]);
  await issue(loginInput);await worker();
  const expiredToken=lastToken();
@@ -161,5 +161,5 @@ try{
  await worker();assert.equal(sent.length,mailed);
  assert.equal((await db.query("SELECT last_error FROM transactional_mail WHERE dedupe_key='driver-login:stale-v2-test'")).rows[0].last_error,'driver_link_invalidated');
  assert.equal((await db.query("SELECT last_error FROM transactional_mail WHERE dedupe_key='driver-login:stale-test'")).rows[0].last_error,'driver_link_invalidated');
- console.log('Driver access: invitation queue, isolated tenant, one-time passwordless links, encrypted mail queue, personal login, session revocation and scoped dispatch lifecycle passed. SMTP simulated; no real mail sent.');
+ console.log('Driver access: invitation queue, isolated tenant, one-time password-setting links, encrypted mail queue, personal login, session revocation and scoped dispatch lifecycle passed. SMTP simulated; no real mail sent.');
 }finally{await db.close()}
