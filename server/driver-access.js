@@ -59,17 +59,19 @@ async function cancelInvitationMail(db,id,reason){
 // Must be called in a transaction: account row lock protects issue, redeem and revoke.
 export async function requestDriverLoginLink(db,{restaurantId,email,origin='https://bringness.de'}={}){
  const input=driverLoginInput({restaurantId,email});
- const row=(await db.query(`SELECT id,email,(login_hash IS NOT NULL AND login_expires_at>now()+interval '29 minutes') AS recently_requested
- FROM driver_accounts WHERE restaurant_id=$1 AND email=$2 AND ${eligible} FOR UPDATE`,[input.restaurantId,input.email])).rows[0];
+ const row=(await db.query(`SELECT id,email,(login_hash IS NOT NULL AND login_expires_at>now() AND
+ (login_expires_at>now()+interval '59 minutes' OR EXISTS(SELECT 1 FROM transactional_mail m
+ WHERE m.dedupe_key='driver-login:'||d.id::text||':'||d.login_hash AND m.status IN ('pending','sending')))) AS recently_requested
+ FROM driver_accounts d WHERE restaurant_id=$1 AND email=$2 AND ${eligible} FOR UPDATE OF d`,[input.restaurantId,input.email])).rows[0];
  if(row&&!row.recently_requested){
-  const token=crypto.randomBytes(32).toString('hex'),tokenHash=hash(token),expiresAt=new Date(Date.now()+30*60000).toISOString();
+  const token=crypto.randomBytes(32).toString('hex'),tokenHash=hash(token),expiresAt=new Date(Date.now()+60*60000).toISOString();
   const link=driverInvitationLink(origin,token,'login');
   await cancelLoginMail(db,row.id,'driver_link_replaced');
   await db.query('UPDATE driver_accounts SET login_hash=$2,login_expires_at=$3 WHERE id=$1',[row.id,tokenHash,expiresAt]);
-  await enqueueMail(db,'driver-login:'+row.id+':'+tokenHash,row.email,{kind:'driver_login',driverId:row.id,email:row.email,tokenHash,subject:'Bringness – Dein Anmeldelink für die Fahrer-App',text:'Hallo,\n\nmit diesem persönlichen Link meldest du dich ohne Passwort in deiner Bringness Fahrer-App an. Öffne den Link auf deinem Smartphone und bestätige die Anmeldung. Der Link ist 30 Minuten gültig und nur einmal verwendbar.\n\n'+link+'\n\nFalls du die Anmeldung nicht angefordert hast, ignoriere diese E-Mail.',expiresAt});
+  await enqueueMail(db,'driver-login:'+row.id+':'+tokenHash,row.email,{kind:'driver_login',driverId:row.id,email:row.email,tokenHash,subject:'Bringness – Dein Anmeldelink für die Fahrer-App',text:'Hallo,\n\nmit diesem persönlichen Link meldest du dich ohne Passwort in deiner Bringness Fahrer-App an. Öffne den Link auf deinem Smartphone und bestätige die Anmeldung. Der Link ist ab Versand 60 Minuten gültig und nur einmal verwendbar.\n\n'+link+'\n\nFalls du die Anmeldung nicht angefordert hast, ignoriere diese E-Mail.',expiresAt});
  }
  // Do not disclose existence, revocation or whether a particular message was queued.
- return {ok:true,code:'DRIVER_LINK_REQUESTED',message:'Anfrage angenommen. Wenn ein freigegebener oder eingeladener Fahrerzugang mit diesen Daten besteht, erhältst du einen Anmeldelink per E-Mail (30 Minuten gültig). Bitte prüfe auch Spam/Junk. Falls keine E-Mail ankommt, lass Betriebskennung und E-Mail vom Betrieb prüfen.'};
+ return {ok:true,code:'DRIVER_LINK_REQUESTED',message:'Anfrage angenommen. Wenn ein freigegebener oder eingeladener Fahrerzugang mit diesen Daten besteht, erhältst du einen Anmeldelink per E-Mail (60 Minuten ab Versand gültig). Bitte prüfe auch Spam/Junk. Falls keine E-Mail ankommt, lass Betriebskennung und E-Mail vom Betrieb prüfen.'};
 }
 // A single atomic UPDATE consumes the link. Session creation and invalidation are in the same transaction.
 // Old owner-issued invitations and still-valid legacy reset links continue to work without a password.
