@@ -12,7 +12,7 @@ let invite=/^#activate=([a-f0-9]{64})$/.exec(location.hash)?.[1];
 if(invite){history.replaceState(null,'',location.pathname);$('activation').hidden=false;$('login').hidden=true;}
 async function request(action,body){
  const response=await fetch('/api/v1/driver/'+action,{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin',cache:'no-store'});
- let data;try{data=await response.json();}catch{throw Error('Keine gültige Serverantwort. Bitte Verbindung prüfen und erneut versuchen.');}if(!response.ok)throw Object.assign(Error(data.error||'Fahrerzugang derzeit nicht verfügbar.'),{status:response.status});return data;
+ let data;try{data=await response.json();}catch{throw Error('Keine gültige Serverantwort. Bitte Verbindung prüfen und erneut versuchen.');}if(!response.ok)throw Object.assign(Error((data.error||'Fahrerzugang derzeit nicht verfügbar.')+(data.code?' (Fehlercode: '+data.code+')':'')),{status:response.status});return data;
 }
 let loadVersion=0;
 function collectionButton(item,list,version){

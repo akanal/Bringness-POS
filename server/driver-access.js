@@ -4,7 +4,7 @@ import {saltedSecretHash,secretMatches} from './secret-derivation.js';
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tokenPattern=/^[a-f0-9]{64}$/;
-const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
+const fail=(message,status=400,code='DRIVER_ERROR')=>{throw Object.assign(Error(message),{status,code})};
 export function driverInvitationLink(origin,token){
  const url=new URL(origin);
  if(url.protocol!=='https:'||url.username||url.password||!tokenPattern.test(token))fail('Ungültige Einladungsadresse');
@@ -39,20 +39,20 @@ export async function inviteDriver(db,{ownerToken,restaurantId,email,name,origin
  return {id:driver.id,status:'pending',mailStatus:delivery==='email'?'queued':'manual',...(delivery==='share'?{invitationLink:link,expiresAt}:{})};
 }
 export async function activateDriver(db,{token,password}){
- if(!tokenPattern.test(token||'')||typeof password!=='string'||password.length<6||password.length>128)fail('Gültiger Link und Passwort mit mindestens 6 Zeichen erforderlich');
+ if(!tokenPattern.test(token||''))fail('Dieser Link ist ungültig, abgelaufen oder wurde bereits benutzt. Einladungslinks sind 48 Stunden, Passwort-Links 1 Stunde gültig. Fordere unten einen neuen Link an.',400,'DRIVER_LINK_EXPIRED');if(typeof password!=='string'||password.length<6||password.length>128)fail('Passwort ist Pflicht: Bitte ein neues Passwort mit mindestens 6 Zeichen eingeben.',400,'DRIVER_PASSWORD_REQUIRED');
  const passwordHash=await saltedSecretHash(password);
  const row=(await db.query(`UPDATE driver_accounts SET active=true,password_hash=$2,invitation_hash=NULL,invitation_expires_at=NULL
- WHERE invitation_hash=$1 AND invitation_expires_at>now() AND active=false AND password_hash IS NULL RETURNING id,restaurant_id,email`,[hash(token),passwordHash])).rows[0];
- if(!row)fail('Einladungslink ungültig oder abgelaufen');
- return {activated:true,restaurantId:row.restaurant_id,email:row.email};
+ WHERE invitation_hash=$1 AND invitation_expires_at>now() AND ((active=false AND password_hash IS NULL) OR (active=true AND password_hash IS NOT NULL)) RETURNING id,restaurant_id,email`,[hash(token),passwordHash])).rows[0];
+ if(!row)fail('Dieser Link ist ungültig, abgelaufen oder wurde bereits benutzt. Einladungslinks sind 48 Stunden, Passwort-Links 1 Stunde gültig. Fordere unten einen neuen Link an.',400,'DRIVER_LINK_EXPIRED');
+ await db.query('DELETE FROM driver_sessions WHERE driver_account_id=$1',[row.id]);return {activated:true,restaurantId:row.restaurant_id,email:row.email};
 }
 export async function authenticateDriver(db,{restaurantId,email,password}){
- if(!uuid.test(restaurantId||'')||typeof password!=='string'||password.length<6||password.length>128)fail('Anmeldung fehlgeschlagen',401);
+ if(!uuid.test(restaurantId||'')||!cleanMailAddress(email))fail('Betriebskennung (UUID) und gültige E-Mail sind Pflicht. Bitte beides prüfen.',400,'DRIVER_LOGIN_INPUT');if(typeof password!=='string'||password.length<6||password.length>128)fail('Passwort ist Pflicht: Bitte dein bei der Aktivierung gesetztes Fahrerpasswort eingeben oder unten Passwort vergessen nutzen.',400,'DRIVER_PASSWORD_REQUIRED');
  const row=(await db.query('SELECT id,password_hash FROM driver_accounts WHERE restaurant_id=$1 AND email=$2 AND active=true',[restaurantId,cleanMailAddress(email)])).rows[0];
- if(!row||!await secretMatches(password,row.password_hash,{allowLegacy:false}))fail('Anmeldung fehlgeschlagen',401);
+ if(!row||!await secretMatches(password,row.password_hash,{allowLegacy:false}))fail('Anmeldung fehlgeschlagen: E-Mail oder Passwort stimmt nicht, oder der Zugang ist noch nicht aktiviert. Bitte aktiviertes Fahrerpasswort prüfen oder Passwort vergessen nutzen.',401,'DRIVER_LOGIN_FAILED');
  const token=crypto.randomBytes(32).toString('hex');
  const result=await db.query(`INSERT INTO driver_sessions(token_hash,driver_id,expires_at) SELECT $1,id,now()+interval '8 hours' FROM driver_accounts WHERE id=$2 AND active=true RETURNING driver_id`,[hash(token),row.id]);
- if(!result.rows.length)fail('Anmeldung fehlgeschlagen',401);
+ if(!result.rows.length)fail('Anmeldung fehlgeschlagen: E-Mail oder Passwort stimmt nicht, oder der Zugang ist noch nicht aktiviert. Bitte aktiviertes Fahrerpasswort prüfen oder Passwort vergessen nutzen.',401,'DRIVER_LOGIN_FAILED');
  return {token};
 }
 export async function driverSession(db,token){
@@ -69,4 +69,13 @@ export async function revokeDriver(db,{ownerToken,driverId}){
  await db.query('DELETE FROM driver_sessions WHERE driver_id=$1',[row.id]);
  await db.query("UPDATE transactional_mail SET status='failed',payload='',last_error='driver_revoked' WHERE dedupe_key=$1 AND status='pending'",['driver:'+row.id]);
  return {revoked:true};
+}
+export async function requestDriverPasswordReset(db,{restaurantId,email,origin}={}){
+ const mail=cleanMailAddress(email);
+ if(!uuid.test(restaurantId||'')||!mail)fail('Betriebskennung (UUID) und gültige E-Mail sind Pflicht, damit wir den Passwort-Link senden können.',400,'DRIVER_RESET_INPUT');
+ const row=(await db.query('SELECT id,display_name,email FROM driver_accounts WHERE restaurant_id=$1 AND email=$2 AND active=true AND password_hash IS NOT NULL',[restaurantId,mail])).rows[0];
+ if(row){const token=crypto.randomBytes(32).toString('hex'),link=driverInvitationLink(origin,token),expiresAt=new Date(Date.now()+3600000).toISOString();
+ await db.query('UPDATE driver_accounts SET invitation_hash=$2,invitation_expires_at=$3 WHERE id=$1',[row.id,hash(token),expiresAt]);
+ await enqueueMail(db,'driver-reset:'+row.id+':'+hash(token).slice(0,16),row.email,{subject:'Bringness – Fahrerpasswort zurücksetzen',text:'Hallo '+row.display_name+',\n\ndu hast ein neues Fahrerpasswort angefordert. Öffne den Link, setze ein neues Passwort und melde dich danach in der Fahrer-App an. Der Link ist 1 Stunde gültig und nur einmal nutzbar. Kein App Store erforderlich.\n\n'+link+'\n\nWenn du das nicht warst, ignoriere diese E-Mail.',expiresAt});}
+ return{ok:true,code:'DRIVER_RESET_SENT',message:'Wenn ein aktivierter Fahrerzugang zu Betriebskennung und E-Mail besteht, wurde ein Passwort-Link per E-Mail gesendet. Er ist 1 Stunde gültig.'};
 }

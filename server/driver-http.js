@@ -1,6 +1,6 @@
 import {readJsonObject} from './http-body.js';
 import {BoundedLoginAttempts} from './auth-attempts.js';
-import {activateDriver,authenticateDriver,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
+import {activateDriver,authenticateDriver,requestDriverPasswordReset,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
 import {collectionQR,assignCollection,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from './driver-dispatch.js';
 import {createHash} from 'node:crypto';
 const prefix='/api/v1/driver/',cookie='__Host-bringness-driver';
@@ -31,10 +31,10 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
     const data=action==='invite'?await transaction(db=>inviteDriver(db,{...body,origin,ownerToken,unlockToken:req.headers['x-personnel-unlock']})):await transaction(db=>revokeDriver(db,{...body,ownerToken}));
     return send(res,action==='invite'?201:200,data);
    }
-   if(action==='activate'||action==='login'){
+   if(action==='activate'||action==='login'||action==='password-reset'){
     limit('source:'+String(req.socket?.remoteAddress||'unknown'));
     limit('account:'+digest(action==='activate'?String(body.token||''):String(body.restaurantId||'').trim().toLowerCase()+':'+String(body.email||'').trim().toLowerCase()));
-    if(action==='activate')return send(res,200,await activateDriver(pool,body));
+    if(action==='activate')return send(res,200,await activateDriver(pool,body));if(action==='password-reset')return send(res,200,await requestDriverPasswordReset(pool,{...body,origin}));
     const login=await authenticateDriver(pool,body);
     res.setHeader('Set-Cookie',cookie+'='+login.token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800');
     return send(res,200,{signedIn:true});
@@ -45,6 +45,6 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
     return send(res,200,{signedIn:false});
    }
    return send(res,404,{error:'Funktion nicht gefunden.'});
-  }catch(e){if(e.status)return send(res,e.status,{error:e.message});return send(res,503,{error:'Fahrerzugang derzeit nicht verfügbar.'});}
+  }catch(e){if(e.status)return send(res,e.status,{error:e.message,code:e.code||'DRIVER_ERROR'});return send(res,503,{error:'Fahrerzugang derzeit nicht verfügbar.'});}
  };
 }
