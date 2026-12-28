@@ -84,7 +84,7 @@ test("Telefon Webhook: Begruessung, Antwort, Uebergabe per TwiML", async () => {
   const headers = { "x-bringness-secret": "geheim" };
   const greet = await call("POST", "/api/agent/voice/webhook?format=twiml", {}, env, headers);
   assert.match(greet.res.body, /Bringness/);
-  assert.match(greet.res.body, /Gather/);
+  assert.match(greet.res.body, /Gather input="dtmf speech" numDigits="1"/); assert.match(greet.res.body, /Taste 1/); assert.match(greet.res.body, /Taste 2/); const betrieb = await call("POST", "/api/agent/voice/webhook", { Digits: "1" }, env, headers); assert.equal(betrieb.json().intent, "menu-betrieb"); assert.equal(betrieb.json().audience, "betrieb"); const kunde = await call("POST", "/api/agent/voice/webhook", { Digits: "2" }, env, headers); assert.equal(kunde.json().intent, "menu-kunde"); assert.equal(kunde.json().audience, "kunde"); const falsch = await call("POST", "/api/agent/voice/webhook", { Digits: "9" }, env, headers); assert.equal(falsch.json().intent, "menu-ungueltig");
   const faq = await call("POST", "/api/agent/voice/webhook", { SpeechResult: "Was kostet die Lieferung?" }, env, headers);
   assert.equal(faq.json().intent, "lieferkosten");
   const human = await call("POST", "/api/agent/voice/webhook?format=twiml", { SpeechResult: "Ich moechte mit einem Menschen sprechen" }, env, headers);
