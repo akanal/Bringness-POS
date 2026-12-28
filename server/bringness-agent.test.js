@@ -55,28 +55,20 @@ async function call(method, url, body, env = {}, headers = {}) {
   return { handled, res, json: () => JSON.parse(res.body) };
 }
 
-test("Health und Ask Endpunkte", async () => {
+test("Health ist nur Telefon mit sipgate-Vorbereitung ohne Nummer", async () => {
   const health = await call("GET", "/api/agent/health");
-  assert.equal(health.res.status, 200);
-  assert.equal(health.json().ok, true);
-  assert.ok(health.json().faqCount >= 35); const hilfe = await call("GET", "/agent-hilfe"); assert.equal(hilfe.res.status, 200); assert.match(hilfe.res.body, /1 Kunden/); assert.match(hilfe.res.body, /2 Betriebe/); assert.match(hilfe.res.body, /SpeechRecognition/); assert.match(hilfe.res.body, /Apps versenden/); const knopf = await call("GET", "/agent-hilfe.js"); assert.match(knopf.res.body, /bringness-hilfe-knopf/);
-  const ask = await call("POST", "/api/agent/ask", { message: "Wie lange dauert die Lieferung?" });
-  assert.equal(ask.json().intent, "lieferzeit");
-  assert.equal(ask.json().handover, false);
+  assert.equal(health.res.status, 200); assert.deepEqual(health.json().channels, ["telefon"]);
+  assert.equal(health.json().phoneAgent.provider, "sipgate sona"); assert.equal(health.json().phoneAgent.character, "Friendly Helper");
+  assert.equal(health.json().phoneAgent.numberStatus, "pending"); assert.equal(health.json().phoneAgent.browserHelp, false);
+  const hilfe = await call("GET", "/agent-hilfe"); assert.equal(hilfe.handled, false);
+  const knopf = await call("GET", "/agent-hilfe.js"); assert.equal(knopf.handled, false);
+  const ask = await call("POST", "/api/agent/ask", { message: "Wie lange dauert die Lieferung?" }, {});
+  assert.equal(ask.res.status, 200); assert.equal(ask.json().intent, "lieferzeit");
 });
 
-test("WhatsApp Webhook Verifizierung und Nachricht", async () => {
-  const env = { WHATSAPP_VERIFY_TOKEN: "test-token" };
-  const verify = await call("GET", "/api/agent/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=test-token&hub.challenge=42", undefined, env);
-  assert.equal(verify.res.status, 200);
-  assert.equal(verify.res.body, "42");
-  const denied = await call("GET", "/api/agent/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=falsch&hub.challenge=42", undefined, env);
-  assert.equal(denied.res.status, 403);
-  const payload = { entry: [{ changes: [{ value: { messages: [{ from: "491700000000", id: "wamid.1", text: { body: "Kann ich bar bezahlen?" } }] } }] }] };
-  const msg = await call("POST", "/api/agent/whatsapp/webhook", payload, {});
-  assert.equal(msg.res.status, 200);
-  assert.equal(msg.json().replies[0].intent, "barzahlung");
-  assert.equal(msg.json().replies[0].delivery.sent, false);
+test("WhatsApp ist deaktiviert, Agent nur Telefon", async () => {
+  const res = await call("GET", "/api/agent/whatsapp/webhook?hub.mode=subscribe&hub.challenge=42");
+  assert.equal(res.res.status, 410); assert.equal(res.json().error, "phone_only");
 });
 
 test("Telefon Webhook: Begruessung, Antwort, Uebergabe per TwiML", async () => {

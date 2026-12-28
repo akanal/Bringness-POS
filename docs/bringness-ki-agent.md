@@ -1,4 +1,15 @@
-# Bringness KI-Agent (Telefon und WhatsApp)
+# Bringness KI-Agent – nur Telefon
+
+## Stand 2026-12-28
+
+- Der Hilfe-Button ist aus dem POS-Mehr-Menü entfernt; /agent-hilfe und /agent-hilfe.js sind entfernt.
+- Der Agent ist nur für Telefon vorbereitet. Kein Browser-Agent im POS, kein WhatsApp-Einstieg (Webhook antwortet mit phone_only).
+- sipgate geprüft: sipgate sona AI Agents, https://www.sipgate.de/ai-agents#gespraech. Der Standard-Charakter Friendly Helper ist verfügbar; die deutsche Stimmprobe wurde angehört und klingt freundlich/natürlich. Weitere Charaktere sind dort als bald verfügbar markiert.
+- sipgate nennt u. a. Wissen/Playbooks/Tools, Anbindung über offene Schnittstellen/MCP, DSGVO/EU-AI-Act-Angaben und in der Basisversion 500 Gesprächsminuten/Monat. Vor Aktivierung Tarif, Datenverarbeitung und Tool-Rechte im sipgate-Konto final prüfen.
+- Keine Rufnummer gebucht, portiert oder zugeordnet. Ahmet gibt die Nummer später.
+- Sobald die Nummer da ist: sipgate-sona-Agent mit Friendly Helper (de-DE) anlegen, Bringness-Wissen/Playbook hinterlegen, nur freigegebene Tools verbinden, Nummer zuordnen, Testanruf mit Übergabe ans Team und Protokoll prüfen, erst danach live schalten.
+- Der bestehende TwiML-Voice-Webhook bleibt als technische Fallback-Schnittstelle im Code, ist aber kein aktiver Einstieg ohne konfigurierte Nummer.
+
 
 Stand: Grundgeruest, ohne Kosten und ohne Vertrag. Es ist kein externer KI-Dienst angebunden; der Agent antwortet mit kuratierten FAQ-Texten aus `server/bringness-agent.js`. In allen Antworten tritt nur "Bringness" beziehungsweise "unser Team" auf, kein Personenname.
 
