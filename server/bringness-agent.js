@@ -166,7 +166,7 @@ function voiceTwiml(result, env) {
     return '<?xml version="1.0" encoding="UTF-8"?><Response>' + say + "<Dial>" + xmlEscape(env.AGENT_HANDOVER_NUMBER) + "</Dial></Response>";
   }
   if (result.handover) return '<?xml version="1.0" encoding="UTF-8"?><Response>' + say + '<Say language="de-DE">Unser Team meldet sich bei dir. Auf Wiederhoeren.</Say><Hangup/></Response>';
-  return '<?xml version="1.0" encoding="UTF-8"?><Response>' + say + '<Gather input="speech" language="de-DE" speechTimeout="auto" action="/api/agent/voice/webhook?format=twiml" method="POST"/></Response>';
+  const gather = (result.intent === "menu" || result.intent === "menu-ungueltig") ? '<Gather input="dtmf speech" numDigits="1" language="de-DE" speechTimeout="auto" action="/api/agent/voice/webhook?format=twiml" method="POST"/>' : '<Gather input="speech" language="de-DE" speechTimeout="auto" action="/api/agent/voice/webhook?format=twiml" method="POST"/>'; return '<?xml version="1.0" encoding="UTF-8"?><Response>' + say + gather + '</Response>';
 }
 
 export async function handleBringnessAgent(req, res, env = process.env, fetchImpl = globalThis.fetch) {
@@ -219,9 +219,9 @@ export async function handleBringnessAgent(req, res, env = process.env, fetchImp
     if (secret === false) return sendJson(res, 401, { ok: false, error: "invalid_secret" });
     if (secret === null && env.NODE_ENV === "production") return sendJson(res, 503, { ok: false, error: "voice_webhook_not_configured" });
     const spoken = body.SpeechResult || body.speech || body.transcript || body.text || body.message || "";
-    const greeting = !spoken;
-    const result = greeting
-      ? { answer: "Hallo und willkommen bei Bringness! Ich bin der digitale Bringness-Assistent. Wobei darf ich helfen?", intent: "begruessung", handover: false, confidence: 1, channel: "telefon" }
+    const digits = String(body.Digits || body.digits || "").trim(); const menuText = "Hallo, schoen dass du bei Bringness anrufst. Ich bin dein digitaler Assistent und helfe dir direkt weiter. Rufst du fuer einen Betrieb an, druecke bitte die Taste 1. Bist du Kundin oder Kunde, druecke bitte die Taste 2. Du kannst mir dein Anliegen auch einfach sagen."; const result = digits === "1" ? { answer: "Alles klar, du rufst fuer einen Betrieb an. Erzaehl mir kurz, wobei ich helfen kann, zum Beispiel bei Kasse, Drucker, Speisekarte oder einer Bestellung.", intent: "menu-betrieb", audience: "betrieb", handover: false, confidence: 1, channel: "telefon" } : digits === "2" ? { answer: "Alles klar, ich helfe dir als Kundin oder Kunde weiter. Geht es um eine Bestellung, eine Beschwerde oder brauchst du einen Tipp? Erzaehl es mir einfach kurz.", intent: "menu-kunde", audience: "kunde", handover: false, confidence: 1, channel: "telefon" } : digits ? { answer: "Das habe ich nicht verstanden. " + menuText, intent: "menu-ungueltig", handover: false, confidence: 1, channel: "telefon" } : !spoken ? { answer: menuText, intent: "menu", menu: { "1": "betrieb", "2": "kunde" }, handover: false, confidence: 1, channel: "telefon" } : answerBringnessQuestion(spoken, { channel: "telefon", attempts: body.attempts }); = !spoken;
+    const result = digits === "1" ? { answer: "Alles klar, du rufst fuer einen Betrieb an. Erzaehl mir kurz, wobei ich helfen kann, zum Beispiel bei Kasse, Drucker, Speisekarte oder einer Bestellung.", intent: "menu-betrieb", audience: "betrieb", handover: false, confidence: 1, channel: "telefon" } : digits === "2" ? { answer: "Alles klar, ich helfe dir als Kundin oder Kunde weiter. Geht es um eine Bestellung, eine Beschwerde oder brauchst du einen Tipp? Erzaehl es mir einfach kurz.", intent: "menu-kunde", audience: "kunde", handover: false, confidence: 1, channel: "telefon" } : digits ? { answer: "Das habe ich nicht verstanden. " + menuText, intent: "menu-ungueltig", handover: false, confidence: 1, channel: "telefon" } : !spoken
+      ? { answer: menuText, intent: "menu", menu: { "1": "betrieb", "2": "kunde" }, handover: false, confidence: 1, channel: "telefon" }
       : answerBringnessQuestion(spoken, { channel: "telefon", attempts: body.attempts });
     if (url.searchParams.get("format") === "twiml" || String(req.headers.accept || "").includes("text/xml")) {
       return sendText(res, 200, voiceTwiml(result, env), "text/xml; charset=utf-8");
