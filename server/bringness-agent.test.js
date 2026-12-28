@@ -59,7 +59,7 @@ test("Health und Ask Endpunkte", async () => {
   const health = await call("GET", "/api/agent/health");
   assert.equal(health.res.status, 200);
   assert.equal(health.json().ok, true);
-  assert.ok(health.json().faqCount >= 35);
+  assert.ok(health.json().faqCount >= 35); const hilfe = await call("GET", "/agent-hilfe"); assert.equal(hilfe.res.status, 200); assert.match(hilfe.res.body, /1 Kunden/); assert.match(hilfe.res.body, /2 Betriebe/); assert.match(hilfe.res.body, /SpeechRecognition/); assert.match(hilfe.res.body, /Apps versenden/); const knopf = await call("GET", "/agent-hilfe.js"); assert.match(knopf.res.body, /bringness-hilfe-knopf/);
   const ask = await call("POST", "/api/agent/ask", { message: "Wie lange dauert die Lieferung?" });
   assert.equal(ask.json().intent, "lieferzeit");
   assert.equal(ask.json().handover, false);
