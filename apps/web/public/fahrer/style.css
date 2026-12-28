@@ -2,3 +2,23 @@
 
 .password-field{position:relative;margin:-8px 0 14px}.password-field input{padding-right:60px}.password-toggle{position:absolute;right:3px;top:3px;bottom:3px;width:44px;min-height:0;padding:8px;display:grid;place-items:center;background:transparent;color:#174b35;border-radius:8px}.password-toggle svg{width:24px;height:24px}.password-toggle:focus-visible{outline:2px solid #174b35;outline-offset:-2px}.password-toggle .eye-slash{display:none}.password-toggle[data-visible="true"] .eye-slash{display:block}.password-hint{margin:-5px 0 14px;color:#496452;font-size:.88rem}#message:not(:empty){border-radius:10px;padding:12px;background:#fff;border:1px solid #dce5dc;scroll-margin:20px}#message:empty{display:none}
 .map-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.map-actions .map-link,.map-actions .map-button{flex:1 1 150px;text-align:center;text-decoration:none}.map-link{background:#16834a;color:white;border-radius:10px;padding:12px;font-weight:700}.map-status{flex-basis:100%;margin:0;color:#52665a;font-size:14px}.map-frame{width:100%;height:320px;border:0;border-radius:12px;margin-top:12px;background:#e8eee9}
+/* Dezentes, professionelles Fahrer-Login */
+body{background:#f3f4f2;color:#1f2937;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif}
+main{max-width:440px;padding:28px 18px 40px}
+.brand{font-family:inherit;font-size:22px;font-weight:650;letter-spacing:.01em;color:#111827;text-align:left;margin:8px 2px 18px}
+.brand span{color:#6b7280;font-weight:500}
+section,.card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.05);padding:22px;margin:0 0 14px}
+h1{font-size:20px;font-weight:650;color:#111827;margin:0 0 6px}
+h2{font-size:16px;font-weight:600;color:#111827}
+label{font-size:13px;font-weight:550;color:#374151;margin:14px 0 6px}
+input{border:1px solid #d1d5db;border-radius:10px;padding:12px 13px;font-size:16px;background:#fff}
+input:focus{outline:2px solid #c7d2c0;outline-offset:1px;border-color:#7a8b6f}
+button.primary,button[type=submit]{background:#2f3b2f;color:#fff;border-radius:10px;padding:13px 16px;font-weight:600;box-shadow:none}
+button.primary:hover,button[type=submit]:hover{background:#243024}
+button.secondary{background:#fff;color:#374151;border:1px solid #d1d5db;border-radius:10px;padding:11px 14px;font-weight:550}
+#forgotPassword{background:none;border:0;color:#4b5563;text-decoration:underline;text-underline-offset:3px;padding:8px 2px;font-size:14px;font-weight:500;width:auto}
+#forgotPassword:hover{color:#111827}
+.muted{color:#6b7280;font-size:14px;line-height:1.5}
+#message,#forgotMessage{font-size:14px;line-height:1.5}
+#installBox{background:#fbfbf9}
+#installApp{background:#fff;color:#2f3b2f;border:1px solid #cbd5c0}

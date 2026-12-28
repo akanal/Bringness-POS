@@ -39,11 +39,11 @@ export async function inviteDriver(db,{ownerToken,restaurantId,email,name,origin
  return {id:driver.id,status:'pending',mailStatus:delivery==='email'?'queued':'manual',...(delivery==='share'?{invitationLink:link,expiresAt}:{})};
 }
 export async function activateDriver(db,{token,password}){
- if(!tokenPattern.test(token||''))fail('Dieser Link ist ungültig, abgelaufen oder wurde bereits benutzt. Einladungslinks sind 48 Stunden, Passwort-Links 1 Stunde gültig. Fordere unten einen neuen Link an.',400,'DRIVER_LINK_EXPIRED');if(typeof password!=='string'||password.length<6||password.length>128)fail('Passwort ist Pflicht: Bitte ein neues Passwort mit mindestens 6 Zeichen eingeben.',400,'DRIVER_PASSWORD_REQUIRED');
+ if(!tokenPattern.test(token||''))fail('Dieser Link ist ungültig, abgelaufen oder wurde bereits benutzt. Einladungslinks sind 48 Stunden, Passwort-Links 24 Stunden gültig. Fordere unten einen neuen Link an.',400,'DRIVER_LINK_EXPIRED');if(typeof password!=='string'||password.length<6||password.length>128)fail('Passwort ist Pflicht: Bitte ein neues Passwort mit mindestens 6 Zeichen eingeben.',400,'DRIVER_PASSWORD_REQUIRED');
  const passwordHash=await saltedSecretHash(password);
  const row=(await db.query(`UPDATE driver_accounts SET active=true,password_hash=$2,invitation_hash=NULL,invitation_expires_at=NULL
  WHERE invitation_hash=$1 AND invitation_expires_at>now() AND ((active=false AND password_hash IS NULL) OR (active=true AND password_hash IS NOT NULL)) RETURNING id,restaurant_id,email`,[hash(token),passwordHash])).rows[0];
- if(!row)fail('Dieser Link ist ungültig, abgelaufen oder wurde bereits benutzt. Einladungslinks sind 48 Stunden, Passwort-Links 1 Stunde gültig. Fordere unten einen neuen Link an.',400,'DRIVER_LINK_EXPIRED');
+ if(!row)fail('Dieser Link ist ungültig, abgelaufen oder wurde bereits benutzt. Einladungslinks sind 48 Stunden, Passwort-Links 24 Stunden gültig. Fordere unten einen neuen Link an.',400,'DRIVER_LINK_EXPIRED');
  await db.query('DELETE FROM driver_sessions WHERE driver_id=$1',[row.id]);return {activated:true,restaurantId:row.restaurant_id,email:row.email};
 }
 export async function authenticateDriver(db,{restaurantId,email,password}){
@@ -73,9 +73,9 @@ export async function revokeDriver(db,{ownerToken,driverId}){
 export async function requestDriverPasswordReset(db,{restaurantId,email,origin}={}){
  const mail=cleanMailAddress(email);
  if(!uuid.test(restaurantId||'')||!mail)fail('Betriebskennung (UUID) und gültige E-Mail sind Pflicht, damit wir den Passwort-Link senden können.',400,'DRIVER_RESET_INPUT');
- const row=(await db.query('SELECT id,display_name,email FROM driver_accounts WHERE restaurant_id=$1 AND email=$2 AND active=true AND password_hash IS NOT NULL',[restaurantId,mail])).rows[0];
- if(row){const token=crypto.randomBytes(32).toString('hex'),link=driverInvitationLink(origin,token),expiresAt=new Date(Date.now()+3600000).toISOString();
+ const row=(await db.query('SELECT id,display_name,email FROM driver_accounts WHERE restaurant_id=$1 AND email=$2 AND ((active=true AND password_hash IS NOT NULL) OR (active=false AND password_hash IS NULL AND invitation_hash IS NOT NULL))',[restaurantId,mail])).rows[0];
+ if(row){const token=crypto.randomBytes(32).toString('hex'),link=driverInvitationLink(origin,token),expiresAt=new Date(Date.now()+86400000).toISOString();
  await db.query('UPDATE driver_accounts SET invitation_hash=$2,invitation_expires_at=$3 WHERE id=$1',[row.id,hash(token),expiresAt]);
- await enqueueMail(db,'driver-reset:'+row.id+':'+hash(token).slice(0,16),row.email,{subject:'Bringness – Fahrerpasswort zurücksetzen',text:'Hallo '+row.display_name+',\n\ndu hast ein neues Fahrerpasswort angefordert. Öffne den Link, setze ein neues Passwort und melde dich danach in der Fahrer-App an. Der Link ist 1 Stunde gültig und nur einmal nutzbar. Kein App Store erforderlich.\n\n'+link+'\n\nWenn du das nicht warst, ignoriere diese E-Mail.',expiresAt});}
- return{ok:true,code:'DRIVER_RESET_SENT',message:'Wenn ein aktivierter Fahrerzugang zu Betriebskennung und E-Mail besteht, wurde ein Passwort-Link per E-Mail gesendet. Er ist 1 Stunde gültig.'};
+ await enqueueMail(db,'driver-reset:'+row.id+':'+hash(token).slice(0,16),row.email,{subject:'Bringness – Fahrerpasswort zurücksetzen',text:'Hallo '+row.display_name+',\n\ndu hast ein neues Fahrerpasswort angefordert. Öffne den Link, setze ein neues Passwort und melde dich danach in der Fahrer-App an. Der Link ist 24 Stunden gültig und nur einmal nutzbar. Kein App Store erforderlich.\n\n'+link+'\n\nWenn du das nicht warst, ignoriere diese E-Mail.',expiresAt});}
+ return{ok:true,code:'DRIVER_RESET_SENT',message:'Wenn ein Fahrerzugang zu Betriebskennung und E-Mail besteht, wurde ein Passwort-Link per E-Mail gesendet. Er ist 24 Stunden gültig. Bitte auch Spam/Junk prüfen (Absender: Bringness).'};
 }
