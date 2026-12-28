@@ -23,7 +23,7 @@ test("haeufige Fragen werden ohne Uebergabe beantwortet", () => {
     ["Gibt es vegane Gerichte?", "vegan"],
     ["Ich brauche Hilfe fuer mein Restaurant", "restaurant-hilfe"], ["Hast du Tipps fuer meine Bestellung?", "tipps"], ["Das Essen war kalt, ich habe eine Beschwerde", "beschwerde"],
     ["Ich habe mein Passwort vergessen", "passwort"],
-    ["Kann ich selbst abholen?", "abholung"],
+    ["Kann ich selbst abholen?", "abholung"], ["Apps versenden", "apps-versenden"], ["QR", "qr-code"], ["Display", "display"], ["Name aendern", "betrieb-name"], ["Zeiten", "oeffnungszeiten-betrieb"], ["Standort", "standort"], ["Einrichtung", "einrichtung"], ["Verwaltung", "verwaltung"], ["Produkte", "produkte"], ["Personal", "personal"], ["Marktplaetze", "marktplaetze"], ["Geraete", "geraete"],
   ];
   for (const [question, intent] of cases) {
     const result = answerBringnessQuestion(question);
@@ -84,7 +84,7 @@ test("Telefon Webhook: Begruessung, Antwort, Uebergabe per TwiML", async () => {
   const headers = { "x-bringness-secret": "geheim" };
   const greet = await call("POST", "/api/agent/voice/webhook?format=twiml", {}, env, headers);
   assert.match(greet.res.body, /Bringness/);
-  assert.match(greet.res.body, /Gather input="dtmf speech" numDigits="1"/); assert.match(greet.res.body, /Taste 1/); assert.match(greet.res.body, /Taste 2/); const betrieb = await call("POST", "/api/agent/voice/webhook", { Digits: "1" }, env, headers); assert.equal(betrieb.json().intent, "menu-betrieb"); assert.equal(betrieb.json().audience, "betrieb"); const kunde = await call("POST", "/api/agent/voice/webhook", { Digits: "2" }, env, headers); assert.equal(kunde.json().intent, "menu-kunde"); assert.equal(kunde.json().audience, "kunde"); const falsch = await call("POST", "/api/agent/voice/webhook", { Digits: "9" }, env, headers); assert.equal(falsch.json().intent, "menu-ungueltig");
+  assert.match(greet.res.body, /Gather input="dtmf speech" numDigits="1"/); assert.match(greet.res.body, /Taste 1/); assert.match(greet.res.body, /Taste 2/); const kunde = await call("POST", "/api/agent/voice/webhook", { Digits: "1" }, env, headers); assert.equal(kunde.json().intent, "menu-kunde"); assert.equal(kunde.json().audience, "kunde"); const betrieb = await call("POST", "/api/agent/voice/webhook", { Digits: "2" }, env, headers); assert.equal(betrieb.json().intent, "menu-betrieb"); assert.equal(betrieb.json().audience, "betrieb"); const eigeneAnsage = await call("POST", "/api/agent/voice/webhook", {}, { ...env, AGENT_MENU_ANNOUNCEMENT: "Eigene Ansage Taste 1 Kunden Taste 2 Betriebe" }, headers); assert.match(eigeneAnsage.json().answer, /Eigene Ansage/); const falsch = await call("POST", "/api/agent/voice/webhook", { Digits: "9" }, env, headers); assert.equal(falsch.json().intent, "menu-ungueltig");
   const faq = await call("POST", "/api/agent/voice/webhook", { SpeechResult: "Was kostet die Lieferung?" }, env, headers);
   assert.equal(faq.json().intent, "lieferkosten");
   const human = await call("POST", "/api/agent/voice/webhook?format=twiml", { SpeechResult: "Ich moechte mit einem Menschen sprechen" }, env, headers);
