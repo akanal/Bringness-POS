@@ -12,8 +12,8 @@ Stand: Grundgeruest, ohne Kosten und ohne Vertrag. Es ist kein externer KI-Diens
 
 ## Verhalten
 
-- Ueber 35 FAQ-Antworten: Bestellen, Liefergebiet, Lieferzeit, Verspaetung, Status, Mindestbestellwert, Lieferkosten, Oeffnungszeiten, Feiertage, Zahlung, Barzahlung, Gutschein, Rabatt, Storno, Aenderung, Abholung, Allergene, vegan, halal, glutenfrei, Reservierung, Catering, Rechnung, Konto, Passwort, Adresse, kontaktlose Lieferung, Trinkgeld, Partner werden, Partner-Konditionen, POS/Kasse, Fahrer-Jobs, Datenschutz, Telefon, Sprachen.
-- Team-Uebergabe nur wenn noetig: ausdruecklicher Wunsch nach einem Menschen, Beschwerde, Erstattung oder doppelte Abbuchung, Gesundheits-/Sicherheitsfall, Rechtliches, oder zweimal hintereinander unverstanden. Beim ersten Unverstaendnis fragt der Agent nach.
+- Ueber 35 FAQ-Antworten: Bestellen, Liefergebiet, Lieferzeit, Verspaetung, Status, Mindestbestellwert, Lieferkosten, Oeffnungszeiten, Feiertage, Zahlung, Barzahlung, Gutschein, Tipps, Storno, Aenderung, Abholung, Allergene, vegan, halal, glutenfrei, Reservierung, Beschwerde-Aufnahme, Rechnung, Konto, Passwort, Adresse, kontaktlose Lieferung, Trinkgeld, Restaurant-Hilfe, Speisekarte/Zeiten, Kasse/Drucker-Hilfe, Bestellprobleme, Datenschutz, Telefon, Sprachen. Keine Werbung und kein Verkauf.
+- Telefonmenue: natuerliche Anrede, Taste 1 Betrieb, Taste 2 Kunde (DTMF, zusaetzlich Sprache moeglich). Beschwerden nimmt der Agent zuerst selbst auf. Team-Uebergabe nur wenn noetig: ausdruecklicher Wunsch nach einem Menschen, Erstattung oder doppelte Abbuchung, Gesundheits-/Sicherheitsfall, Rechtliches, oder zweimal hintereinander unverstanden. Beim ersten Unverstaendnis fragt der Agent nach.
 - Keine erfundenen Preise, Zeiten oder Nummern: Wo Werte restaurantabhaengig sind, verweist die Antwort auf die Restaurantseite.
 - Der Agent stellt sich als digitaler Assistent vor (Transparenz) und fragt nie nach Passwoertern oder Zahlungsdaten.
 
