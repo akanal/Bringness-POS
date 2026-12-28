@@ -1,4 +1,4 @@
-// Bringness KI-Agent: deterministisches Grundgeruest fuer Telefon und WhatsApp.
+// Bringness KI-Agent: nur Telefon (sipgate sona vorbereitet, Nummer folgt von Ahmet).
 // Bewusst ohne externen KI-Dienst: keine Kosten, keine Vertraege, keine Secrets im Repo.
 // Antworten sind kuratierte FAQ-Texte. An einen Menschen uebergeben wird nur,
 // wenn es wirklich noetig ist (ausdruecklicher Wunsch, Erstattung,
@@ -6,6 +6,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const SITE = "https://bringness.de";
+export const PHONE_AGENT=Object.freeze({channel:'phone-only',provider:'sipgate sona',language:'de-DE',character:'Friendly Helper',voice:'natural',numberStatus:'pending',numberNote:'Rufnummer folgt von Ahmet; keine Nummer gebucht oder zugeordnet.',browserHelp:false,whatsapp:false});
 const ORDER = SITE + "/bestellen/";
 
 // [id, Frage, Stichwoerter, Antwort]
@@ -73,7 +74,7 @@ function fold(text) {
 export function answerBringnessQuestion(input, options = {}) {
   const raw = typeof input === "string" ? input : (input && (input.message || input.text)) || "";
   const text = fold(raw);
-  const channel = options.channel || "chat";
+  const channel = options.channel || "telefon";
   if (/\b(notfall|112|110)\b/.test(text) && /(unfall|feuer|bewusstlos|atemnot)/.test(text)) {
     return { answer: "Bei einem akuten Notfall rufe bitte sofort die 112 an. Danach hilft dir unser Team gern weiter.", intent: "notfall", handover: false, confidence: 1, channel };
   }
@@ -169,10 +170,10 @@ function voiceTwiml(result, env) {
   const gather = (result.intent === "menu" || result.intent === "menu-ungueltig") ? '<Gather input="dtmf speech" numDigits="1" language="de-DE" speechTimeout="auto" action="/api/agent/voice/webhook?format=twiml" method="POST"/>' : '<Gather input="speech" language="de-DE" speechTimeout="auto" action="/api/agent/voice/webhook?format=twiml" method="POST"/>'; return '<?xml version="1.0" encoding="UTF-8"?><Response>' + say + gather + '</Response>';
 }
 
-function helpPageHtml() { const chips = ["Name","Oeffnungszeiten","Standort","Display","QR","Apps versenden","Produkte","Zahlung","Personal","Marktplaetze","Geraete","Konto","Einrichtung","Verwaltung","Bestellung","Beschwerde","Lieferung"].map((c) => '<button class="chip" data-q="' + c + '">' + c + '</button>').join(""); return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bringness Hilfe</title><style>body{font-family:system-ui,sans-serif;margin:0;padding:20px;max-width:760px}button{font-size:17px;padding:12px 16px;margin:6px;border-radius:12px;border:1px solid #ccc;background:#fff;cursor:pointer}.big{background:#111;color:#fff}.chip{font-size:15px;padding:8px 12px}#out{white-space:pre-wrap;background:#f5f5f5;padding:16px;border-radius:12px;min-height:80px}input{font-size:17px;padding:12px;width:70%}</style></head><body><h1>Bringness Hilfe</h1><p>Hallo, schoen dass du da bist. Ich helfe dir direkt hier im Browser, ohne Telefonkosten und ohne Werbung.</p><button class="big" data-q="Kunde Bestellung Beschwerde Lieferproblem">1 Kunden: Bestellung, Beschwerde, Lieferproblem</button><button class="big" data-q="Betrieb Einrichtung Verwaltung Technik">2 Betriebe: Einrichtung, Verwaltung, Technik</button><p>Stichwort antippen oder sprechen:</p><div>' + chips + '</div><p><button id="mic">🎤 Sprechen</button> <input id="q" placeholder="Frage eingeben"> <button id="send">Fragen</button></p><div id="out">Wobei darf ich helfen?</div><script>const out=document.getElementById("out");async function ask(q){out.textContent="Einen Moment …";const r=await fetch("/api/agent/ask",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:q,channel:"browser"})});const d=await r.json();out.textContent=d.answer;try{const u=new SpeechSynthesisUtterance(d.answer);u.lang="de-DE";speechSynthesis.speak(u);}catch(e){}}document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>ask(b.dataset.q));document.getElementById("send").onclick=()=>ask(document.getElementById("q").value);document.getElementById("mic").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){out.textContent="Sprache wird in diesem Browser nicht unterstuetzt. Bitte tippen oder Stichwort antippen.";return;}const rec=new SR();rec.lang="de-DE";rec.onresult=e=>ask(e.results[0][0].transcript);rec.start();};</script></body></html>'; } function helpButtonJs() { return '(()=>{const menu=document.getElementById("moreMenu");if(!menu||document.getElementById("bringness-hilfe-knopf"))return;const a=document.createElement("a");a.id="bringness-hilfe-knopf";a.href="/agent-hilfe";a.textContent="🎤 Hilfe";a.style.cssText="display:block;padding:10px 14px;margin-top:8px;border-top:1px solid rgba(0,0,0,.08);color:inherit;font:500 14px system-ui,sans-serif;text-decoration:none;opacity:.85";menu.appendChild(a);})();'; } export async function handleBringnessAgent(req, res, env = process.env, fetchImpl = globalThis.fetch) {
+export async function handleBringnessAgent(req, res, env = process.env, fetchImpl = globalThis.fetch) {
   let url; try { url = new URL(req.url || "/", "http://bringness.local"); } catch { return false; }
   const path = url.pathname.replace(/\/+$/, "") || "/";
-  if (path === "/agent-hilfe" && req.method === "GET") return sendText(res, 200, helpPageHtml(), "text/html; charset=utf-8"); if (path === "/agent-hilfe.js" && req.method === "GET") return sendText(res, 200, helpButtonJs(), "text/javascript; charset=utf-8"); if (!path.startsWith("/api/agent")) return false;
+if (!path.startsWith("/api/agent/")) return false;
   const configured = {
     whatsappVerify: Boolean(env.WHATSAPP_VERIFY_TOKEN),
     whatsappSend: Boolean(env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID),
@@ -181,11 +182,12 @@ function helpPageHtml() { const chips = ["Name","Oeffnungszeiten","Standort","Di
     handoverNumber: Boolean(env.AGENT_HANDOVER_NUMBER),
   };
   if (path === "/api/agent/health" && req.method === "GET") {
-    return sendJson(res, 200, { ok: true, service: "bringness-agent", channels: ["telefon", "whatsapp", "chat"], faqCount: FAQ_CATALOG.length, configured, handover: "nur wenn noetig" });
+    return sendJson(res, 200, { ok: true, service: "bringness-agent", channels: ["telefon"], phoneAgent: PHONE_AGENT, faqCount: FAQ_CATALOG.length, configured, handover: "nur wenn noetig" });
   }
   if (path === "/api/agent/faq" && req.method === "GET") {
     return sendJson(res, 200, { ok: true, faq: FAQ_CATALOG.map(({ id, question, answer }) => ({ id, question, answer })) });
   }
+if (path === "/api/agent/whatsapp/webhook") return sendJson(res, 410, { ok: false, error: "phone_only", phoneAgent: PHONE_AGENT });
   if (path === "/api/agent/whatsapp/webhook" && req.method === "GET") {
     if (!env.WHATSAPP_VERIFY_TOKEN) return sendJson(res, 503, { ok: false, error: "whatsapp_verify_not_configured" });
     if (url.searchParams.get("hub.mode") === "subscribe" && safeEqual(url.searchParams.get("hub.verify_token"), env.WHATSAPP_VERIFY_TOKEN)) {
@@ -197,7 +199,7 @@ function helpPageHtml() { const chips = ["Name","Oeffnungszeiten","Standort","Di
   let raw; try { raw = await readRaw(req); } catch { return sendJson(res, 413, { ok: false, error: "payload_too_large" }); }
   const body = parseBody(raw, req.headers["content-type"]);
   if (path === "/api/agent/ask") {
-    const result = answerBringnessQuestion(body.message || body.text || "", { channel: body.channel || "chat", attempts: body.attempts });
+    const result = answerBringnessQuestion(body.message || body.text || "", { channel: body.channel || "telefon", attempts: body.attempts });
     return sendJson(res, 200, { ok: true, ...result });
   }
   if (path === "/api/agent/whatsapp/webhook") {
