@@ -49,7 +49,7 @@ try{
  assert.equal(hash(firstToken),queuedHash);
  const seconds=(await db.query("SELECT extract(epoch from (expires_at-now()))::int AS seconds FROM driver_login_links WHERE driver_id=$1",[invitation.id])).rows[0].seconds;
  assert.ok(seconds>=7140&&seconds<=7200,'full two hours remain at SMTP submission');
- assert.match(sent.filter(m=>m.subject.includes('Passwort setzen')).at(-1).text,/2 Stunden ab Versand/);
+ assert.match(sent.filter(m=>m.subject.includes('Passwort setzen')).at(-1).text,/ab Versand 2 Stunden/);
  // Resend after the original request is old: a late first email must still work.
  assert.deepEqual(await issue(loginInput),wrong);assert.equal(await queueCount(),2);
  await worker();const siblingToken=lastToken();assert.notEqual(siblingToken,firstToken);

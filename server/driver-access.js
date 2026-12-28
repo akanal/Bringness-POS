@@ -80,7 +80,7 @@ export async function requestDriverLoginLink(db,{restaurantId,email,origin='http
    const expiresAt=new Date(Date.now()+120*60000).toISOString();
    const link=driverInvitationLink(origin,token,'login');
    await db.query('INSERT INTO driver_login_links(driver_id,token_hash,expires_at) VALUES($1,$2,$3)',[row.id,tokenHash,expiresAt]);
-   await enqueueMail(db,'driver-login:'+row.id+':'+tokenHash,row.email,{kind:'driver_login',linkVersion:2,driverId:row.id,email:row.email,tokenHash,subject:'Bringness – Passwort setzen für die Fahrer-App',text:'Hallo,\n\nmit diesem persönlichen Link setzt du dein Passwort für die Bringness Fahrer-App. Öffne den Link auf deinem Smartphone, setze dein Passwort und du bist sofort angemeldet. Der Link ist ab Versand 2 Stunden gültig und nur einmal verwendbar. Nach dem Setzen des Passworts werden alle weiteren offenen Links ungültig.\n\n'+link+'\n\nFalls du die Anmeldung nicht angefordert hast, ignoriere diese E-Mail.',expiresAt});
+   await enqueueMail(db,'driver-login:'+row.id+':'+tokenHash,row.email,{kind:'driver_login',linkVersion:2,driverId:row.id,email:row.email,tokenHash,subject:'Bringness – Passwort setzen für die Fahrer-App',text:'Hallo,\n\nMit diesem persönlichen Link setzt du dein Passwort für die Bringness Fahrer-App. Öffne den Link auf deinem Smartphone, setze dein Passwort und du bist sofort angemeldet. Der Link ist ab Versand 2 Stunden gültig und nur einmal verwendbar. Nach dem Setzen des Passworts werden alle weiteren offenen Links ungültig.\n\n'+link+'\n\nFalls du die Anmeldung nicht angefordert hast, ignoriere diese E-Mail.',expiresAt});
   }
  }
  // Do not disclose existence, revocation or whether a particular message was queued.
