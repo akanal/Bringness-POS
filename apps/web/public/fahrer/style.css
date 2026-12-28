@@ -22,3 +22,7 @@ button.secondary{background:#fff;color:#374151;border:1px solid #d1d5db;border-r
 #message,#forgotMessage{font-size:14px;line-height:1.5}
 #installBox{background:#fbfbf9}
 #installApp{background:#fff;color:#2f3b2f;border:1px solid #cbd5c0}
+/* Anmelden und Passwort vergessen: gleich, dezent, transparent, nur Text */
+#signIn button[type=submit],#forgotPassword{background:transparent;color:#374151;border:1px solid #d8dcd6;border-radius:999px;padding:11px 18px;font-size:14px;font-weight:500;box-shadow:none;text-decoration:none;width:100%}
+#signIn button[type=submit]:hover,#forgotPassword:hover{background:rgba(47,59,47,.04);color:#111827;border-color:#c4cbc2}
+#installApp{background:transparent;color:#4b5563;border:1px solid #d8dcd6;border-radius:999px;font-weight:500}
