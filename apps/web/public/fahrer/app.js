@@ -15,27 +15,50 @@ async function request(action,body){
  let data;try{data=await response.json();}catch{throw Error('Keine gültige Serverantwort. Bitte Verbindung prüfen und erneut versuchen.');}if(!response.ok)throw Object.assign(Error((data.error||'Fahrerzugang derzeit nicht verfügbar.')+(data.code?' (Fehlercode: '+data.code+')':'')),{status:response.status});return data;
 }
 let loadVersion=0;
+let activeQR=null;
+function closeQR(){
+ if(!activeQR)return;
+ clearTimeout(activeQR.check);clearTimeout(activeQR.expiry);
+ activeQR.img.remove();activeQR.button.disabled=false;activeQR=null;
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)closeQR()});
+window.addEventListener('pagehide',closeQR);
 function collectionButton(item,list,version){
- const b=document.createElement('button'),img=document.createElement('img');
+ const b=document.createElement('button');
  b.textContent='QR-Zahlung · '+(item.cents/100).toFixed(2).replace('.',',')+' € · '+item.id.slice(0,8);
  b.onclick=async()=>{
-  b.disabled=true;
+  if(version!==loadVersion||document.hidden)return;
+  closeQR();b.disabled=true;
+  const qr=activeQR={button:b,img:document.createElement('img')};
+  const current=()=>activeQR===qr&&version===loadVersion&&!document.hidden;
+  const refresh=()=>{if(current())return loadOrders()};
+  qr.expiry=setTimeout(refresh,30000);
+  async function check(){
+   if(!current())return;
+   try{
+    const result=await request('orders');
+    if(!current())return;
+    if(!result.collections?.some(c=>c.id===item.id&&c.cents===item.cents))return refresh();
+    qr.check=setTimeout(check,4000);
+   }catch{return refresh()}
+  }
   try{
    const data=await request('qr',{id:item.id});
-   if(version!==loadVersion||data.cents!==item.cents)return;
-   img.alt='Mollie-Zahlungslink';img.src=data.qr;b.after(img);
-   setTimeout(()=>{img.remove();if(version===loadVersion)loadOrders()},30000);
-  }catch(e){$('message').textContent=e.message;await loadOrders()}
+   if(!current())return;
+   if(data.cents!==item.cents)return refresh();
+   qr.img.alt='Mollie-Zahlungslink';qr.img.src=data.qr;b.after(qr.img);
+   qr.check=setTimeout(check,4000);
+  }catch(e){if(current()){$('message').textContent=e.message;await refresh()}}
  };
  list.append(b);
 }
-async function loadOrders(){const version=++loadVersion,list=$('orders');list.replaceChildren();try{const result=await request('orders');const labels={assigned:'Zugewiesen',accepted:'Angenommen',dispatched:'Unterwegs',delivered:'Zugestellt'},next={assigned:'accepted',accepted:'dispatched',dispatched:'delivered'};if(version!==loadVersion)return;for(const item of result.collections||[])collectionButton(item,list,version);if(!result.orders.length&&!result.collections?.length)list.textContent='Noch keine Lieferungen zugewiesen.';for(const order of result.orders){const row=document.createElement('section'),title=document.createElement('h2'),status=document.createElement('p');title.textContent='Bestellung '+(order.number??order.id);status.textContent=[labels[order.state],order.paid?'Online bezahlt':'Testauftrag',...(order.destination||[])].filter(Boolean).join(' · ');if(order.paid&&!order.ready)status.textContent+=' · Küche bereitet vor';row.append(title,status);if(next[order.state]&&!(order.paid&&!order.ready&&order.state==="accepted")){const b=document.createElement('button');b.type='button';b.textContent=labels[next[order.state]];b.onclick=async()=>{b.disabled=true;try{await request('advance',{orderId:order.id,state:next[order.state],revision:order.revision});await loadOrders();}catch(e){$('message').textContent=e.message;b.disabled=false;}};row.append(b);}list.append(row);}}catch(e){list.textContent=e.message;}}
+async function loadOrders(){closeQR();const version=++loadVersion,list=$('orders');list.replaceChildren();try{const result=await request('orders');const labels={assigned:'Zugewiesen',accepted:'Angenommen',dispatched:'Unterwegs',delivered:'Zugestellt'},next={assigned:'accepted',accepted:'dispatched',dispatched:'delivered'};if(version!==loadVersion)return;for(const item of result.collections||[])collectionButton(item,list,version);if(!result.orders.length&&!result.collections?.length)list.textContent='Noch keine Lieferungen zugewiesen.';for(const order of result.orders){const row=document.createElement('section'),title=document.createElement('h2'),status=document.createElement('p');title.textContent='Bestellung '+(order.number??order.id);status.textContent=[labels[order.state],order.paid?'Online bezahlt':'Testauftrag',...(order.destination||[])].filter(Boolean).join(' · ');if(order.paid&&!order.ready)status.textContent+=' · Küche bereitet vor';row.append(title,status);if(next[order.state]&&!(order.paid&&!order.ready&&order.state==="accepted")){const b=document.createElement('button');b.type='button';b.textContent=labels[next[order.state]];b.onclick=async()=>{b.disabled=true;try{await request('advance',{orderId:order.id,state:next[order.state],revision:order.revision});await loadOrders();}catch(e){$('message').textContent=e.message;b.disabled=false;}};row.append(b);}list.append(row);}}catch(e){list.textContent=e.message;}}
 $('refreshOrders').onclick=loadOrders;
 function showDriver(data){$('driverName').textContent=data.display_name;$('dashboard').hidden=false;$('login').hidden=true;$('activation').hidden=true;void loadOrders();}
 async function submit(form,run){const button=form.querySelector('button[type=submit]');if(button.disabled)return;authVersion++;button.disabled=true;$('message').textContent='Wird geprüft …';try{await run(Object.fromEntries(new FormData(form)));}catch(e){$('message').textContent=e.message;}finally{button.disabled=false;resetPassword(form);}}
 $('activate').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{const r=await request('activate',{token:invite,password:b.password});invite=null;$('activation').hidden=true;$('login').hidden=false;$('signIn').elements.restaurantId.value=r.restaurantId;if(r.email)$('signIn').elements.email.value=r.email;rememberBusiness(r.restaurantId);$('message').textContent='Zugang aktiviert. Melde dich jetzt mit deinem neuen Passwort an.';$('signIn').elements.password.focus();});};
 $('signIn').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async b=>{b.restaurantId=b.restaurantId.trim();b.email=b.email.trim();await request('login',b);rememberBusiness(b.restaurantId);try{showDriver(await request('session'));}catch(e){if(e.status===401)throw Error('Anmeldung bestätigt, aber Sitzung nicht verfügbar. Bitte Cookies für Bringness erlauben und erneut anmelden.');throw e;}$('message').textContent='';});};
-$('logout').onclick=async()=>{authVersion++;try{await request('logout',{});loadVersion++;$('dashboard').hidden=true;$('orders').replaceChildren();$('login').hidden=false;$('message').textContent='Abgemeldet.';}catch(e){$('message').textContent=e.message;}};
+$('logout').onclick=async()=>{closeQR();authVersion++;try{await request('logout',{});loadVersion++;$('dashboard').hidden=true;$('orders').replaceChildren();$('login').hidden=false;$('message').textContent='Abgemeldet.';}catch(e){$('message').textContent=e.message;}};
 if(!invite){const version=authVersion;request('session').then(data=>{if(version===authVersion)showDriver(data);}).catch(e=>{if(version===authVersion&&e.status!==401)$('message').textContent=e.message;});}
 
 // Karte, Standort und Route je Lieferung
