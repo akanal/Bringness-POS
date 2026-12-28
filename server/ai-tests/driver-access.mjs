@@ -84,7 +84,7 @@ try{
   const req=Readable.from(body? [JSON.stringify(body)]:[]);Object.assign(req,{method:body?'POST':'GET',url:'/api/v1/driver/'+action,headers:{origin,cookie,'content-type':'application/json'}});
   let status,data,header;await http(req,{setHeader(k,v){if(k==='Set-Cookie')header=v;},writeHead(s,h){status=s;assert.equal(h['cache-control'],'no-store');},end(b){data=JSON.parse(b);}});return {status,data,header};
  };
- assert.equal((await send('login',loginInput)).status,409);
+ assert.equal((await send('login',loginInput)).status,401);
  assert.equal((await send('login-link',loginInput,{origin:'https://foreign.example'})).status,403);
  const unavailable=createDriverHttp(asPool,{enabled:true,mailStatus:async()=>({available:false})});
  assert.equal((await send('login-link',loginInput,{http:unavailable})).data.code,'DRIVER_MAIL_UNAVAILABLE');
@@ -92,7 +92,7 @@ try{
  assert.equal(requested.status,200);assert.equal(requested.header,undefined);assert.deepEqual(requested.data,wrong);
  await worker();const token=lastToken();
  assert.notEqual(expiredToken,token);
- const login=await send('redeem-link',{kind:'login',token});
+ const need=await send('redeem-link',{kind:'login',token});assert.equal(need.data.needsPassword,true);const login=await send('redeem-link',{kind:'login',token,password:'sicheres-passwort'});
  assert.equal(login.status,200);assert.equal(login.data.signedIn,true);assert.equal(login.data.token,undefined);
  assert.match(login.header,/^__Host-bringness-driver=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800$/);
  const session={token:login.header.match(/=([a-f0-9]{64});/)[1]};
