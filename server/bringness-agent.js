@@ -18,7 +18,7 @@ const RAW_FAQ = [
   ["verspaetung", "Meine Bestellung ist verspaetet", "verspaetet verspaetung spaet wartet lange nicht da", "Das tut mir leid. Bitte pruefe zuerst den Bestellstatus in deiner Bestaetigung. Ist die angezeigte Zeit deutlich ueberschritten, schreibe mir bitte deine Bestellnummer, dann kuemmert sich unser Team gezielt darum."],
   ["status", "Wo ist meine Bestellung?", "status wo ist bestellung tracking verfolgen lieferstatus", "Den aktuellen Stand deiner Bestellung findest du ueber den Link in deiner Bestellbestaetigung beziehungsweise in deinem Kundenkonto auf " + SITE + " ."],
   ["mindestbestellwert", "Gibt es einen Mindestbestellwert?", "mindestbestellwert mindestbetrag minimum", "Ein Mindestbestellwert kann je nach Restaurant gelten. Er wird auf der Restaurantseite und im Warenkorb angezeigt, bevor du die Bestellung abschickst."],
-  ["lieferkosten", "Was kostet die Lieferung?", "lieferkosten liefergebuehr versandkosten gebuehr kosten lieferung", "Die Lieferkosten legt jedes Restaurant fest. Den genauen Betrag siehst du vor dem Absenden im Warenkorb, ohne versteckte Kosten."],
+  ["lieferkosten", "Was kostet die Lieferung?", "lieferkosten liefergebuehr versandkosten gebuehr kosten kostet preis lieferung", "Die Lieferkosten legt jedes Restaurant fest. Den genauen Betrag siehst du vor dem Absenden im Warenkorb, ohne versteckte Kosten."],
   ["oeffnungszeiten", "Wann haben Sie geoeffnet?", "oeffnungszeiten geoeffnet offen uhrzeit wann", "Die Oeffnungszeiten unterscheiden sich je nach Restaurant und stehen auf der jeweiligen Restaurantseite auf " + ORDER + " . Geschlossene Restaurants sind dort entsprechend markiert."],
   ["feiertag", "Ist an Feiertagen geoeffnet?", "feiertag sonntag weihnachten silvester ostern", "An Feiertagen koennen die Zeiten abweichen. Massgeblich sind die auf der Restaurantseite angezeigten Zeiten fuer den jeweiligen Tag."],
   ["zahlung", "Welche Zahlungsarten gibt es?", "zahlung bezahlen zahlungsart karte paypal kreditkarte", "Die verfuegbaren Zahlungsarten werden dir im Bestellschritt angezeigt und koennen je nach Restaurant variieren, zum Beispiel Karte oder Barzahlung bei Lieferung beziehungsweise Abholung."],
@@ -54,7 +54,7 @@ const RAW_FAQ = [
 export const FAQ_CATALOG = RAW_FAQ.map(([id, question, keywords, answer]) => ({ id, question, keywords: keywords.split(" "), answer }));
 
 const HANDOVER_RULES = [
-  ["mensch", /\b(mensch|mitarbeiter|mitarbeiterin|person|jemand|team|weiterverbinden|verbinden|rueckruf|rückruf|operator|agent sprechen|persoenlich|persönlich)\b/],
+  ["mensch", /\b(menschen?|mitarbeiter|mitarbeiterin|person|jemand|team|weiterverbinden|verbinden|rueckruf|rückruf|operator|agent sprechen|persoenlich|persönlich)\b/],
   ["beschwerde", /(beschwerde|beschweren|unzufrieden|eklig|schlecht|kalt|falsch geliefert|fehlte|gefehlt|kaputt|unhoeflich|unhöflich)/],
   ["erstattung", /(erstattung|geld zurueck|geld zurück|rueckerstattung|rückerstattung|chargeback|doppelt abgebucht|doppelt bezahlt)/],
   ["sicherheit", /(lebensmittelvergiftung|vergiftung|allergische reaktion|notarzt|krankenhaus|fremdkoerper|fremdkörper|glas im|haare im)/],
