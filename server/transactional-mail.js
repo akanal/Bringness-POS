@@ -28,7 +28,14 @@ export function createMailWorker(pool,{connect=connectSmtp,renderReceipt,resolve
  const current=await pool.query("SELECT 1 FROM driver_accounts WHERE id=$1 AND email=$2 AND login_hash=$3 AND login_expires_at>now() AND (active=true OR (active=false AND password_hash IS NULL AND invitation_hash IS NOT NULL))",[message.driverId,message.email,message.tokenHash]);
  if(row.recipient!==message.email||!current.rows.length){await pool.query(`UPDATE ${table} SET status='failed',last_error='driver_link_invalidated',payload='' WHERE id=$1`,[row.id]);continue;}
  }
- transport=await connect({env});submitted=true;const result=await transport.sendMail(formatMail({from:message.kind==='composer'?composerFrom:env.SMTP_FROM,to:row.recipient,subject:message.subject,text,html,attachments,messageId:'<'+row.id+'@bringness.de>'}));if(result.rejected?.length)throw Object.assign(Error('REJECTED'),{code:'EENVELOPE'});
+ transport=await connect({env});
+ // The queue deadline is separate from the usable lifetime. Refresh only the current,
+ // still-eligible one-time token immediately before SMTP submission, after connecting.
+ if(message.kind==='driver_login'){
+ const current=Date.parse(message.expiresAt)>Date.now()&&await pool.query("UPDATE driver_accounts SET login_expires_at=now()+interval '60 minutes' WHERE id=$1 AND email=$2 AND login_hash=$3 AND login_expires_at>now() AND (active=true OR (active=false AND password_hash IS NULL AND invitation_hash IS NOT NULL)) RETURNING id",[message.driverId,message.email,message.tokenHash]);
+ if(!current||!current.rows.length){await pool.query(`UPDATE ${table} SET status='failed',last_error='driver_link_invalidated',payload='' WHERE id=$1`,[row.id]);continue;}
+ }
+ submitted=true;const result=await transport.sendMail(formatMail({from:message.kind==='composer'?composerFrom:env.SMTP_FROM,to:row.recipient,subject:message.subject,text,html,attachments,messageId:'<'+row.id+'@bringness.de>'}));if(result.rejected?.length)throw Object.assign(Error('REJECTED'),{code:'EENVELOPE'});
  await pool.query(`UPDATE ${table} SET status='sent',sent_at=now(),last_error=NULL,payload='' WHERE id=$1`,[row.id]);
  }catch(e){const definite=!submitted||['EAUTH','EENVELOPE','EMESSAGE'].includes(e.code);await pool.query(`UPDATE ${table} SET status=$2,next_attempt_at=now()+interval '5 minutes'*least(attempts,12),last_error=$3 WHERE id=$1`,[row.id,definite?(row.attempts>=12?'failed':'pending'):'review',definite?'delivery_failed':'submission_uncertain']);}finally{transport?.close();}}
  }finally{running=false}}}

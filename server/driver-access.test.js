@@ -26,8 +26,8 @@ test('valid login input is normalized, incorrect data has a clear code',()=>{
 test('login link is encrypted in queue, not returned; unknown and revoked are indistinguishable',async()=>{
  const calls=[];const db={query:async(q,a)=>{calls.push([q,a]);return{rows:q.startsWith('SELECT')?[{id:'d1',email,recently_requested:false}]:[]}}};
  const result=await requestDriverLoginLink(db,{restaurantId,email});
- assert.equal(result.code,'DRIVER_LINK_REQUESTED');assert.match(result.message,/30 Minuten/);assert.match(result.message,/Spam/);
- assert.match(calls[0][0],/restaurant_id=\$1 AND email=\$2/);assert.match(calls[0][0],/invitation_hash IS NOT NULL/);assert.match(calls[0][0],/FOR UPDATE/);
+ assert.equal(result.code,'DRIVER_LINK_REQUESTED');assert.match(result.message,/60 Minuten ab Versand/);assert.match(result.message,/Spam/);
+ assert.match(calls[0][0],/restaurant_id=\$1 AND email=\$2/);assert.match(calls[0][0],/invitation_hash IS NOT NULL/);assert.match(calls[0][0],/FOR UPDATE/);assert.match(calls[0][0],/m\.status IN \('pending','sending'\)/);
  const stored=calls.find(([q])=>q.includes('SET login_hash'));assert.match(stored[1][1],/^[a-f0-9]{64}$/);
  const queued=calls.find(([q])=>q.startsWith('INSERT INTO transactional_mail'));assert.equal(queued[1][1],email);assert.ok(!queued[1][2].includes('#login='));
  assert.ok(!JSON.stringify(result).includes(stored[1][1]));
