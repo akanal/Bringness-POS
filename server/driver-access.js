@@ -44,7 +44,7 @@ export async function activateDriver(db,{token,password}){
  const row=(await db.query(`UPDATE driver_accounts SET active=true,password_hash=$2,invitation_hash=NULL,invitation_expires_at=NULL
  WHERE invitation_hash=$1 AND invitation_expires_at>now() AND ((active=false AND password_hash IS NULL) OR (active=true AND password_hash IS NOT NULL)) RETURNING id,restaurant_id,email`,[hash(token),passwordHash])).rows[0];
  if(!row)fail('Dieser Link ist ungültig, abgelaufen oder wurde bereits benutzt. Einladungslinks sind 48 Stunden, Passwort-Links 1 Stunde gültig. Fordere unten einen neuen Link an.',400,'DRIVER_LINK_EXPIRED');
- await db.query('DELETE FROM driver_sessions WHERE driver_account_id=$1',[row.id]);return {activated:true,restaurantId:row.restaurant_id,email:row.email};
+ await db.query('DELETE FROM driver_sessions WHERE driver_id=$1',[row.id]);return {activated:true,restaurantId:row.restaurant_id,email:row.email};
 }
 export async function authenticateDriver(db,{restaurantId,email,password}){
  if(!uuid.test(restaurantId||'')||!cleanMailAddress(email))fail('Betriebskennung (UUID) und gültige E-Mail sind Pflicht. Bitte beides prüfen.',400,'DRIVER_LOGIN_INPUT');if(typeof password!=='string'||password.length<6||password.length>128)fail('Passwort ist Pflicht: Bitte dein bei der Aktivierung gesetztes Fahrerpasswort eingeben oder unten Passwort vergessen nutzen.',400,'DRIVER_PASSWORD_REQUIRED');
