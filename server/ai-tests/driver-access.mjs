@@ -31,38 +31,52 @@ try{
  assert.equal(await queueCount(),0);
  await assert.rejects(db.transaction(async tx=>{await requestDriverLoginLink(tx,loginInput);throw Error('rollback-test')}),/rollback-test/);
  assert.equal(await queueCount(),0);
- assert.equal((await db.query('SELECT login_hash FROM driver_accounts')).rows[0].login_hash,null);
+ assert.equal((await db.query('SELECT count(*)::int n FROM driver_login_links')).rows[0].n,0);
  assert.deepEqual(await issue(loginInput),wrong);
  assert.equal(await queueCount(),1);
  assert.deepEqual(await issue(loginInput),wrong);assert.equal(await queueCount(),1);
  // Simulate a long wait in the mail queue: another request must not replace the queued link.
- const queuedHash=(await db.query('SELECT login_hash FROM driver_accounts')).rows[0].login_hash;
- await db.query("UPDATE driver_accounts SET login_expires_at=now()+interval '10 minutes' WHERE id=$1",[invitation.id]);
+ const queuedHash=(await db.query('SELECT token_hash FROM driver_login_links')).rows[0].token_hash;
+ await db.query("UPDATE driver_login_links SET expires_at=now()+interval '10 minutes',issued_at=now()-interval '110 minutes' WHERE driver_id=$1",[invitation.id]);
  assert.deepEqual(await issue(loginInput),wrong);assert.equal(await queueCount(),1);
- assert.equal((await db.query('SELECT login_hash FROM driver_accounts')).rows[0].login_hash,queuedHash);
+ assert.equal((await db.query('SELECT token_hash FROM driver_login_links')).rows[0].token_hash,queuedHash);
  assert.equal((await db.query('SELECT count(*)::int n FROM driver_sessions')).rows[0].n,0);
  const sent=[];
  const worker=createMailWorker(db,{env:{SMTP_HOST:'synthetic',SMTP_USER:'synthetic',SMTP_PASSWORD:'synthetic',SMTP_FROM:'sender@example.test'},connect:async()=>({sendMail:async m=>{sent.push(m);return {accepted:[m.to]}},close(){}})});
  await worker();
  const lastToken=()=>sent.filter(m=>m.subject.includes('Anmeldelink')).at(-1).text.match(/#login=([a-f0-9]{64})/)[1];
- const firstToken=lastToken();assert.equal((await db.query('SELECT login_hash FROM driver_accounts')).rows[0].login_hash,hash(firstToken));
+ const firstToken=lastToken();assert.equal((await db.query('SELECT token_hash FROM driver_login_links')).rows[0].token_hash,hash(firstToken));
  assert.equal(hash(firstToken),queuedHash);
- const seconds=(await db.query("SELECT extract(epoch from (login_expires_at-now()))::int AS seconds FROM driver_accounts WHERE id=$1",[invitation.id])).rows[0].seconds;
- assert.ok(seconds>=3540&&seconds<=3600,'full hour remains at SMTP submission');
- assert.match(sent.filter(m=>m.subject.includes('Anmeldelink')).at(-1).text,/ab Versand 60 Minuten/);
- assert.deepEqual(await issue(loginInput),wrong);assert.equal(await queueCount(),1);
+ const seconds=(await db.query("SELECT extract(epoch from (expires_at-now()))::int AS seconds FROM driver_login_links WHERE driver_id=$1",[invitation.id])).rows[0].seconds;
+ assert.ok(seconds>=7140&&seconds<=7200,'full two hours remain at SMTP submission');
+ assert.match(sent.filter(m=>m.subject.includes('Anmeldelink')).at(-1).text,/ab Versand 2 Stunden/);
+ // Resend after the original request is old: a late first email must still work.
+ assert.deepEqual(await issue(loginInput),wrong);assert.equal(await queueCount(),2);
+ await worker();const siblingToken=lastToken();assert.notEqual(siblingToken,firstToken);
+ assert.equal((await db.query('SELECT count(*)::int n FROM driver_login_links')).rows[0].n,2);
+ assert.deepEqual(await issue(loginInput),wrong);assert.equal(await queueCount(),2);
+ // A still-valid legacy link survives the additive migration and is cleared by redemption.
+ const legacyToken='c'.repeat(64);
+ await db.query("UPDATE driver_accounts SET login_hash=$1,login_expires_at=now()+interval '30 minutes' WHERE id=$2",[hash(legacyToken),invitation.id]);
  await assert.rejects(redeem({kind:'activate',token:firstToken}),{status:400,code:'DRIVER_LINK_EXPIRED'});
  const first=await redeem({kind:'login',token:firstToken});
  assert.equal(first.restaurantId,restaurant);assert.equal(first.driverId,invitation.id);
  assert.equal((await driverSession(db,first.token)).id,invitation.id);
  await assert.rejects(redeem({kind:'login',token:firstToken}),{code:'DRIVER_LINK_EXPIRED'});
+ await assert.rejects(redeem({kind:'login',token:siblingToken}),{code:'DRIVER_LINK_EXPIRED'});
+ await assert.rejects(redeem({kind:'login',token:legacyToken}),{code:'DRIVER_LINK_EXPIRED'});
+ assert.equal((await db.query('SELECT count(*)::int n FROM driver_login_links')).rows[0].n,0);
  await assert.rejects(redeem({kind:'activate',token:inviteToken}),{code:'DRIVER_LINK_EXPIRED'});
  // Existing accounts with historical password hashes still use the same passwordless flow.
  await db.query("UPDATE driver_accounts SET password_hash='legacy-hash' WHERE id=$1",[invitation.id]);
  await issue(loginInput);await worker();
  const expiredToken=lastToken();
- await db.query("UPDATE driver_accounts SET login_expires_at=now()-interval '1 minute' WHERE id=$1",[invitation.id]);
+ await db.query("UPDATE driver_login_links SET expires_at=now()-interval '1 minute' WHERE driver_id=$1",[invitation.id]);
  await assert.rejects(redeem({kind:'login',token:expiredToken}),{code:'DRIVER_LINK_EXPIRED'});
+ // A valid legacy login still works, independent of expired new challenges.
+ await db.query("UPDATE driver_accounts SET login_hash=$1,login_expires_at=now()+interval '10 minutes' WHERE id=$2",[hash(legacyToken),invitation.id]);
+ const legacy=await redeem({kind:'login',token:legacyToken});assert.equal(legacy.driverId,invitation.id);
+ await assert.rejects(redeem({kind:'login',token:legacyToken}),{code:'DRIVER_LINK_EXPIRED'});
  // Verify the actual HTTP boundary, cookie issuance and same-origin guard.
  const asPool={query:(...args)=>db.query(...args),connect:async()=>({query:(...args)=>db.query(...args),release(){}})};
  const handler=createDriverHttp(asPool,{enabled:true,mailStatus:async()=>({available:true})});
@@ -140,10 +154,12 @@ try{
  assert.equal((await db.query('SELECT status FROM transactional_mail WHERE dedupe_key=$1',[pending.dedupe_key])).rows[0].status,'failed');
  assert.deepEqual(await issue(loginInput),wrong);assert.equal(await queueCount(),beforeRevoke);
  const mailed=sent.length;await worker();assert.equal(sent.length,mailed);
- assert.equal((await db.query('SELECT login_hash FROM driver_accounts')).rows[0].login_hash,null);
+ assert.equal((await db.query('SELECT count(*)::int n FROM driver_login_links')).rows[0].n,0);
  // A queued stale message, e.g. after a worker interruption, must not reach SMTP.
  await enqueueMail(db,'driver-login:stale-test',input.email,{kind:'driver_login',driverId:invitation.id,email:input.email,tokenHash:hash(token),expiresAt:new Date(Date.now()+60000).toISOString(),subject:'Stale',text:'Stale'});
+ await enqueueMail(db,'driver-login:stale-v2-test',input.email,{kind:'driver_login',linkVersion:2,driverId:invitation.id,email:input.email,tokenHash:hash(token),expiresAt:new Date(Date.now()+60000).toISOString(),subject:'Stale',text:'Stale'});
  await worker();assert.equal(sent.length,mailed);
+ assert.equal((await db.query("SELECT last_error FROM transactional_mail WHERE dedupe_key='driver-login:stale-v2-test'")).rows[0].last_error,'driver_link_invalidated');
  assert.equal((await db.query("SELECT last_error FROM transactional_mail WHERE dedupe_key='driver-login:stale-test'")).rows[0].last_error,'driver_link_invalidated');
  console.log('Driver access: invitation queue, isolated tenant, one-time passwordless links, encrypted mail queue, personal login, session revocation and scoped dispatch lifecycle passed. SMTP simulated; no real mail sent.');
 }finally{await db.close()}
