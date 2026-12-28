@@ -86,7 +86,7 @@ export function answerBringnessQuestion(input, options = {}) {
   for (const entry of FAQ_CATALOG) {
     let score = 0;
     for (const keyword of entry.keywords) {
-      if (keyword.length > 2 && text.split(" ").includes(keyword)) score += keyword.length;
+      if (keyword.length > 1 && text.split(" ").includes(keyword)) score += Math.max(keyword.length, 4);
       else if (keyword.length > 4 && text.includes(keyword)) score += Math.min(keyword.length, 6);
     }
     if (!best || score > best.score) best = { entry, score };
