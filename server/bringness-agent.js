@@ -1,7 +1,7 @@
 // Bringness KI-Agent: deterministisches Grundgeruest fuer Telefon und WhatsApp.
 // Bewusst ohne externen KI-Dienst: keine Kosten, keine Vertraege, keine Secrets im Repo.
 // Antworten sind kuratierte FAQ-Texte. An einen Menschen uebergeben wird nur,
-// wenn es wirklich noetig ist (ausdruecklicher Wunsch, Beschwerde, Erstattung,
+// wenn es wirklich noetig ist (ausdruecklicher Wunsch, Erstattung,
 // Sicherheit/Gesundheit, Zahlungsstreit oder zweimal unverstanden).
 import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -10,7 +10,7 @@ const ORDER = SITE + "/bestellen/";
 
 // [id, Frage, Stichwoerter, Antwort]
 const RAW_FAQ = [
-  ["begruessung", "Hallo", "hallo hi hey guten tag servus moin", "Hallo und willkommen bei Bringness! Ich bin der digitale Bringness-Assistent. Wobei darf ich helfen: Bestellung, Lieferung, Zahlung oder Partner werden?"],
+  ["begruessung", "Hallo", "hallo hi hey guten tag servus moin", "Hallo und willkommen bei Bringness! Ich bin der digitale Bringness-Assistent. Wobei darf ich helfen: Bestellproblem, Beschwerde, Restaurant-Hilfe oder Tipps?"],
   ["bestellen", "Wie bestelle ich?", "bestellen bestellung order essen kaufen", "Am schnellsten geht es auf " + ORDER + " : Restaurant auswaehlen, Gerichte in den Warenkorb legen, Adresse und Zahlungsart waehlen und Bestellung absenden. Du erhaeltst danach eine Bestaetigung."],
   ["whatsapp-bestellen", "Kann ich per WhatsApp bestellen?", "whatsapp bestellen chat nachricht", "Ueber WhatsApp beantworte ich Fragen und helfe bei Problemen. Die eigentliche Bestellung laeuft sicher ueber " + ORDER + " , damit Adresse, Zahlung und Allergene korrekt erfasst werden."],
   ["liefergebiet", "Liefern Sie in mein Gebiet?", "liefergebiet plz postleitzahl gebiet ort adresse liefern", "Ob ein Restaurant zu dir liefert, siehst du direkt auf " + ORDER + " nach Eingabe deiner Adresse oder Postleitzahl. Dort werden nur Restaurants angezeigt, die dein Gebiet beliefern."],
@@ -24,7 +24,7 @@ const RAW_FAQ = [
   ["zahlung", "Welche Zahlungsarten gibt es?", "zahlung bezahlen zahlungsart karte paypal kreditkarte", "Die verfuegbaren Zahlungsarten werden dir im Bestellschritt angezeigt und koennen je nach Restaurant variieren, zum Beispiel Karte oder Barzahlung bei Lieferung beziehungsweise Abholung."],
   ["barzahlung", "Kann ich bar bezahlen?", "bar bargeld barzahlung bezahlen", "Ob Barzahlung moeglich ist, siehst du im Bestellschritt beim jeweiligen Restaurant. Falls angeboten, halte den Betrag nach Moeglichkeit passend bereit."],
   ["gutschein", "Wie loese ich einen Gutschein ein?", "gutschein rabattcode coupon promo code einloesen", "Gib den Gutscheincode im Warenkorb beziehungsweise im Bestellschritt in das dafuer vorgesehene Feld ein. Der Rabatt wird vor dem Absenden angezeigt; Bedingungen und Gueltigkeit stehen beim jeweiligen Gutschein."],
-  ["rabatt", "Gibt es Rabatte oder Aktionen?", "rabatt aktion angebot sparen deal", "Aktuelle Aktionen findest du auf " + ORDER + " bei den teilnehmenden Restaurants. Die Bedingungen stehen jeweils direkt beim Angebot."],
+  ["tipps", "Hast du Tipps fuer meine Bestellung?", "tipps tipp rat hilfe bestellung", "Gern: Pruefe Adresse und Telefonnummer vor dem Absenden, trage Allergien und Lieferhinweise direkt in die Bestellung ein und halte die Bestellbestaetigung bereit. So laeuft alles ohne Rueckfragen."],
   ["storno", "Kann ich meine Bestellung stornieren?", "storno stornieren abbrechen rueckgaengig widerruf", "Eine Stornierung ist nur moeglich, solange das Restaurant die Bestellung noch nicht angenommen beziehungsweise zubereitet hat. Schreibe mir bitte sofort deine Bestellnummer, damit unser Team das schnell pruefen kann."],
   ["aenderung", "Kann ich meine Bestellung aendern?", "aendern aenderung falsch adresse korrigieren zusatz", "Kleine Aenderungen sind nur vor Beginn der Zubereitung moeglich. Nenne mir bitte Bestellnummer und gewuenschte Aenderung, dann prueft unser Team das umgehend."],
   ["abholung", "Kann ich selbst abholen?", "abholung abholen selbst holen pickup", "Wenn das Restaurant Abholung anbietet, kannst du diese Option im Bestellschritt waehlen. Die Abholadresse und die voraussichtliche Zeit stehen in der Bestaetigung."],
@@ -33,17 +33,17 @@ const RAW_FAQ = [
   ["halal", "Ist das Essen halal?", "halal schweinefleisch", "Ob Gerichte halal sind, entscheidet das jeweilige Restaurant und ist auf dessen Seite beziehungsweise Speisekarte angegeben. Im Zweifel frage bitte vor der Bestellung nach, dann klaeren wir es mit dem Restaurant."],
   ["glutenfrei", "Gibt es glutenfreie Gerichte?", "glutenfrei zoeliakie gluten", "Glutenfreie Gerichte sind, sofern angeboten, auf der Speisekarte gekennzeichnet. Bei Zoeliakie weise bitte zusaetzlich im Bestellkommentar darauf hin."],
   ["reservierung", "Kann ich einen Tisch reservieren?", "reservierung tisch reservieren platz", "Reservierungen nimmt in der Regel das jeweilige Restaurant direkt entgegen. Die Kontaktdaten findest du auf der Restaurantseite auf " + SITE + " ."],
-  ["catering", "Bieten Sie Catering oder Gruppenbestellungen an?", "catering gruppe firma grossbestellung party buffet", "Fuer Gruppen- und Firmenbestellungen stelle ich gern den Kontakt her. Nenne mir bitte Datum, Personenanzahl und Wunschrestaurant, dann meldet sich unser Team mit einem Angebot."],
+  ["beschwerde", "Ich habe eine Beschwerde", "beschwerde beschweren unzufrieden kalt falsch fehlte gefehlt kaputt eklig schlecht", "Das tut mir leid, ich nehme das gern auf. Nenne mir bitte deine Bestellnummer und kurz, was nicht gestimmt hat. Geht es um eine Erstattung oder deine Gesundheit, uebergebe ich dich direkt an unser Team."],
   ["rechnung", "Ich brauche eine Rechnung", "rechnung beleg quittung mwst steuer", "Deine Bestellbestaetigung enthaelt die wichtigsten Angaben. Brauchst du eine formelle Rechnung mit Firmenangaben, schreibe mir bitte Bestellnummer und Rechnungsdaten, dann kuemmert sich unser Team darum."],
   ["konto", "Wie erstelle ich ein Konto?", "konto registrieren anmelden account profil", "Ein Konto kannst du auf " + SITE + " erstellen. Damit siehst du deine Bestellungen und musst Adresse und Kontaktdaten nicht jedes Mal neu eingeben."],
   ["passwort", "Ich habe mein Passwort vergessen", "passwort vergessen login zugang", "Nutze auf " + SITE + " die Funktion zum Zuruecksetzen des Passworts. Du erhaeltst dann eine E-Mail mit einem Link. Bitte gib dein Passwort niemals in diesem Chat oder am Telefon weiter."],
   ["adresse", "Wie aendere ich meine Lieferadresse?", "lieferadresse adresse aendern strasse hausnummer", "Die Lieferadresse kannst du im Bestellschritt und in deinem Kundenkonto aendern. Fuer eine bereits laufende Bestellung nenne mir bitte sofort die Bestellnummer."],
   ["kontaktlos", "Ist kontaktlose Lieferung moeglich?", "kontaktlos abstellen klingeln lieferhinweis", "Trage den Wunsch bitte als Lieferhinweis in der Bestellung ein, zum Beispiel wo die Bestellung abgestellt werden soll. Der Fahrer beziehungsweise die Fahrerin beruecksichtigt das nach Moeglichkeit."],
   ["trinkgeld", "Kann ich Trinkgeld geben?", "trinkgeld tip geben", "Trinkgeld kannst du, sofern im Bestellschritt angeboten, direkt mitgeben oder dem Lieferpersonal vor Ort geben. Es kommt dem Team zugute und ist freiwillig."],
-  ["partner", "Wie werde ich Restaurant-Partner?", "partner restaurant werden mitmachen anmelden gastronom", "Gern! Restaurants koennen sich ueber " + SITE + " als Partner melden. Nenne mir bitte Restaurantname, Ort und eine Kontaktmoeglichkeit, dann meldet sich unser Team mit den naechsten Schritten."],
-  ["partner-kosten", "Was kostet die Partnerschaft fuer Restaurants?", "provision kosten partner gebuehr preis restaurant", "Die Konditionen haengen vom gewaehlten Paket und den Leistungen ab und werden transparent im Angebot ausgewiesen, bevor du dich entscheidest. Schreibe mir gern Restaurantname und Ort, dann erstellt unser Team ein unverbindliches Angebot."],
-  ["pos", "Bieten Sie auch ein Kassensystem (POS) an?", "pos kasse kassensystem tse bon drucker terminal", "Ja, Bringness bietet auch Loesungen rund um Kasse und Bestellabwicklung fuer Restaurants. Nenne mir bitte kurz deine Anforderungen, dann stellt unser Team die passende Option vor."],
-  ["fahrer", "Wie werde ich Fahrer oder Fahrerin?", "fahrer job lieferfahrer bewerben stelle arbeit", "Offene Stellen und Bewerbungswege findest du auf " + SITE + " . Alternativ nenne mir deinen Ort, dann leitet unser Team deine Anfrage weiter."],
+  ["restaurant-hilfe", "Hilfe fuer mein Restaurant", "restaurant hilfe gastronom betrieb problem unterstuetzung", "Gern helfe ich deinem Restaurant weiter. Beschreibe bitte kurz das Problem und nenne Restaurantname und Ort. Nur wenn ich es nicht loesen kann, uebergebe ich an unser Team."],
+  ["restaurant-daten", "Speisekarte oder Zeiten aendern", "speisekarte oeffnungszeiten aendern preise gerichte restaurant daten", "Gern helfe ich bei Aenderungen an Speisekarte, Preisen oder Zeiten. Nenne mir bitte Restaurantname und was genau geaendert werden soll."],
+  ["kasse-hilfe", "Problem mit Kasse oder Drucker", "kasse kassensystem tse bon drucker terminal stoerung", "Beschreibe bitte kurz die Fehlermeldung und nenne dein Restaurant. Ich gehe die ersten Schritte mit dir durch; nur wenn es noetig ist, uebergebe ich an unser Team."],
+  ["bestellproblem", "Ich habe ein Problem mit meiner Bestellung", "bestellproblem problem fehler fehlgeschlagen seite app geht nicht", "Beschreibe bitte kurz, was passiert ist, und nenne, falls vorhanden, deine Bestellnummer. Ich helfe dir Schritt fuer Schritt und uebergebe nur an unser Team, wenn es noetig ist."],
   ["datenschutz", "Wie werden meine Daten verwendet?", "datenschutz daten privatsphaere dsgvo loeschen auskunft", "Informationen zum Datenschutz findest du auf " + SITE + " in der Datenschutzerklaerung. Fuer Auskunft oder Loeschung deiner Daten hilft dir unser Team weiter; bitte sende keine Passwoerter oder Zahlungsdaten in diesem Chat."],
   ["telefon", "Wie erreiche ich Sie telefonisch?", "telefon anrufen nummer hotline erreichen kontakt", "Du erreichst uns ueber diese Nummer beziehungsweise diesen Chat. Ich beantworte die meisten Fragen sofort; wenn ein Mensch noetig ist, verbinde ich dich mit unserem Team."],
   ["sprache", "Welche Sprachen sprechen Sie?", "sprache english englisch tuerkisch arabisch", "Ich antworte auf Deutsch und verstehe auch einfache englische Fragen. Schreibe oder sprich einfach in deiner bevorzugten Sprache weiter."],
@@ -55,7 +55,7 @@ export const FAQ_CATALOG = RAW_FAQ.map(([id, question, keywords, answer]) => ({ 
 
 const HANDOVER_RULES = [
   ["mensch", /\b(menschen?|mitarbeiter|mitarbeiterin|person|jemand|team|weiterverbinden|verbinden|rueckruf|rückruf|operator|agent sprechen|persoenlich|persönlich)\b/],
-  ["beschwerde", /(beschwerde|beschweren|unzufrieden|eklig|schlecht|kalt|falsch geliefert|fehlte|gefehlt|kaputt|unhoeflich|unhöflich)/],
+  
   ["erstattung", /(erstattung|geld zurueck|geld zurück|rueckerstattung|rückerstattung|chargeback|doppelt abgebucht|doppelt bezahlt)/],
   ["sicherheit", /(lebensmittelvergiftung|vergiftung|allergische reaktion|notarzt|krankenhaus|fremdkoerper|fremdkörper|glas im|haare im)/],
   ["rechtliches", /(anwalt|klage|rechtlich|betrug|polizei|anzeige)/],
@@ -98,7 +98,7 @@ export function answerBringnessQuestion(input, options = {}) {
   if (attempts >= 1) {
     return { answer: "Damit du nicht im Kreis laeufst, uebergebe ich dich jetzt an unser Team. Bitte beschreibe dein Anliegen kurz und nenne, falls vorhanden, die Bestellnummer.", intent: "uebergabe", handover: true, handoverReason: "unverstanden", confidence: 0, channel };
   }
-  return { answer: "Das habe ich noch nicht sicher verstanden. Geht es um eine Bestellung, Lieferung, Zahlung, einen Gutschein oder darum, Partner zu werden? Formuliere es gern kurz anders.", intent: "rueckfrage", handover: false, needsClarification: true, confidence: 0, channel };
+  return { answer: "Das habe ich noch nicht sicher verstanden. Geht es um ein Bestellproblem, eine Beschwerde, Hilfe fuer dein Restaurant oder Tipps? Formuliere es gern kurz anders.", intent: "rueckfrage", handover: false, needsClarification: true, confidence: 0, channel };
 }
 
 function sendJson(res, status, body) {
