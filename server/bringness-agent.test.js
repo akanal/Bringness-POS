@@ -10,7 +10,7 @@ test("FAQ-Katalog ist umfangreich und nennt keinen Personennamen", () => {
   for (const entry of FAQ_CATALOG) {
     assert.ok(entry.answer.length > 20, entry.id);
     assert.ok(!entry.answer.includes(FORBIDDEN), entry.id);
-    assert.ok(!entry.question.includes(FORBIDDEN), entry.id);
+    assert.ok(!entry.question.includes(FORBIDDEN), entry.id); assert.ok(!/\b(aktion|angebot|provision|rabatt)\b/i.test(entry.answer), entry.id);
   }
 });
 
@@ -21,7 +21,7 @@ test("haeufige Fragen werden ohne Uebergabe beantwortet", () => {
     ["Kann ich bar bezahlen?", "barzahlung"],
     ["Wie loese ich einen Gutschein ein?", "gutschein"],
     ["Gibt es vegane Gerichte?", "vegan"],
-    ["Wie werde ich Restaurant Partner?", "partner"],
+    ["Ich brauche Hilfe fuer mein Restaurant", "restaurant-hilfe"], ["Hast du Tipps fuer meine Bestellung?", "tipps"], ["Das Essen war kalt, ich habe eine Beschwerde", "beschwerde"],
     ["Ich habe mein Passwort vergessen", "passwort"],
     ["Kann ich selbst abholen?", "abholung"],
   ];
@@ -35,7 +35,7 @@ test("haeufige Fragen werden ohne Uebergabe beantwortet", () => {
 
 test("Uebergabe nur wenn noetig", () => {
   assert.equal(answerBringnessQuestion("Ich moechte mit einem Menschen sprechen").handover, true);
-  assert.equal(answerBringnessQuestion("Das Essen war kalt, ich habe eine Beschwerde").handover, true);
+  assert.equal(answerBringnessQuestion("Das Essen war kalt, ich habe eine Beschwerde").handover, false);
   assert.equal(answerBringnessQuestion("Ich wurde doppelt abgebucht und will eine Erstattung").handover, true);
   const unknown = answerBringnessQuestion("blabla xyz");
   assert.equal(unknown.handover, false);
