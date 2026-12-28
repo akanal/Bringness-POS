@@ -252,7 +252,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handleAdminTeam(req,res)) return;
       if (await handleStaffInvitations(req,res)) return;
       if (await handleDriverHttp(req,res)) return;
-      if (await handleAdminAuditExport(req,res)) return;
+      if (await handleBringnessAgent(req,res)) return;if (await handleAdminAuditExport(req,res)) return;
       if (await handleBillingTerms(req,res)) return;
       if (await handlePlatformAiGateway(req,res)) return;
       if (appMode!=='ai' && await handleDeliveryAccounting(req,res)) return;
