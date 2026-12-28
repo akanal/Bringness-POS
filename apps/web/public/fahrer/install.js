@@ -6,7 +6,7 @@ const standalone=matchMedia("(display-mode: standalone)").matches||navigator.sta
 if(standalone){box.hidden=true;return}
 let deferred=null;
 const activating=()=>/(?:^|[#&])activate=/.test(location.hash);
-function refresh(){const wait=activating();btn.disabled=wait;btn.textContent=wait?"Nach Aktivierung installieren":"📲 Fahrer-App installieren";hint.textContent=wait?"1. Zuerst oben dein neues Passwort setzen und Zugang aktivieren. 2. Danach kannst du hier die App ohne App Store installieren.":"Kein App Store nötig: Tippe auf Installieren und bestätige. Die App erscheint dann auf deinem Startbildschirm."}
+function refresh(){const wait=activating();btn.disabled=wait;btn.textContent=wait?"Nach Aktivierung installieren":"Fahrer-App installieren";hint.textContent=wait?"1. Zuerst oben dein neues Passwort setzen und Zugang aktivieren. 2. Danach kannst du hier die App ohne App Store installieren.":"Kein App Store nötig: Tippe auf Installieren und bestätige. Die App erscheint dann auf deinem Startbildschirm."}
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;refresh()});
 addEventListener("appinstalled",()=>{box.hidden=true});
 addEventListener("hashchange",refresh);setInterval(refresh,1000);refresh();
