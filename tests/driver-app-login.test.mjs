@@ -11,12 +11,12 @@ function form(extra={}){const submit=new Element();return Object.assign(new Elem
 function fixture({kind='activate',noCookie=false,expired=false,initialSession=false,wrongCookie=false}={}){
  const nodes=Object.fromEntries(['activation','login','dashboard','message','orders','driverName','refreshOrders','logout','cancelLink'].map(x=>[x,new Element()]));
  nodes.dashboard.hidden=true;nodes.activation.hidden=true;
- nodes.activate=form();nodes.signIn=form({restaurantId:new Element(),email:new Element()});
+ nodes.activate=form();nodes.signIn=form({restaurantId:new Element(),email:new Element(),password:new Element()});nodes.forgot=new Element();nodes.newPassword=new Element();nodes.newPassword.value='sicheres-passwort';
  const calls=[],storage=new Map(),events=new Map();let signed=initialSession,cleared=false;
  const fetch=async(path,opt)=>{
   const a=path.split('/').pop(),b=opt.body?JSON.parse(opt.body):null;calls.push({a,b});let status=200,data={};
-  if(a==='redeem-link'){assert.deepEqual(b,{kind,token});if(expired){status=400;data={error:'Link abgelaufen',code:'DRIVER_LINK_EXPIRED'};}else{signed=true;data={driverId,restaurantId:rid,email};}}
-  if(a==='login-link')data={message:'Anfrage angenommen. Bitte E-Mail prüfen.'};
+  if(a==='redeem-link'){assert.deepEqual(b,{kind,token,password:'sicheres-passwort'});if(expired){status=400;data={error:'Link abgelaufen',code:'DRIVER_LINK_EXPIRED'};}else{signed=true;data={driverId,restaurantId:rid,email};}}
+  if(a==='login'){signed=true;data={driverId,restaurantId:rid,email};}if(a==='password-reset')data={message:'Anfrage angenommen. Bitte E-Mail prüfen.'};
   if(a==='session'){if(!signed||noCookie)status=401;else data={id:wrongCookie?'other':driverId,restaurant_id:rid,display_name:'Testfahrer'};}
   if(a==='orders')data={orders:[],collections:[]};if(a==='logout')signed=false;
   return {ok:status===200,status,json:async()=>data};
@@ -25,17 +25,17 @@ function fixture({kind='activate',noCookie=false,expired=false,initialSession=fa
  vm.runInNewContext(source(dir+'app.js'),context);return {nodes,calls,storage,cleared:()=>cleared};
 }
 async function submit(form){form.onsubmit({preventDefault(){},currentTarget:form});await tick();await tick();}
-test('login offers exactly business and email, no password, and retains the PWA icon',()=>{
- const html=source(dir+'index.html');assert.doesNotMatch(html,/type="password"|name="password"|recovery\.js/);
- assert.deepEqual([...html.matchAll(/<input[^>]*name="([^"]+)"/g)].map(m=>m[1]),['restaurantId','email']);
- assert.match(html,/Anmeldelink anfordern/);
+test('login offers business, email and mandatory password plus discreet forgot button, and retains the PWA icon',()=>{
+ const html=source(dir+'index.html');assert.match(html,/autocomplete="current-password"/);assert.match(html,/autocomplete="new-password"/);
+ assert.deepEqual([...html.matchAll(/<input[^>]*name="([^"]+)"/g)].map(m=>m[1]),['newPassword','restaurantId','email','password']);
+ assert.match(html,/Passwort vergessen/);assert.doesNotMatch(html,/Anmeldelink anfordern|ohne Passwort/);
  const manifest=JSON.parse(source(dir+'manifest.webmanifest'));assert.match(manifest.icons[0].src,/icon.svg\?v=/);assert.equal(manifest.start_url,'/fahrer/');assert.match(source(dir+'icon.svg'),/#174b35/);
 });
-test('email request does not authenticate or save unchecked business information',async()=>{
+test('password login authenticates; forgot button requests a set-password link',async()=>{
  const {nodes:n,calls,storage}=fixture({kind:null});await tick();
- n.signIn.elements.restaurantId.value=' '+rid+' ';n.signIn.elements.email.value=' '+email+' ';
- await submit(n.signIn);assert.deepEqual(calls.find(x=>x.a==='login-link').b,{restaurantId:rid,email});assert.match(n.message.textContent,/Anfrage angenommen/);
- assert.equal(n.dashboard.hidden,true);assert.equal(storage.size,0);
+ n.signIn.elements.restaurantId.value=' '+rid+' ';n.signIn.elements.email.value=' '+email+' ';n.signIn.elements.password.value='sicheres-passwort';
+ await submit(n.signIn);assert.deepEqual(calls.find(x=>x.a==='login').b,{restaurantId:rid,email,password:'sicheres-passwort'});await n.forgot.onclick();assert.deepEqual(calls.find(x=>x.a==='password-reset').b,{restaurantId:rid,email});assert.match(n.message.textContent,/Anfrage angenommen/);
+ assert.equal(n.dashboard.hidden,false);
 });
 for(const kind of ['activate','login'])test(kind+' link requires explicit confirmation, then restores verified business and session',async()=>{
  const f=fixture({kind}),{nodes:n,calls,storage}=f;
@@ -43,7 +43,7 @@ for(const kind of ['activate','login'])test(kind+' link requires explicit confir
  await submit(n.activate);assert.equal(f.cleared(),true);assert.equal(n.dashboard.hidden,false);assert.equal(n.driverName.textContent,'Testfahrer');assert.equal(n.signIn.elements.restaurantId.value,rid);assert.equal(n.signIn.elements.email.value,email);assert.equal(storage.get('bringness-driver-business'),rid);
  await n.logout.onclick();assert.equal(n.dashboard.hidden,true);assert.equal(n.login.hidden,false);
 });
-test('invalid/expired link stays blocked and can be replaced without password',async()=>{
+test('invalid/expired link stays blocked and can be replaced via password-reset',async()=>{
  const {nodes:n,cleared}=fixture({kind:'login',expired:true});
  await submit(n.activate);assert.match(n.message.textContent,/DRIVER_LINK_EXPIRED/);assert.equal(n.dashboard.hidden,true);assert.equal(cleared(),false);
  n.cancelLink.onclick();assert.equal(cleared(),true);assert.equal(n.login.hidden,false);assert.equal(n.activation.hidden,true);
@@ -52,5 +52,5 @@ for(const opts of [{noCookie:true},{wrongCookie:true}])test('unavailable or wron
  const {nodes:n}=fixture({kind:'login',...opts});await submit(n.activate);assert.match(n.message.textContent,/Sitzung nicht verfügbar/);assert.equal(n.dashboard.hidden,true);
 });
 test('existing valid driver cookie opens dashboard without a new email',async()=>{
- const {nodes:n,calls}=fixture({kind:null,initialSession:true});await tick();assert.equal(n.dashboard.hidden,false);assert.equal(calls.some(x=>x.a==='login-link'),false);
+ const {nodes:n,calls}=fixture({kind:null,initialSession:true});await tick();assert.equal(n.dashboard.hidden,false);assert.equal(calls.some(x=>x.a==='login'),false);
 });

@@ -40,3 +40,21 @@ test('repeated request within one minute cannot invalidate the previous link',as
  assert.ok(calls.every(q=>!q.startsWith('INSERT')));
  }
 });
+import {loginDriver} from './driver-access.js';
+import {saltedSecretHash} from './secret-derivation.js';
+test('link alone does not sign in: password must be set, then session starts immediately',async()=>{
+ const calls=[];const db={query:async(q,a)=>{calls.push([q,a]);if(q.startsWith('SELECT'))return{rows:[{id:'d1',restaurant_id:restaurantId,email,active:false}]};if(q.includes('UPDATE driver_accounts'))return{rows:[{id:'d1',restaurant_id:restaurantId,email}]};return{rows:[]};}};
+ const first=await redeemDriverLink(db,{token,kind:'activate'});
+ assert.equal(first.needsPassword,true);assert.ok(!calls.some(([q])=>q.startsWith('UPDATE')||q.startsWith('INSERT')||q.startsWith('DELETE')));
+ await assert.rejects(redeemDriverLink(db,{token,kind:'activate',password:'kurz'}),{status:400});
+ const done=await redeemDriverLink(db,{token,kind:'activate',password:'sicheres-passwort'});
+ assert.ok(done.token);const upd=calls.find(([q])=>q.includes('password_hash'));assert.ok(upd);assert.ok(!JSON.stringify(upd[1]).includes('sicheres-passwort'));
+ assert.ok(calls.some(([q])=>q.includes('INSERT INTO driver_sessions')));
+});
+test('password login requires the correct password',async()=>{
+ const password_hash=await saltedSecretHash('sicheres-passwort');const calls=[];
+ const db={query:async(q,a)=>{calls.push([q,a]);return q.startsWith('SELECT')?{rows:[{id:'d1',restaurant_id:restaurantId,email,password_hash}]}:{rows:[]};}};
+ await assert.rejects(loginDriver(db,{restaurantId,email,password:'falsch-falsch'}),{status:401,code:'DRIVER_LOGIN_INVALID'});
+ await assert.rejects(loginDriver(db,{restaurantId,email,password:''}),{status:401});
+ const ok=await loginDriver(db,{restaurantId,email,password:'sicheres-passwort'});assert.ok(ok.token);
+});

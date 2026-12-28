@@ -45,10 +45,10 @@ try{
  const invitation=await db.transaction(tx=>inviteDriver(tx,driver));assert.equal(invitation.mailStatus,'manual');
  const dl=new URL(invitation.invitationLink);assert.equal(dl.pathname,'/fahrer/');assert.match(dl.hash,/^#activate=[a-f0-9]{64}$/);
  assert.equal((await db.query('SELECT invitation_hash FROM driver_accounts')).rows[0].invitation_hash,hash(dl.hash.slice(10)));
- const driverLogin=await db.transaction(tx=>redeemDriverLink(tx,{token:dl.hash.slice(10),kind:'activate'}));
+ const driverLogin=await db.transaction(tx=>redeemDriverLink(tx,{token:dl.hash.slice(10),kind:'activate',password:'sicheres-passwort'}));
  assert.equal(driverLogin.restaurantId,restaurant);
  assert.equal((await driverSession(db,driverLogin.token)).id,invitation.id);
- await assert.rejects(db.transaction(tx=>redeemDriverLink(tx,{token:dl.hash.slice(10),kind:'activate'})),{status:400});
+ await assert.rejects(db.transaction(tx=>redeemDriverLink(tx,{token:dl.hash.slice(10),kind:'activate',password:'sicheres-passwort'})),{status:400});
  assert.equal((await db.query('SELECT count(*)::int AS count FROM transactional_mail')).rows[0].count,0);
  const config={SMTP_HOST:'synthetic.invalid',SMTP_USER:'synthetic',SMTP_PASSWORD:'synthetic',SMTP_FROM:'sender@example.test',SMTP_PORT:'587'};
  const previous=Object.fromEntries(Object.keys(config).map(key=>[key,process.env[key]]));

@@ -1,6 +1,6 @@
 import {readJsonObject} from './http-body.js';
 import {BoundedLoginAttempts} from './auth-attempts.js';
-import {driverLoginInput,requestDriverLoginLink,redeemDriverLink,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
+import {driverLoginInput,requestDriverLoginLink,loginDriver,redeemDriverLink,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
 import {collectionQR,assignCollection,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from './driver-dispatch.js';
 import {createMailProbe} from './ai-mail-health.js';
 import {createHash} from 'node:crypto';
@@ -32,17 +32,18 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
     const data=action==='invite'?await transaction(db=>inviteDriver(db,{...body,origin,ownerToken,unlockToken:req.headers['x-personnel-unlock']})):await transaction(db=>revokeDriver(db,{...body,ownerToken}));
     return send(res,action==='invite'?201:200,data);
    }
-   if(['activate','login','password-reset'].includes(action))return send(res,409,{code:'DRIVER_APP_UPDATE',error:'Bitte die Fahrer-App neu laden. Die Anmeldung funktioniert jetzt ohne Passwort per E-Mail-Link.'});
-   if(action==='login-link'||action==='redeem-link'){
+   if(action==='activate')return send(res,409,{code:'DRIVER_APP_UPDATE',error:'Bitte die Fahrer-App neu laden und dein Passwort setzen.'});
+   if(['login','login-link','password-reset','redeem-link'].includes(action)){
     limit('source:'+String(req.socket?.remoteAddress||'unknown'));
-    if(action==='login-link'){
+    if(action==='login'){const input=driverLoginInput(body);limit('account:'+digest(input.restaurantId+':'+input.email));const login=await loginDriver(pool,{...input,password:body.password});res.setHeader('Set-Cookie',cookie+'='+login.token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800');return send(res,200,{signedIn:true,driverId:login.driverId,restaurantId:login.restaurantId,email:login.email});}
+    if(action==='login-link'||action==='password-reset'){
      const input=driverLoginInput(body);
      limit('account:'+digest(input.restaurantId+':'+input.email));
      if(!(await mailStatus()).available)return send(res,503,{code:'DRIVER_MAIL_UNAVAILABLE',error:'E-Mail-Versand derzeit nicht verfügbar. Bitte später erneut versuchen.'});
      return send(res,200,await transaction(db=>requestDriverLoginLink(db,{...input,origin})));
     }
     limit('link:'+digest(String(body.token||'')));
-    const login=await transaction(db=>redeemDriverLink(db,body));
+    const login=await transaction(db=>redeemDriverLink(db,body));if(login.needsPassword)return send(res,200,{needsPassword:true,message:login.message});
     res.setHeader('Set-Cookie',cookie+'='+login.token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800');
     return send(res,200,{signedIn:true,driverId:login.driverId,restaurantId:login.restaurantId,email:login.email});
    }

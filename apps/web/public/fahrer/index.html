@@ -1,23 +1,23 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#174b35"><link rel="icon" type="image/svg+xml" href="/fahrer/icon.svg?v=fahrer-20261225a"><title>Bringness – Fahrer</title><link rel="stylesheet" href="/fahrer/style.css?v=fahrer-link-20261228"><link rel="manifest" href="/fahrer/manifest.webmanifest?v=fahrer-pwa-20261227"></head><body>
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#174b35"><link rel="icon" type="image/svg+xml" href="/fahrer/icon.svg?v=fahrer-20261225a"><title>Bringness – Fahrer</title><link rel="stylesheet" href="/fahrer/style.css?v=fahrer-passwort-20261228"><link rel="manifest" href="/fahrer/manifest.webmanifest?v=fahrer-pwa-20261227"></head><body>
 <header><strong>Bringness</strong><span>Fahrer</span></header><main>
 <section class="auth-card" id="activation" hidden>
-<h1>Deine Anmeldung bestätigen</h1>
-<p class="muted">Öffne deinen persönlichen Fahrerzugang mit diesem einmalig gültigen Link.</p>
+<h1>Passwort setzen</h1>
+<p>Setze dein Passwort. Danach bist du sofort angemeldet.</p>
 <form id="activate" method="post">
-<button class="primary" type="submit">Jetzt anmelden</button>
-<button class="secondary" id="cancelLink" type="button">Neuen Anmeldelink anfordern</button>
+<label>Neues Passwort<input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><p class="muted">Mindestens 10 Zeichen.</p><button class="primary" type="submit">Passwort setzen und anmelden</button>
+<button class="secondary" id="cancelLink" type="button">Zur Anmeldung</button>
 </form>
 </section>
 <section class="auth-card" id="login">
 <h1>Fahrer-Anmeldung</h1>
-<p class="muted">Melde dich mit deiner Betriebskennung und der beim Betrieb hinterlegten E-Mail-Adresse an.</p>
+<p>Melde dich mit Betriebskennung, E-Mail und Passwort an.</p>
 <form id="signIn" method="post">
 <label>Betriebskennung<input name="restaurantId" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="36" required></label>
 <label>E-Mail-Adresse<input name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
-<button class="primary" type="submit">Anmeldelink anfordern</button>
+<label>Passwort<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label><button class="primary" type="submit">Anmelden</button><button class="linklike" id="forgot" type="button">Passwort vergessen?</button>
 </form>
-<p class="muted auth-note">Du erhältst einen einmaligen Link per E-Mail. Ein Passwort brauchst du nicht mehr.</p>
+<p class="muted auth-note">Erste Anmeldung? Öffne den Link aus deiner Einladungs-E-Mail und setze dort dein Passwort.</p>
 </section>
 <section id="dashboard" hidden><h1>Meine Lieferungen</h1><p id="driverName"></p><p>Bei bereits bezahlten Lieferungen kein Geld kassieren. Karte, Standort und Route findest du bei jeder Lieferung.</p><div id="orders"></div><button id="refreshOrders">Aktualisieren</button><button id="logout">Abmelden</button></section>
 <p id="message" role="status" aria-live="polite"></p><section class="card" id="installBox"><h2>Fahrer-App installieren</h2><p id="installHint" class="muted"></p><button class="primary" id="installApp" type="button">Fahrer-App installieren</button><div id="installFallback" hidden><p><strong>Direkt-Installation wird von diesem Browser nicht angeboten.</strong> So geht es trotzdem ohne App Store:</p><p><strong>Samsung Internet:</strong> Menü unten rechts, Seite hinzufügen zu, Startbildschirm, Hinzufügen.</p><p><strong>Chrome (Android):</strong> Menü oben rechts, App installieren bzw. Zum Startbildschirm hinzufügen, Installieren.</p><p class="muted">Tipp: Öffne den persönlichen Link am besten in Chrome, dann geht die Installation hier mit einem Tipp.</p></div></section>
-</main><script src="/fahrer/install.js?v=fahrer-link-20261228" defer></script><script src="/fahrer/app.js?v=fahrer-link-20261228" defer></script></body></html>
+</main><script src="/fahrer/install.js?v=fahrer-passwort-20261228" defer></script><script src="/fahrer/app.js?v=fahrer-passwort-20261228" defer></script></body></html>

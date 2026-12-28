@@ -66,15 +66,14 @@ async function submit(form,run){
 }
 $('signIn').onsubmit=e=>{e.preventDefault();const form=e.currentTarget;void submit(form,async version=>{
  const b=Object.fromEntries(new FormData(form));
- const result=await request('login-link',{restaurantId:b.restaurantId.trim(),email:b.email.trim()});
- if(version!==authVersion)return;
- $('message').textContent=result.message;
+ const result=await request('login',{restaurantId:b.restaurantId.trim(),email:b.email.trim(),password:b.password});
+ if(version!==authVersion)return;const data=await request('session');if(version!==authVersion)return;showDriver(data);$('message').textContent='';
 });};
 $('activate').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async version=>{
  if(!link)return;
  $('cancelLink').disabled=true;
  try{
-  const result=await request('redeem-link',link);
+  const result=await request('redeem-link',{...link,password:$('newPassword').value});
   if(version!==authVersion)return;
   clearLink();
   try{
@@ -86,7 +85,8 @@ $('activate').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async 
   }catch(e){if(version===authVersion)showLogin();if(e.status===401)throw Error('Anmeldung bestätigt, aber Sitzung nicht verfügbar. Bitte Cookies für Bringness erlauben und einen neuen Link anfordern.');throw e;}
  }finally{$('cancelLink').disabled=false;}
 });};
-$('cancelLink').onclick=()=>{if($('cancelLink').disabled)return;++authVersion;clearLink();showLogin();$('message').textContent='Fordere einen neuen Anmeldelink an.';};
+$('forgot').onclick=async()=>{const f=$('signIn');const restaurantId=f.elements.restaurantId.value.trim(),email=f.elements.email.value.trim();if(!restaurantId||!email){$('message').textContent='Bitte zuerst Betriebskennung und E-Mail eintragen.';return;}$('forgot').disabled=true;try{const r=await request('password-reset',{restaurantId,email});$('message').textContent=r.message;}catch(e){$('message').textContent=e.message;}finally{$('forgot').disabled=false;}};
+$('cancelLink').onclick=()=>{if($('cancelLink').disabled)return;++authVersion;clearLink();showLogin();$('message').textContent='Melde dich mit deinem Passwort an oder fordere über Passwort vergessen einen neuen Link an.';};
 $('logout').onclick=async()=>{closeQR();authVersion++;try{await request('logout',{});showLogin();$('message').textContent='Abgemeldet.';}catch(e){$('message').textContent=e.message;}};
 function checkSession(){const version=authVersion;request('session').then(data=>{if(version===authVersion)showDriver(data);}).catch(e=>{if(version===authVersion&&e.status!==401)$('message').textContent=e.message;});}
 if(!link)checkSession();
