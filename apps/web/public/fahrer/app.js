@@ -11,14 +11,14 @@ const rememberBusiness=value=>{try{if(validBusiness(value))localStorage.setItem(
 let link=null,authVersion=0,ordersLoad=null,refreshTimer=null,activeQR=null,qrVersion=0,ordersSnapshot=null,currentOrders=[],currentCollections=[],currentHistory=[],currentDriverId='',notificationBaselineDriver='',signedIn=false,signalContext=null;
 const preferences=window.BringnessDriverPreferences;
 const views=['dashboard','toursView','historyView','locationView','detailView','profileView','signalView','navigationView'];
-let speechQueue=Promise.resolve(),navigationState=null;
+let speechQueue=Promise.resolve(),navigationState=null,detailOrderId=null;
 function stopNavigationResources(){
  if(navigationState?.watchId!=null&&navigator.geolocation)navigator.geolocation.clearWatch(navigationState.watchId);
  if(navigationState?.wake?.release)navigationState.wake.release().catch(()=>{});
  navigationState=null;
 }
 function showView(id,historyMode='push'){if(id!=='navigationView'&&navigationState)stopNavigationResources();for(const v of views)setHidden(v,v!==id);setHidden('login',true);setHidden('activation',true);setHidden('bottomBar',!signedIn);setHidden('bellBtn',!signedIn);document.querySelectorAll('.bottom-bar button').forEach(b=>{const selected=b.dataset.view===id||(id==='detailView'&&b.dataset.view==='toursView')||(id==='navigationView'&&b.dataset.view==='locationView');if(b.classList)b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});const hash={dashboard:'#start',toursView:'#touren',historyView:'#verlauf',locationView:'#standort',detailView:'#detail',profileView:'#profil',signalView:'#signale',navigationView:'#navigation'}[id];if(hash&&location.hash!==hash&&typeof history!=='undefined'){if(historyMode==='push'&&history.pushState)history.pushState(null,'',hash);else if(historyMode==='replace'&&history.replaceState)history.replaceState(null,'',hash);}if(window.scrollTo)window.scrollTo(0,0);}
-function showLogin(){signedIn=false;pushRegistered=false;currentOrders=[];currentCollections=[];currentHistory=[];ordersSnapshot=null;currentDriverId='';notificationBaselineDriver='';stopRefresh();closeQR();stopNavigationResources();for(const v of views)setHidden(v,true);setHidden('activation',true);setHidden('login',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
+function showLogin(){detailOrderId=null;signedIn=false;pushRegistered=false;currentOrders=[];currentCollections=[];currentHistory=[];ordersSnapshot=null;currentDriverId='';notificationBaselineDriver='';stopRefresh();closeQR();stopNavigationResources();for(const v of views)setHidden(v,true);setHidden('activation',true);setHidden('login',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
 function showActivation(){signedIn=false;stopRefresh();stopNavigationResources();for(const v of views)setHidden(v,true);setHidden('login',true);setHidden('activation',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
 async function request(action,body){const response=await fetch('/api/v1/driver/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',headers:body===undefined?{}:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await response.json().catch(()=>({}));if(!response.ok)throw Object.assign(Error(data.error||'Fahrerzugang nicht verfügbar.'),{status:response.status,code:data.code});return data;}
 function base64UrlToBuffer(value){
@@ -260,6 +260,7 @@ async function unlockSignalAudio(){
     return true;
   }catch{return false;}
 }
+if(document.addEventListener)document.addEventListener('pointerdown',()=>{if(signedIn)void unlockSignalAudio();},{passive:true});
 async function playTone(name,volumeOverride){
   const pattern=preferences?.tones?.[name];
   const Audio=window.AudioContext||window.webkitAudioContext;
@@ -471,7 +472,8 @@ function render(){
   const historyList=$('historyList');
   if(historyList&&historyList.append){historyList.replaceChildren();setHidden('historyEmpty',currentHistory.length>0);for(const item of currentHistory){const li=el('li');const when=item.delivered_at?new Date(item.delivered_at).toLocaleString('de-DE'):'';li.append(el('strong','Bestellung '+item.number+' · Zugestellt'));li.append(el('div',[destinationText(item.destination),when,item.test?'Testzahlung – keine Abbuchung':item.paid?'Bezahlt':'Zahlung offen'].filter(Boolean).join(' · ')));const b=el('button','Detail ansehen','secondary');b.type='button';b.onclick=()=>openDetail(item.id,true);li.append(b);historyList.append(li);}}
 }
-function openDetail(id,fromHistory=false){const order=(fromHistory?currentHistory:currentOrders).find(o=>String(o.id)===String(id))||currentOrders.find(o=>String(o.id)===String(id))||currentHistory.find(o=>String(o.id)===String(id));const box=$('orderDetail');if(box&&box.append){box.replaceChildren();box.append(order?orderCard(order,{detail:true}):el('p','Lieferung nicht gefunden. Bitte neu laden.','muted'));}showView('detailView');}
+function renderDetail(id,fromHistory=false){const order=(fromHistory?currentHistory:currentOrders).find(o=>String(o.id)===String(id))||currentOrders.find(o=>String(o.id)===String(id))||currentHistory.find(o=>String(o.id)===String(id));const box=$('orderDetail');if(box&&box.append){box.replaceChildren();box.append(order?orderCard(order,{detail:true}):el('p','Lieferung nicht mehr verfügbar.','muted'));}}
+function openDetail(id,fromHistory=false){detailOrderId=id;renderDetail(id,fromHistory);showView('detailView');}
 async function loadOrders(){
   if(!signedIn||ordersLoad)return ordersLoad;
   const identity=authVersion;const work=(async()=>{
@@ -486,10 +488,10 @@ async function loadOrders(){
     if(activeQR){const still=collections.find(c=>String(c.id)===String(activeQR.item.id));if(!still||still.cents!==activeQR.item.cents)closeQR();}
     const snapshot=JSON.stringify({orders,collections,historyRows});
     currentOrders=orders;currentCollections=collections;currentHistory=historyRows;
-    if(snapshot!==ordersSnapshot){ordersSnapshot=snapshot;render();}
+    if(snapshot!==ordersSnapshot){ordersSnapshot=snapshot;render();if(detailOrderId&&!$('detailView')?.hidden)renderDetail(detailOrderId);}
   })();
   ordersLoad=work;
-  try{await work;}catch(e){closeQR();if(e.status===401){showLogin();setText('message','Bitte erneut anmelden.');}else setText('message',e.message);}
+  try{await work;}catch(e){if(identity!==authVersion)return;closeQR();if(e.status===401){showLogin();setText('message','Bitte erneut anmelden.');}else setText('message',e.message);}
   finally{if(ordersLoad===work)ordersLoad=null;}
 }
 async function loadLocation(){try{const data=await request('location');const loc=data.location;if(loc){setText('locationSaved','Zuletzt gespeichert: '+Number(loc.latitude).toFixed(5)+', '+Number(loc.longitude).toFixed(5)+' · '+new Date(loc.updated_at).toLocaleString('de-DE'));const map=$('locationMap');if(map)map.href='https://www.openstreetmap.org/?mlat='+loc.latitude+'&mlon='+loc.longitude+'#map=16/'+loc.latitude+'/'+loc.longitude;}}catch{}}

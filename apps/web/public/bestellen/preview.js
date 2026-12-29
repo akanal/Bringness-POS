@@ -1121,7 +1121,7 @@ if (paymentReturn) {
           return;
         }
         showOrderConfirmation(payment.orderId,payment.orderNumber);
-        const status = statusLabels[payment.fulfillmentStatus];
+        const status = payment.fulfillmentStatus==='ready'&&(payment.mode??initialMode)==='delivery'?'Fertig zur Übergabe':statusLabels[payment.fulfillmentStatus];
         const paidLabel=payment.paymentMode==='test'?'Mollie-Testzahlung bezahlt – keine Abbuchung':'Online bezahlt';
         trackingText.textContent = status ? paidLabel+' · '+status : paidLabel;
         renderOrderProgress(payment.fulfillmentStatus,payment.mode ?? initialMode);
