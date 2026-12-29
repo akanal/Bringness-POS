@@ -1,3 +1,4 @@
+import {confirmedPayment} from './confirmed-delivery.js';
 import { driverSession } from "./driver-access.js";
 
 // Echte Daten für die Fahrer-Ansichten Verlauf und Standort.
@@ -27,22 +28,19 @@ async function ensureDriverLocations(db) {
 
 export async function driverHistory(db, token, limit = 50) {
   const driver = await driverSession(db, token);
+  if(!driver)throw Object.assign(Error('Bitte anmelden'),{status:401});
   const capped = Math.min(100, Math.max(1, Number(limit) || 50));
   const result = await db.query(
-    `SELECT a.order_id AS id, o.number, a.state, a.updated_at AS delivered_at,
-       (o.payment_status = 'paid') AS paid,
-       jsonb_build_object(
-         'recipient', o.quote->'address'->>'recipient',
-         'street', o.quote->'address'->>'street',
-         'postcode', o.quote->'address'->>'postcode',
-         'city', o.quote->'address'->>'city'
-       ) AS destination
-     FROM driver_assignments a
-     JOIN orders o ON o.id = a.order_id AND o.restaurant_id = a.restaurant_id
-     WHERE a.driver_id = $1 AND a.restaurant_id = $2 AND a.state = 'delivered'
-     ORDER BY a.updated_at DESC
-     LIMIT $3`,
-    [driver.id, driver.restaurant_id, capped],
+    `SELECT a.order_id AS id,o.pickup_number AS number,a.state,a.updated_at AS delivered_at,
+       coalesce(${confirmedPayment()},false) AS paid,
+       o.source='shop_pickup_test' AND o.status='test_paid' AS test,
+       CASE WHEN i.id IS NOT NULL THEN jsonb_build_array(i.quote#>>'{address,recipient}',i.quote#>>'{address,street}',i.quote->>'postcode',i.quote#>>'{address,city}') END AS destination
+     FROM driver_assignments a JOIN orders o ON o.id=a.order_id
+     JOIN restaurants r ON r.id=o.restaurant_id
+     LEFT JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.restaurant_id=r.id AND i.company_id=r.company_id AND i.quote->>'mode'='delivery'
+     WHERE a.driver_id=$1 AND o.restaurant_id=$2 AND a.state='delivered'
+     ORDER BY a.updated_at DESC LIMIT $3`,
+    [driver.id,driver.restaurant_id,capped],
   );
   return result.rows;
 }

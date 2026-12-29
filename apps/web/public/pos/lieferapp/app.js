@@ -63,11 +63,12 @@
    for(const o of orders){
     const card=element('article','');
     card.append(element('h2',(o.mode==='pickup'?'Abholung':'Lieferung')+' · '+new Date(o.created_at).toLocaleString('de-DE')),
-     element('p',o.payment_status==='paid'?(o.qr_ready_at?'Bereit':'Neu · bezahlt'):'Zahlungsstatus: '+o.payment_status));
+     element('p',o.payment_status==='paid'?((o.payment_mode==='test'?'Testzahlung – keine Abbuchung · ':'')+(o.qr_ready_at?'Bereit':'Neu · bezahlt')):'Zahlungsstatus: '+o.payment_status));
     const list=document.createElement('ul');for(const i of o.items||[])list.append(element('li',i.quantity+' × '+i.name));card.append(list);
     card.append(element('p',[o.customer_address?.recipient,o.customer_address?.street,o.postcode,o.customer_address?.city].filter(Boolean).join(' · ')),
      element('strong',(o.total_cents/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'})));
-    if(o.payment_status==='paid'&&o.status==='paid'){
+    if(o.mode==='delivery'&&o.payment_status==='paid'&&['paid','test_paid'].includes(o.status))card.append(element('p',({assigned:'Fahrer zugewiesen',accepted:'Fahrer hat angenommen',dispatched:'Fahrer unterwegs',delivered:'Zugestellt'}[o.driver_state]||'Für Fahrer verfügbar')));
+    if(o.payment_status==='paid'&&['paid','test_paid'].includes(o.status)&&(!o.qr_ready_at||!o.driver_state)){
      const button=element('button',o.qr_ready_at?(o.mode==='pickup'?'Abgeholt':'Geliefert'):(o.mode==='pickup'?'Abholbereit':'Lieferbereit'));
      button.onclick=async()=>{if(busy||request!==generation||!current())return;busy=true;button.disabled=true;try{await api('delivery-app/orders/'+encodeURIComponent(o.id)+'/fulfillment','POST',{status:o.qr_ready_at?'complete':'ready'});await refresh();}catch(e){error(e);}finally{busy=false;button.disabled=false;}};
      card.append(button);

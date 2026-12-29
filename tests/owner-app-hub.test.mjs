@@ -69,7 +69,8 @@ test('settings hub exposes the three existing role entry points only after owner
   const form=card.children[4];assert.equal(form.tagName,'form');const [email,channel,submit]=form.children.slice(-3);
   assert.equal(submit.textContent,'App versenden');email.value='test@example.test';channel.value='email';
   await form.onsubmit({preventDefault(){}});assert.equal(calls.at(-1).path,path);assert.equal(JSON.parse(calls.at(-1).options.body).restaurantId,'a');assert.equal(JSON.parse(calls.at(-1).options.body).delivery,'email');
-  channel.value='share';await form.onsubmit({preventDefault(){}});assert.equal(JSON.parse(calls.at(-1).options.body).delivery,'share');
+  channel.value='install';channel.onchange();await form.onsubmit({preventDefault(){}});assert.equal(JSON.parse(calls.at(-1).options.body).delivery,'install');
+  channel.value='share';channel.onchange();await form.onsubmit({preventDefault(){}});assert.equal(JSON.parse(calls.at(-1).options.body).delivery,'share');
   const result=card.children[7];assert.equal(result.hidden,false);assert.match(result.children[0].value,/#activate=/);
   await result.children[1].onclick();assert.equal(shared.at(-1),result.children[0].value);
   restaurant.value='foreign';const count=calls.length;await form.onsubmit({preventDefault(){}});assert.equal(calls.length,count);assert.equal(result.hidden,true);restaurant.value='a';

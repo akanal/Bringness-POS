@@ -1,3 +1,4 @@
+import {confirmedDelivery,confirmedPayment} from './confirmed-delivery.js';
 import QRCode from 'qrcode';
 import {paymentId,safeCheckoutUrl} from './shop-provider-proof.js';
 import {createHash} from 'node:crypto';
@@ -13,11 +14,8 @@ export async function migrateDriverDispatch(db){
  state text NOT NULL DEFAULT 'assigned' CHECK(state IN ('assigned','accepted','dispatched','delivered')),
  revision integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now())`);
 }
-const live="o.source='shop_delivery_live'";
-const eligible=`((o.source='shop_pickup_test' AND o.qr_service_mode='restaurant' AND o.status NOT IN ('cancelled','canceled','void')) OR
- (${live} AND o.status='paid' AND EXISTS (
- SELECT 1 FROM delivery_checkout_intents i JOIN restaurants r ON r.id=i.restaurant_id AND r.company_id=i.company_id
- WHERE i.restaurant_id=o.restaurant_id AND i.pos_order_id=o.id AND i.quote->>'mode'='delivery' AND i.state='paid')))`;
+const online=confirmedDelivery;
+const eligible=`((o.source='shop_pickup_test' AND o.qr_service_mode='restaurant' AND o.status NOT IN ('cancelled','canceled','void','test_paid','payment_review') AND NOT EXISTS(SELECT 1 FROM delivery_checkout_intents i WHERE i.pos_order_id=o.id)) OR ${online})`;
 async function ownerScope(db,ownerToken,restaurantId){
  if(!token.test(ownerToken||'')||!uuid.test(restaurantId||''))fail('Ungültige Anfrage');
  const row=(await db.query(`SELECT r.id FROM restaurants r JOIN users u ON u.company_id=r.company_id
@@ -28,7 +26,7 @@ async function ownerScope(db,ownerToken,restaurantId){
 export async function dispatchOverview(db,{ownerToken,restaurantId}){
  await ownerScope(db,ownerToken,restaurantId);
  const drivers=(await db.query('SELECT id,display_name FROM driver_accounts WHERE restaurant_id=$1 AND active=true ORDER BY display_name',[restaurantId])).rows;
- const orders=(await db.query(`SELECT o.id,o.pickup_number AS number,(${live}) AS paid,a.driver_id,a.state,a.revision
+ const orders=(await db.query(`SELECT o.id,o.pickup_number AS number,(${online}) AS paid,a.driver_id,a.state,a.revision
  FROM orders o LEFT JOIN driver_assignments a ON a.order_id=o.id WHERE o.restaurant_id=$1 AND ${eligible}
  AND o.pickup_collected_at IS NULL AND (a.state IS NULL OR a.state<>'delivered') ORDER BY o.created_at DESC LIMIT 100`,[restaurantId])).rows;
  const requests=await openRequests(db,restaurantId);
@@ -37,7 +35,7 @@ export async function dispatchOverview(db,{ownerToken,restaurantId}){
 export async function assignDriver(db,{ownerToken,restaurantId,orderId,driverId}){
  if(!uuid.test(orderId||'')||!uuid.test(driverId||''))fail('Ungültige Zuweisung');
  await ownerScope(db,ownerToken,restaurantId);
- const order=(await db.query(`SELECT o.id,o.source,o.qr_ready_at,o.pickup_collected_at FROM orders o WHERE o.id=$1 AND o.restaurant_id=$2 AND ${eligible} AND o.pickup_collected_at IS NULL FOR UPDATE OF o`,[orderId,restaurantId])).rows[0];
+ const order=(await db.query(`SELECT o.id,o.source,o.qr_ready_at,o.pickup_collected_at,(${online}) AS online FROM orders o WHERE o.id=$1 AND o.restaurant_id=$2 AND ${eligible} AND o.pickup_collected_at IS NULL FOR UPDATE OF o`,[orderId,restaurantId])).rows[0];
  const driver=(await db.query('SELECT id FROM driver_accounts WHERE id=$1 AND restaurant_id=$2 AND active=true FOR SHARE',[driverId,restaurantId])).rows[0];
  if(!order||!driver)fail('Lieferung oder Fahrer nicht verfügbar',404);
  const existing=(await db.query('SELECT driver_id,state,revision FROM driver_assignments WHERE order_id=$1 FOR UPDATE',[orderId])).rows[0];
@@ -57,24 +55,42 @@ async function currentDriver(db,sessionToken){
 }
 export async function myDriverOrders(db,sessionToken){
  const driver=await currentDriver(db,sessionToken);
- return {collections:await openRequests(db,driver.restaurant_id,driver.id),orders:(await db.query(`SELECT o.id,o.pickup_number AS number,a.state,a.revision,(${live}) AS paid,o.qr_ready_at IS NOT NULL AS ready,
- CASE WHEN ${live} THEN (SELECT jsonb_build_array(i.quote#>>'{address,recipient}',i.quote#>>'{address,street}',i.quote->>'postcode',i.quote#>>'{address,city}')
- FROM delivery_checkout_intents i WHERE i.restaurant_id=o.restaurant_id AND i.pos_order_id=o.id AND i.state='paid' AND i.quote->>'mode'='delivery') END AS destination
+ const assigned=(await db.query(`SELECT o.id,o.pickup_number AS number,a.state,a.revision,(${online}) AS paid,o.qr_ready_at IS NOT NULL AS ready,
+ o.source='shop_pickup_test' AND o.status='test_paid' AS test,
+ CASE WHEN ${online} THEN (SELECT jsonb_build_array(i.quote#>>'{address,recipient}',i.quote#>>'{address,street}',i.quote->>'postcode',i.quote#>>'{address,city}')
+ FROM delivery_checkout_intents i JOIN restaurants r ON r.id=i.restaurant_id AND r.company_id=i.company_id WHERE i.restaurant_id=o.restaurant_id AND i.pos_order_id=o.id AND ${confirmedPayment()} AND i.quote->>'mode'='delivery') END AS destination
  FROM driver_assignments a JOIN orders o ON o.id=a.order_id WHERE a.driver_id=$1 AND o.restaurant_id=$2 AND ${eligible}
- AND a.state<>'delivered' AND o.pickup_collected_at IS NULL ORDER BY a.updated_at DESC LIMIT 100`,[driver.id,driver.restaurant_id])).rows};
+ AND a.state<>'delivered' AND o.pickup_collected_at IS NULL ORDER BY a.updated_at DESC LIMIT 100`,[driver.id,driver.restaurant_id])).rows;
+ // An offer contains no customer details. Only its atomic claimant receives the address.
+ const offers=(await db.query(`SELECT o.id,o.pickup_number AS number,'available' AS state,0 AS revision,true AS paid,
+ o.source='shop_pickup_test' AS test,o.qr_ready_at IS NOT NULL AS ready
+ FROM orders o WHERE o.restaurant_id=$1 AND ${online} AND o.pickup_collected_at IS NULL
+ AND NOT EXISTS(SELECT 1 FROM driver_assignments a WHERE a.order_id=o.id)
+ ORDER BY o.created_at DESC LIMIT 100`,[driver.restaurant_id])).rows;
+ return {collections:await openRequests(db,driver.restaurant_id,driver.id),orders:[...assigned,...offers]};
 }
+export async function claimDriverOrder(db,{sessionToken,orderId}){
+ if(!uuid.test(orderId||''))fail('Ungültiger Auftrag');
+ const driver=await currentDriver(db,sessionToken);
+ const order=(await db.query(`SELECT o.id FROM orders o WHERE o.id=$1 AND o.restaurant_id=$2 AND ${online} AND o.pickup_collected_at IS NULL FOR UPDATE OF o`,[orderId,driver.restaurant_id])).rows[0];
+ if(!order)fail('Auftrag nicht verfügbar',404);
+ const existing=(await db.query('SELECT driver_id,state,revision FROM driver_assignments WHERE order_id=$1 FOR UPDATE',[orderId])).rows[0];
+ if(existing){if(existing.driver_id===driver.id)return existing;fail('Auftrag bereits von einem anderen Fahrer angenommen',409);}
+ return (await db.query("INSERT INTO driver_assignments(order_id,driver_id,state) VALUES($1,$2,'accepted') RETURNING driver_id,state,revision",[orderId,driver.id])).rows[0];
+}
+
 const next={assigned:'accepted',accepted:'dispatched',dispatched:'delivered'};
 export async function advanceDriverOrder(db,{sessionToken,orderId,state,revision}){
  if(!uuid.test(orderId||'')||!Object.values(next).includes(state)||!Number.isSafeInteger(revision)||revision<1)fail('Ungültiger Status');
  const driver=await currentDriver(db,sessionToken);
- const order=(await db.query(`SELECT o.id,o.source,o.qr_ready_at,o.pickup_collected_at FROM orders o WHERE o.id=$1 AND o.restaurant_id=$2 AND ${eligible} FOR UPDATE OF o`,[orderId,driver.restaurant_id])).rows[0];
+ const order=(await db.query(`SELECT o.id,o.source,o.qr_ready_at,o.pickup_collected_at,(${online}) AS online FROM orders o WHERE o.id=$1 AND o.restaurant_id=$2 AND ${eligible} FOR UPDATE OF o`,[orderId,driver.restaurant_id])).rows[0];
  if(!order)fail('Auftrag nicht verfügbar',404);
  const row=(await db.query('SELECT state,revision FROM driver_assignments WHERE order_id=$1 AND driver_id=$2 FOR UPDATE',[orderId,driver.id])).rows[0];
  if(!row)fail('Auftrag nicht verfügbar',404);
  if(row.state===state&&row.revision===revision+1)return row;
  if(row.revision!==revision||next[row.state]!==state)fail('Status hat sich geändert',409);
  if(order.pickup_collected_at)fail('Bereits abgeschlossen',409);
- if(order.source==='shop_delivery_live'&&state!=='accepted'){
+ if(order.online&&state!=='accepted'){
   if(!order.qr_ready_at)fail('Küche hat noch nicht freigegeben',409);
   await db.query(state==='dispatched'?'UPDATE orders SET driver_dispatched_at=now() WHERE id=$1':'UPDATE orders SET pickup_collected_at=now() WHERE id=$1',[orderId]);
  }
@@ -87,7 +103,7 @@ const available=` FROM delivery_checkout_intents i
   AND c.merchant_id=r.merchant_id AND c.profile_id=r.profile_id AND c.status='verified'
  JOIN restaurants l ON l.id=i.restaurant_id AND l.company_id=i.company_id
  WHERE i.restaurant_id=$1 AND i.state='open' AND i.pos_order_id IS NULL
- AND i.quote->>'mode'='delivery' AND i.created_at>now()-interval '30 minutes'
+ AND i.quote->>'mode'='delivery' AND coalesce(i.quote->>'paymentMode','live')='live' AND i.created_at>now()-interval '30 minutes'
  AND r.active AND r.connection_id::text=i.quote->>'connectionId'
  AND r.merchant_id=i.quote->>'merchantId' AND r.profile_id=i.quote->>'profileId'`;
 const valid=i=>paymentId(i.provider_payment_id)&&safeCheckoutUrl(i.checkout_url)&&Number.isSafeInteger(i.quote.totalCents)&&i.quote.totalCents>0;

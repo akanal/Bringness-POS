@@ -1,3 +1,4 @@
+import {confirmedPayment} from './confirmed-delivery.js';
 import {paymentErrorInfo} from './payment-error-codes.js';
 import {createMerchantLivePaymentAdapter} from './merchant-live-payment-adapter.js';
 import {createDeliveryCheckoutStore} from './delivery-checkout-store.js';
@@ -91,11 +92,13 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
       if(!deliveryUuid(rid))throw deliveryError(400,'Betrieb auswählen.');
       const own=await db.query('SELECT id FROM restaurants WHERE id=$1 AND company_id=$2',[rid,actor.company_id]);
       if(!own.rows.length)throw deliveryError(404,'Betrieb nicht gefunden.');
-      const rows=await db.query(`SELECT o.id,o.status,o.total_cents,o.created_at,o.qr_ready_at,o.pickup_collected_at,
+      const driverInstalled=(await db.query("SELECT to_regclass('driver_assignments') AS installed")).rows[0]?.installed;
+      const rows=await db.query(`SELECT o.id,o.status,o.pickup_number AS number,o.total_cents,o.created_at,o.qr_ready_at,o.pickup_collected_at,
+       ${driverInstalled?'(SELECT a.state FROM driver_assignments a WHERE a.order_id=o.id)':'NULL'} AS driver_state,
        i.state payment_status,coalesce(i.quote->>'paymentMode','live') payment_mode,i.quote->'address' customer_address,i.quote->>'postcode' postcode,i.quote->>'mode' mode,
        (SELECT coalesce(json_agg(json_build_object('name',oi.product_name_snapshot,'quantity',oi.quantity)),'[]'::json) FROM order_items oi WHERE oi.order_id=o.id) items
        FROM orders o JOIN restaurants r ON r.id=o.restaurant_id AND r.company_id=$2
-       JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=r.company_id
+       JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.restaurant_id=o.restaurant_id AND i.company_id=r.company_id
        WHERE o.restaurant_id=$1 AND (o.source='shop_delivery_live' OR (o.source='shop_pickup_test' AND i.quote->>'paymentMode'='test')) ORDER BY o.created_at DESC,o.id DESC LIMIT 200`,[rid,actor.company_id]);
       await db.query('COMMIT');return send(200,{orders:rows.rows});
      }
@@ -106,9 +109,9 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
       await db.query('COMMIT');return send(200,{address:intent.quote.address,postcode:intent.quote.postcode,mode:intent.quote.mode,paymentMode:intent.quote.paymentMode??'live',paymentStatus:intent.state,...(intent.adjustment?{adjustment:intent.adjustment}:{})});
      }
      const row=(await db.query(`SELECT o.id,o.qr_ready_at,o.pickup_collected_at FROM orders o
-      JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=$2
+      JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.restaurant_id=o.restaurant_id AND i.company_id=$2
       JOIN restaurants r ON r.id=o.restaurant_id AND r.company_id=i.company_id
-      WHERE o.id=$1 AND o.source='shop_delivery_live' AND o.status='paid' AND i.state='paid' FOR UPDATE OF o`,[fulfillment[1],actor.company_id])).rows[0];
+      WHERE o.id=$1 AND ${confirmedPayment()} FOR UPDATE OF o`,[fulfillment[1],actor.company_id])).rows[0];
      if(!row)throw deliveryError(409,'Bestellung oder Zahlungsstatus muss geprüft werden.');
      if(input.status==='complete'&&!row.qr_ready_at)throw deliveryError(409,'Bestellung zuerst als bereit markieren.');
      if(input.status==='complete'&&!row.pickup_collected_at&&(await db.query("SELECT to_regclass('driver_assignments') AS installed")).rows[0].installed){

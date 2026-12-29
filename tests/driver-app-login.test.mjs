@@ -31,7 +31,7 @@ test('login offers business, email and mandatory password plus discreet forgot b
  const html=source(dir+'index.html');assert.match(html,/autocomplete="current-password"/);assert.match(html,/autocomplete="new-password"/);
  assert.deepEqual([...html.matchAll(/<input[^>]*name="([^"]+)"/g)].map(m=>m[1]),['newPassword','restaurantId','email','password']);
  assert.doesNotMatch(html,/refreshOrders|>Aktualisieren</);
- assert.match(html,/app\.js\?v=fahrer-profil-dropdowns-20261229-v12/);assert.match(html,/preferences\.js\?v=fahrer-profil-dropdowns-20261229-v12/);assert.match(source(dir+'sw.js'),/bringness-fahrer-profil-dropdowns-20261229-v12/);assert.match(source(dir+'sw.js'),/preferences\.js\?v=fahrer-profil-dropdowns-20261229-v12/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-profil-dropdowns-20261229-v12/);
+ assert.match(html,/app\.js\?v=fahrer-dispatch-20261229-v13/);assert.match(html,/preferences\.js\?v=fahrer-dispatch-20261229-v13/);assert.match(source(dir+'sw.js'),/bringness-fahrer-dispatch-20261229-v13/);assert.match(source(dir+'sw.js'),/preferences\.js\?v=fahrer-dispatch-20261229-v13/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-dispatch-20261229-v13/);
  assert.match(html,/Passwort vergessen/);assert.doesNotMatch(html,/Anmeldelink anfordern|ohne Passwort/);
  const manifest=JSON.parse(source(dir+'manifest.webmanifest'));assert.match(manifest.icons[0].src,/icon.svg\?v=/);assert.equal(manifest.start_url,'/fahrer/');assert.match(source(dir+'icon.svg'),/#174b35/);
 });
@@ -58,10 +58,10 @@ for(const opts of [{noCookie:true},{wrongCookie:true}])test('unavailable or wron
 test('existing valid driver cookie opens dashboard without a new email',async()=>{
  const {nodes:n,calls}=fixture({kind:null,initialSession:true});await tick();assert.equal(n.dashboard.hidden,false);assert.equal(calls.some(x=>x.a==='login'),false);
 });
-test('driver orders refresh every ten seconds only while signed in and visible, with one interval',async()=>{
+test('driver orders refresh every five seconds only while signed in and visible, with one interval',async()=>{
  const f=fixture({kind:null,initialSession:true});await tick();await tick();
  assert.equal(f.nodes.dashboard.hidden,false);assert.equal(f.intervals.size,1);
- const [timerId,timer]=[...f.intervals.entries()][0];assert.equal(timer.ms,10000);
+ const [timerId,timer]=[...f.intervals.entries()][0];assert.equal(timer.ms,5000);
  const initialLoads=f.calls.filter(x=>x.a==='orders').length;await timer.fn();await tick();
  assert.equal(f.calls.filter(x=>x.a==='orders').length,initialLoads+1);
  f.document.hidden=true;await timer.fn();await tick();assert.equal(f.calls.filter(x=>x.a==='orders').length,initialLoads+1);

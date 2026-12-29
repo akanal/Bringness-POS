@@ -99,6 +99,7 @@ import { handleAdminPasswordReset, requireAdminPasswordChange } from "./admin-pa
 import { handleSupport, migrateSupport } from "./support-center.js";
 import { handleAdminTeam } from "./admin-team.js";
 import { handleStaffInvitations, migrateStaffInvitations } from "./staff-invitations.js";
+import { createDriverOrderPush, migrateDriverOrderPush } from "./driver-order-push.js";
 import { migrateDriverDispatch } from "./driver-dispatch.js";
 import { migrateDriverAccess } from "./driver-access.js";
 import { migrateDriverPasskeys } from "./driver-passkey.js";
@@ -118,7 +119,8 @@ pg.Pool.prototype.query = function patchedPoolQuery(text, ...args) {
 const platformGatewayPool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==="production"?{rejectUnauthorized:false}:false});
 const handleOwnerMfa=createOwnerMfa(platformGatewayPool);
 const driverAccessEnabled=appMode!=='ai' && process.env.BRINGNESS_DRIVER_ACCESS_ENABLED==='true';
-const handleDriverHttp=createDriverHttp(platformGatewayPool,{enabled:driverAccessEnabled});
+const driverPush=createDriverOrderPush(platformGatewayPool,{enabled:driverAccessEnabled&&!isolatedPreview()});
+const handleDriverHttp=createDriverHttp(platformGatewayPool,{enabled:driverAccessEnabled,push:driverPush});
 const shopLegalRuntime=createShopLegalRuntime(platformGatewayPool,{enabled:appMode!=='ai'});
 let shopRegistrationRuntime={migrate:async()=>{},handle:async()=>false};
 if(appMode!=='ai'&&process.env.SHOP_REGISTRATION_ENABLED!=='false'){
@@ -412,7 +414,7 @@ async function migrateWithRetry(){
       await migrateBillingMail(platformGatewayPool);
       await migrateMerchantCustomerNumbers(platformGatewayPool);
       await migrateStaffInvitations();
-      if(driverAccessEnabled) {await migrateDriverAccess(platformGatewayPool);await migrateDriverDispatch(platformGatewayPool);await migrateDriverPasskeys(platformGatewayPool);}
+      if(driverAccessEnabled) {await migrateDriverAccess(platformGatewayPool);await migrateDriverDispatch(platformGatewayPool);await migrateDriverOrderPush(platformGatewayPool);await migrateDriverPasskeys(platformGatewayPool);}
       try{await customerAccountRuntime.migrate();}catch{console.error('Shop customer accounts unavailable.');}
       try{await documentsRuntime.migrate();}catch{console.error('Private document migrations unavailable; uploads remain closed.');}
       try{await shopLegalRuntime.migrate();await shopRuntime.migrate();}catch{console.error('Shop migrations unavailable; shop routes remain closed.');}
@@ -464,7 +466,7 @@ async function migrateWithRetry(){
 }
 migrateWithRetry().then(()=>{
  if(appMode!=='ai'&&!isolatedPreview()){const propose=createRosterProposalWorker(platformGatewayPool);propose().catch(()=>console.error('Roster proposal worker unavailable'));setInterval(()=>propose().catch(()=>console.error('Roster proposal worker unavailable')),60000).unref();}
- if(appMode!=='ai'&&!isolatedPreview()){setInterval(()=>deliveryOrderPush.tick().catch(()=>console.error('Delivery order push unavailable')),5000).unref();const deliver=createWaiterDelivery(platformGatewayPool);setInterval(()=>deliver().catch(()=>console.error('Waiter delivery unavailable')),3000).unref();const tick=createSandboxWorker(platformGatewayPool);tick().catch(()=>console.error('Fiskaly TEST worker unavailable'));setInterval(()=>tick().catch(()=>console.error('Fiskaly TEST worker unavailable')),15000).unref();}
+ if(appMode!=='ai'&&!isolatedPreview()){if(driverAccessEnabled)setInterval(()=>driverPush.tick().catch(()=>console.error('Driver order push unavailable')),5000).unref();setInterval(()=>deliveryOrderPush.tick().catch(()=>console.error('Delivery order push unavailable')),5000).unref();const deliver=createWaiterDelivery(platformGatewayPool);setInterval(()=>deliver().catch(()=>console.error('Waiter delivery unavailable')),3000).unref();const tick=createSandboxWorker(platformGatewayPool);tick().catch(()=>console.error('Fiskaly TEST worker unavailable'));setInterval(()=>tick().catch(()=>console.error('Fiskaly TEST worker unavailable')),15000).unref();}
 });
 
 const availabilityPool = new pg.Pool({

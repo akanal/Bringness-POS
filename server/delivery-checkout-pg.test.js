@@ -449,6 +449,12 @@ test('Mollie test delivery at 2 EUR: open redirect, idempotency, webhook and tes
   assert.equal(inbox.data.orders[0].status,'test_paid');assert.equal(inbox.data.orders[0].total_cents,200);
   const orders=(await f.pool.query('SELECT source,status,total_cents FROM orders')).rows;
   assert.deepEqual(orders,[{source:'shop_pickup_test',status:'test_paid',total_cents:200}]);
+  const fulfillment='/api/v1/pos/delivery-orders/'+inbox.data.orders[0].id+'/fulfillment';
+  const mark=async status=>f.call(fulfillment,{body:{status},headers:{authorization:'Bearer owner-fixture'}});
+  assert.equal((await mark('complete')).status,409);
+  assert.equal((await mark('ready')).status,200);
+  assert.equal((await mark('complete')).status,200);
+
   const fee=(await f.pool.query("SELECT unit_price_cents,tax_rate_snapshot FROM order_items WHERE product_name_snapshot='Liefergebühr'")).rows[0];
   assert.equal(fee.unit_price_cents,100);assert.equal(Number(fee.tax_rate_snapshot),19);
   for(const table of ['payments','receipts','pos_deposit_lines','delivery_commission_orders','delivery_commission_events','delivery_commission_entries','delivery_commission_collections']){

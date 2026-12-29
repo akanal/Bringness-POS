@@ -1,3 +1,4 @@
+import {confirmedPayment} from './confirmed-delivery.js';
 import webpush from 'web-push';
 import {sessionHash} from './shop-account.js';
 import {readJsonObject} from './http-body.js';
@@ -34,7 +35,7 @@ export async function migrateDeliveryOrderPush(pool){
    JOIN users u ON u.id=s.user_id AND u.company_id=NEW.company_id AND u.status='active'
    AND u.role='owner' AND NOT coalesce(u.must_change_password,false)
    JOIN restaurants r ON r.id=p.restaurant_id AND r.company_id=u.company_id
-   JOIN orders o ON o.id=NEW.pos_order_id AND o.restaurant_id=r.id AND o.source='shop_delivery_live' AND o.status='paid'
+   JOIN orders o ON o.id=NEW.pos_order_id AND o.restaurant_id=r.id AND ${confirmedPayment('o','NEW')}
    WHERE p.restaurant_id=NEW.restaurant_id ON CONFLICT DO NOTHING;
   END IF; RETURN NEW;
  END $$;
@@ -46,8 +47,8 @@ const eligible=`FROM delivery_order_push p JOIN delivery_push_subscriptions d ON
  JOIN sessions s ON s.token_hash=d.token_hash AND s.expires_at>now()
  JOIN users u ON u.id=s.user_id AND u.status='active' AND u.role='owner' AND NOT coalesce(u.must_change_password,false)
  JOIN restaurants r ON r.id=d.restaurant_id AND r.company_id=u.company_id
- JOIN orders o ON o.id=p.order_id AND o.restaurant_id=r.id AND o.source='shop_delivery_live' AND o.status='paid' AND o.qr_ready_at IS NULL AND o.pickup_collected_at IS NULL
- JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=r.company_id AND i.state='paid'`;
+ JOIN orders o ON o.id=p.order_id AND o.restaurant_id=r.id AND o.qr_ready_at IS NULL AND o.pickup_collected_at IS NULL
+ JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.restaurant_id=r.id AND i.company_id=r.company_id AND ${confirmedPayment()}`;
 export function createDeliveryOrderPush(pool,{env=process.env,enabled=true,send=(sub,payload)=>webpush.sendNotification(sub,payload,{TTL:600,urgency:'high',timeout:10000,vapidDetails:{subject:env.VAPID_SUBJECT||'mailto:info@bringness.de',publicKey:env.VAPID_PUBLIC_KEY,privateKey:env.VAPID_PRIVATE_KEY}})}={}){
  let busy=false;
  async function tick(){
@@ -62,10 +63,10 @@ export function createDeliveryOrderPush(pool,{env=process.env,enabled=true,send=
      WHERE order_id=$1 AND endpoint=$2 AND state='pending' AND next_at<=now() AND attempts<5
      AND created_at>now()-interval '15 minutes' RETURNING attempts`,[row.order_id,row.endpoint])).rows[0];
     if(!claim)continue;
-    const live=(await pool.query(`SELECT d.subscription,d.token_hash ${eligible} WHERE p.order_id=$1 AND p.endpoint=$2 AND p.state='pending'`,[row.order_id,row.endpoint])).rows[0];
+    const live=(await pool.query(`SELECT d.subscription,d.token_hash,i.quote->>'paymentMode' AS payment_mode ${eligible} WHERE p.order_id=$1 AND p.endpoint=$2 AND p.state='pending'`,[row.order_id,row.endpoint])).rows[0];
     if(!live||!validDeliverySubscription(live.subscription))continue;
     try{
-     await send(live.subscription,JSON.stringify({orderId:row.order_id,title:'Neue Bringness-Bestellung',body:'Eine bezahlte Liefer- oder Abholbestellung ist eingegangen.'}));
+     await send(live.subscription,JSON.stringify({orderId:row.order_id,title:live.payment_mode==='test'?'Neue Bringness-Testbestellung':'Neue Bringness-Bestellung',body:live.payment_mode==='test'?'Testbestellung bezahlt – keine Abbuchung.':'Eine bezahlte Liefer- oder Abholbestellung ist eingegangen.'}));
      await pool.query("UPDATE delivery_order_push SET state='sent' WHERE order_id=$1 AND endpoint=$2",[row.order_id,row.endpoint]);
     }catch(error){
      if([404,410].includes(error.statusCode))await pool.query('DELETE FROM delivery_push_subscriptions WHERE endpoint=$1 AND token_hash=$2',[row.endpoint,live.token_hash]);
@@ -92,8 +93,8 @@ export function createDeliveryOrderPush(pool,{env=process.env,enabled=true,send=
     const restaurants=(await pool.query('SELECT id,name FROM restaurants WHERE company_id=$1 ORDER BY name,id',[actor.company_id])).rows;
     const rid=url.searchParams.get('restaurantId');
     if(rid&&!restaurants.some(r=>r.id===rid))return reply(404,{error:'Betrieb nicht gefunden.'});
-    const pending=rid?(await pool.query(`SELECT o.id FROM orders o JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.company_id=$2 AND i.state='paid'
-      WHERE o.restaurant_id=$1 AND o.source='shop_delivery_live' AND o.status='paid' AND o.qr_ready_at IS NULL AND o.pickup_collected_at IS NULL ORDER BY o.created_at DESC LIMIT 200`,[rid,actor.company_id])).rows:[];
+    const pending=rid?(await pool.query(`SELECT o.id FROM orders o JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.restaurant_id=o.restaurant_id AND i.company_id=$2 AND ${confirmedPayment()}
+      WHERE o.restaurant_id=$1 AND o.qr_ready_at IS NULL AND o.pickup_collected_at IS NULL ORDER BY o.created_at DESC LIMIT 200`,[rid,actor.company_id])).rows:[];
     return reply(200,{restaurants,pending:pending.map(r=>r.id),publicKey:!badgeOnly&&enabled?env.VAPID_PUBLIC_KEY||null:null});
    }
    const input=await readJsonObject(req,{maxBytes:4096});

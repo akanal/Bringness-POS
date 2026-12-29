@@ -15,7 +15,8 @@
   const name=document.createElement('input');name.required=driver;name.maxLength=100;name.minLength=2;name.placeholder='Name des Fahrers';name.setAttribute?.('aria-label','Name des Fahrers');
   const email=document.createElement('input');email.type='email';email.required=true;email.maxLength=254;email.placeholder='E-Mail des Mitarbeiters';email.setAttribute?.('aria-label','E-Mail des Mitarbeiters');
   const channel=document.createElement('select');channel.setAttribute?.('aria-label','Versandweg');
-  for(const [value,label] of [['email','Einladung per E-Mail'],['share','Persönlichen Link zum Teilen erstellen']]){const opt=el('option',label);opt.value=value;channel.append(opt);}
+  for(const [value,label] of [['email','Neue Einladung per E-Mail'],['install','App-Link per E-Mail (bestehender Zugang)'],['share','Persönlichen Link zum Teilen erstellen']]){const opt=el('option',label);opt.value=value;channel.append(opt);}
+  channel.onchange=()=>{name.required=driver&&channel.value!=='install';name.hidden=driver&&channel.value==='install';name.disabled=driver&&channel.value==='install';};
   const submit=el('button','App versenden');submit.type='submit';submit.className='primary';
   const status=el('p','');status.setAttribute?.('role','status');
   const resultBox=document.createElement('div');resultBox.hidden=true;
@@ -36,7 +37,7 @@
   form.onsubmit=async e=>{
    e.preventDefault();if(submit.disabled)return;clear();const restaurantId=rid(),delivery=channel.value||'email';
    if(!allowed(restaurantId)){status.textContent='Bitte zuerst einen eigenen Betrieb auswählen.';return;}
-   if(!['email','share'].includes(delivery))return;
+   if(!['email','share','install'].includes(delivery))return;
    submit.disabled=true;
    try{
     if(delivery==='share'&&typeof window.ensurePersonnelAccess==='function'&&!await window.ensurePersonnelAccess())return;
@@ -45,13 +46,14 @@
     const data=await response.json();
     if(!allowed(restaurantId)||rid()!==restaurantId)return;
     if(!response.ok)throw Error(data.error||'Einladung fehlgeschlagen.');
-    if(delivery==='email'){status.textContent='Einladung zum E-Mail-Versand gespeichert. Der Mitarbeiter kann die App über den persönlichen Link installieren.';}
+    if(delivery==='install'){status.textContent='App-Link zum E-Mail-Versand angefordert. Der Versand erfolgt über den Bringness-Mailserver; bitte auch Spam prüfen.';}
+    else if(delivery==='email'){status.textContent='Einladung zum E-Mail-Versand gespeichert. Der Mitarbeiter kann die App über den persönlichen Link installieren.';}
     else{
      const url=new URL(data.invitationLink),expiration=Date.parse(data.expiresAt);
      if(!['https://bringness.de','https://bringness-pos.de'].includes(url.origin)||url.pathname!==path||!/^#activate=[a-f0-9]{64}$/.test(url.hash)||!Number.isFinite(expiration)||expiration<=Date.now())throw Error('Einladungslink konnte nicht bestätigt werden. Bitte Zugang in der Mitarbeiterverwaltung prüfen.');
      expose(url.href,restaurantId,expiration);status.textContent='Persönlicher Einmal-Link (48 Stunden gültig). Nur an den vorgesehenen Mitarbeiter senden.';
     }
-    form.reset();
+    form.reset();channel.onchange();
    }catch(error){if(allowed(restaurantId)&&rid()===restaurantId)status.textContent=error.message||'Einladung konnte nicht bestätigt werden. Vor Wiederholung den Zugang prüfen.';}
    finally{submit.disabled=false;}
   };

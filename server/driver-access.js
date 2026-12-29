@@ -26,13 +26,22 @@ export async function migrateDriverAccess(db){
 }
 // Call with a transaction and the authenticated owner session; never a client-provided company ID.
 export async function inviteDriver(db,{ownerToken,restaurantId,email,name,origin='https://bringness.de',delivery='email',unlockToken}){
- if(!tokenPattern.test(ownerToken||'')||!uuid.test(restaurantId||'')||typeof name!=='string'||name.trim().length<2||name.trim().length>100)fail('Ungültige Fahrerdaten');
- if(!['email','share'].includes(delivery))fail('Ungültiger Versandweg');
+ if(!tokenPattern.test(ownerToken||'')||!uuid.test(restaurantId||'')||(delivery!=='install'&&(typeof name!=='string'||name.trim().length<2||name.trim().length>100)))fail('Ungültige Fahrerdaten');
+ if(!['email','share','install'].includes(delivery))fail('Ungültiger Versandweg');
  email=cleanMailAddress(email);
  const owner=(await db.query(`SELECT r.id FROM restaurants r JOIN users u ON u.company_id=r.company_id
  JOIN sessions s ON s.user_id=u.id WHERE r.id=$1 AND s.token_hash=$2 AND s.expires_at>now()
  AND u.role='owner' AND u.status='active' AND NOT coalesce(u.must_change_password,false) FOR SHARE OF r,u,s`,[restaurantId,hash(ownerToken)])).rows[0];
  if(!owner)fail('Keine Berechtigung',403);
+ if(delivery==='install'){
+  const driver=(await db.query(`SELECT id,active FROM driver_accounts WHERE restaurant_id=$1 AND email=$2 AND ${eligible} FOR UPDATE`,[restaurantId,email])).rows[0];
+  if(!driver)fail('Kein freigegebener oder eingeladener Fahrerzugang für diese E-Mail im Betrieb.',404);
+  if(!driver.active){await requestDriverLoginLink(db,{restaurantId,email,origin});return {id:driver.id,status:'pending',mailStatus:'requested'};}
+  const prefix='driver-install:'+driver.id+':';
+  const recent=(await db.query("SELECT 1 FROM transactional_mail WHERE starts_with(dedupe_key,$1) AND (status IN ('pending','sending') OR created_at>now()-interval '1 minute')",[prefix])).rows.length;
+  if(!recent)await enqueueMail(db,prefix+crypto.randomUUID(),email,{subject:'Bringness – Fahrer-App installieren',text:'Öffne diesen Link auf deinem Smartphone und installiere die Fahrer-App über den Installationsbutton. Melde dich mit deinem bestehenden Zugang an. Kein App Store erforderlich.\n\n'+new URL('/fahrer/?restaurantId='+encodeURIComponent(restaurantId),origin).href});
+  return {id:driver.id,status:'active',mailStatus:'queued'};
+ }
  if(delivery==='share'){
   const allowed=tokenPattern.test(unlockToken||'')&&(await db.query(`SELECT p.token_hash FROM personnel_unlocks p JOIN sessions s ON s.token_hash=p.session_hash WHERE p.token_hash=$1 AND p.session_hash=$2 AND p.user_id=s.user_id AND p.expires_at>now() AND s.expires_at>now() FOR SHARE OF p,s`,[hash(unlockToken),hash(ownerToken)])).rows[0];
   if(!allowed)fail('Verwaltungs-PIN erforderlich',403);
