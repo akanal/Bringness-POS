@@ -31,7 +31,7 @@ test('login offers business, email and mandatory password plus discreet forgot b
  const html=source(dir+'index.html');assert.match(html,/autocomplete="current-password"/);assert.match(html,/autocomplete="new-password"/);
  assert.deepEqual([...html.matchAll(/<input[^>]*name="([^"]+)"/g)].map(m=>m[1]),['newPassword','restaurantId','email','password']);
  assert.doesNotMatch(html,/refreshOrders|>Aktualisieren</);
- assert.match(html,/app\.js\?v=fahrer-navigation-passkey-20261229-v11/);assert.match(html,/preferences\.js\?v=fahrer-navigation-passkey-20261229-v11/);assert.match(source(dir+'sw.js'),/bringness-fahrer-navigation-passkey-20261229-v11/);assert.match(source(dir+'sw.js'),/preferences\.js\?v=fahrer-navigation-passkey-20261229-v11/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-navigation-passkey-20261229-v11/);
+ assert.match(html,/app\.js\?v=fahrer-profil-dropdowns-20261229-v12/);assert.match(html,/preferences\.js\?v=fahrer-profil-dropdowns-20261229-v12/);assert.match(source(dir+'sw.js'),/bringness-fahrer-profil-dropdowns-20261229-v12/);assert.match(source(dir+'sw.js'),/preferences\.js\?v=fahrer-profil-dropdowns-20261229-v12/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-profil-dropdowns-20261229-v12/);
  assert.match(html,/Passwort vergessen/);assert.doesNotMatch(html,/Anmeldelink anfordern|ohne Passwort/);
  const manifest=JSON.parse(source(dir+'manifest.webmanifest'));assert.match(manifest.icons[0].src,/icon.svg\?v=/);assert.equal(manifest.start_url,'/fahrer/');assert.match(source(dir+'icon.svg'),/#174b35/);
 });
