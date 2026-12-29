@@ -14,15 +14,15 @@ export async function migrateDriverOrderPush(db){
  created_at timestamptz NOT NULL DEFAULT now(), next_at timestamptz NOT NULL DEFAULT now(),
  attempts int NOT NULL DEFAULT 0, state text NOT NULL DEFAULT 'pending', PRIMARY KEY(endpoint,order_id,event));`);
 }
-const scope=`FROM driver_push_subscriptions p JOIN driver_sessions s ON s.token_hash=p.token_hash AND s.expires_at>now()
+const scope=`FROM driver_push_subscriptions p JOIN driver_sessions s ON s.token_hash=p.token_hash
  JOIN driver_accounts d ON d.id=s.driver_id AND d.active
  JOIN restaurants r ON r.id=d.restaurant_id JOIN orders o ON o.restaurant_id=r.id AND o.pickup_collected_at IS NULL
  JOIN delivery_checkout_intents i ON i.pos_order_id=o.id AND i.restaurant_id=r.id AND i.company_id=r.company_id
  AND i.quote->>'mode'='delivery' AND ${confirmedPayment()}
  LEFT JOIN driver_assignments a ON a.order_id=o.id`;
 const eligible=`(a.order_id IS NULL OR (a.driver_id=d.id AND a.state<>'delivered'))`;
-const recent=`(o.created_at>now()-interval '15 minutes' OR (a.driver_id=d.id AND a.updated_at>now()-interval '15 minutes'))`;
-export function createDriverOrderPush(pool,{enabled=true,env=process.env,send=(sub,payload)=>webpush.sendNotification(sub,payload,{TTL:300,urgency:'high',timeout:10000,vapidDetails:{subject:env.VAPID_SUBJECT||'mailto:info@bringness.de',publicKey:env.VAPID_PUBLIC_KEY,privateKey:env.VAPID_PRIVATE_KEY}})}={}){
+// A device subscription is independent of the login expiry. Logout, reset and revocation delete the session and cascade the subscription.
+export function createDriverOrderPush(pool,{enabled=true,env=process.env,send=(sub,payload)=>webpush.sendNotification(sub,payload,{TTL:3600,urgency:'high',timeout:10000,vapidDetails:{subject:env.VAPID_SUBJECT||'mailto:info@bringness.de',publicKey:env.VAPID_PUBLIC_KEY,privateKey:env.VAPID_PRIVATE_KEY}})}={}){
  const configured=()=>enabled&&env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY;
  async function config(db,token){
   if(!/^[a-f0-9]{64}$/.test(token||''))fail('Bitte anmelden',401);
@@ -36,9 +36,10 @@ export function createDriverOrderPush(pool,{enabled=true,env=process.env,send=(s
   if(!validDeliverySubscription(sub))fail('Ungültiges Push-Abonnement.',400);
   const h=digest(token);
   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[sub.endpoint]);
-  const old=(await db.query('SELECT token_hash,subscription FROM driver_push_subscriptions WHERE endpoint=$1 FOR UPDATE',[sub.endpoint])).rows[0];
+  const old=(await db.query('SELECT p.token_hash,p.subscription,s.driver_id FROM driver_push_subscriptions p JOIN driver_sessions s ON s.token_hash=p.token_hash WHERE p.endpoint=$1 FOR UPDATE OF p',[sub.endpoint])).rows[0];
   if(old&&(old.subscription.keys.auth!==sub.keys.auth||old.subscription.keys.p256dh!==sub.keys.p256dh))fail('Push-Abonnement auf diesem Gerät erneuern.',409);
   if(old?.token_hash===h)return {ok:true};
+  if(old){const owner=(await db.query('SELECT driver_id FROM driver_sessions WHERE token_hash=$1',[h])).rows[0];if(owner?.driver_id===old.driver_id){await db.query('UPDATE driver_push_subscriptions SET token_hash=$2 WHERE endpoint=$1',[sub.endpoint,h]);return {ok:true};}}
   await db.query('DELETE FROM driver_push_subscriptions WHERE endpoint=$1',[sub.endpoint]);
   await db.query('INSERT INTO driver_push_subscriptions(endpoint,token_hash,subscription) VALUES($1,$2,$3)',[sub.endpoint,h,JSON.stringify({endpoint:sub.endpoint,keys:{auth:sub.keys.auth,p256dh:sub.keys.p256dh}})]);
   return {ok:true};
@@ -47,13 +48,13 @@ export function createDriverOrderPush(pool,{enabled=true,env=process.env,send=(s
  async function tick(){
   if(!configured()||busy)return;busy=true;
   try{
-   await pool.query("DELETE FROM driver_push_subscriptions p WHERE NOT EXISTS (SELECT 1 FROM driver_sessions s JOIN driver_accounts d ON d.id=s.driver_id WHERE s.token_hash=p.token_hash AND s.expires_at>now() AND d.active)");
-   await pool.query("DELETE FROM driver_order_push WHERE created_at<now()-interval '1 day'");
+   await pool.query("DELETE FROM driver_push_subscriptions p WHERE NOT EXISTS (SELECT 1 FROM driver_sessions s JOIN driver_accounts d ON d.id=s.driver_id WHERE s.token_hash=p.token_hash AND d.active)");
+   await pool.query("DELETE FROM driver_order_push p USING orders o WHERE p.order_id=o.id AND o.pickup_collected_at IS NOT NULL AND p.created_at<now()-interval '1 day'");
    await pool.query(`INSERT INTO driver_order_push(endpoint,order_id,event)
-    SELECT p.endpoint,o.id,'new' ${scope} WHERE ${eligible} AND ${recent}
-    UNION SELECT p.endpoint,o.id,'ready' ${scope} WHERE a.driver_id=d.id AND a.state IN ('assigned','accepted') AND o.qr_ready_at>now()-interval '15 minutes'
+    SELECT p.endpoint,o.id,'new' ${scope} WHERE ${eligible}
+    UNION SELECT p.endpoint,o.id,'ready' ${scope} WHERE a.driver_id=d.id AND a.state IN ('assigned','accepted') AND o.qr_ready_at IS NOT NULL
     ON CONFLICT DO NOTHING`);
-   const rows=(await pool.query("SELECT endpoint,order_id,event FROM driver_order_push WHERE state='pending' AND next_at<=now() AND attempts<5 AND created_at>now()-interval '15 minutes' ORDER BY next_at LIMIT 20")).rows;
+   const rows=(await pool.query("SELECT endpoint,order_id,event FROM driver_order_push WHERE state='pending' AND next_at<=now() AND attempts<5 ORDER BY next_at LIMIT 20")).rows;
    for(const row of rows){
     const args=[row.endpoint,row.order_id,row.event];
     const claim=(await pool.query("UPDATE driver_order_push SET attempts=attempts+1,next_at=now()+interval '60 seconds' WHERE endpoint=$1 AND order_id=$2 AND event=$3 AND state='pending' AND next_at<=now() AND attempts<5 RETURNING attempts",args)).rows[0];

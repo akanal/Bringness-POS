@@ -16,6 +16,8 @@ export async function migrateDriverAccess(db){
  email text NOT NULL, display_name text NOT NULL, active boolean NOT NULL DEFAULT false,
  password_hash text, invitation_hash text UNIQUE, invitation_expires_at timestamptz,
  UNIQUE(restaurant_id,email));
+ ALTER TABLE driver_accounts ADD COLUMN IF NOT EXISTS employee_id uuid;
+ CREATE UNIQUE INDEX IF NOT EXISTS driver_employee_unique ON driver_accounts(employee_id) WHERE employee_id IS NOT NULL;
  ALTER TABLE driver_accounts ADD COLUMN IF NOT EXISTS login_hash text;
  ALTER TABLE driver_accounts ADD COLUMN IF NOT EXISTS login_expires_at timestamptz;
  CREATE UNIQUE INDEX IF NOT EXISTS driver_login_hash_unique ON driver_accounts(login_hash) WHERE login_hash IS NOT NULL;
@@ -129,11 +131,11 @@ export async function loginDriver(db,{restaurantId,email,password}){
 }
 export async function driverSession(db,token){
  if(!tokenPattern.test(token||''))return null;
- return (await db.query(`SELECT d.id,d.restaurant_id,d.display_name,d.email FROM driver_sessions s JOIN driver_accounts d ON d.id=s.driver_id WHERE s.token_hash=$1 AND s.expires_at>now() AND d.active=true`,[hash(token)])).rows[0]??null;
+ return (await db.query(`SELECT d.id,d.restaurant_id,d.display_name,d.email,d.employee_id FROM driver_sessions s JOIN driver_accounts d ON d.id=s.driver_id WHERE s.token_hash=$1 AND s.expires_at>now() AND d.active=true`,[hash(token)])).rows[0]??null;
 }
 export async function revokeDriver(db,{ownerToken,driverId}){
  if(!tokenPattern.test(ownerToken||'')||!uuid.test(driverId||''))fail('Ungültige Anfrage');
- const row=(await db.query(`UPDATE driver_accounts d SET active=false,invitation_hash=NULL,invitation_expires_at=NULL,login_hash=NULL,login_expires_at=NULL
+ const row=(await db.query(`UPDATE driver_accounts d SET active=false,employee_id=NULL,invitation_hash=NULL,invitation_expires_at=NULL,login_hash=NULL,login_expires_at=NULL
  FROM restaurants r,users u,sessions s WHERE d.id=$1 AND d.restaurant_id=r.id AND u.company_id=r.company_id
  AND s.user_id=u.id AND s.token_hash=$2 AND s.expires_at>now() AND u.role='owner' AND u.status='active'
  AND NOT coalesce(u.must_change_password,false) RETURNING d.id`,[driverId,hash(ownerToken)])).rows[0];
@@ -143,4 +145,27 @@ export async function revokeDriver(db,{ownerToken,driverId}){
  await cancelInvitationMail(db,row.id,'driver_revoked');
  await cancelLoginMail(db,row.id,'driver_revoked');
  return {revoked:true};
+}
+
+
+// Explicit personnel link: owner and existing personnel grant required; no new
+// service-account permissions are granted to the driver.
+export async function driverPersonnelLink(db,{ownerToken,unlockToken,restaurantId,driverId,employeeId}={}){
+ if(!tokenPattern.test(ownerToken||'')||!tokenPattern.test(unlockToken||'')||!uuid.test(restaurantId||'')||!uuid.test(driverId||''))fail('Verwaltungsfreigabe erforderlich.',403);
+ const owner=(await db.query(`SELECT r.id FROM restaurants r JOIN users u ON u.company_id=r.company_id JOIN sessions s ON s.user_id=u.id
+ JOIN personnel_unlocks p ON p.session_hash=s.token_hash AND p.user_id=u.id
+ WHERE r.id=$1 AND s.token_hash=$2 AND p.token_hash=$3 AND s.expires_at>now() AND p.expires_at>now() AND u.role='owner' AND u.status='active' AND NOT coalesce(u.must_change_password,false) FOR SHARE OF r,u,s,p`,[restaurantId,hash(ownerToken),hash(unlockToken)])).rows[0];
+ if(!owner)fail('Verwaltungsfreigabe erforderlich.',403);
+ const driver=(await db.query('SELECT id,employee_id FROM driver_accounts WHERE id=$1 AND restaurant_id=$2 AND active=true FOR UPDATE',[driverId,restaurantId])).rows[0];
+ if(!driver)fail('Fahrer nicht verfügbar.',404);
+ if(employeeId===undefined){
+  const employees=(await db.query(`SELECT e.id,e.display_name,e.role FROM employees e WHERE e.restaurant_id=$1 AND e.active=true AND NOT EXISTS(SELECT 1 FROM driver_accounts d WHERE d.employee_id=e.id AND d.id<>$2) ORDER BY e.display_name,e.id`,[restaurantId,driverId])).rows;
+  return {employeeId:driver.employee_id,employees};
+ }
+ if(employeeId!==null){
+  if(!uuid.test(employeeId))fail('Ungültiges Personalprofil.');
+  if(!(await db.query('SELECT id FROM employees WHERE id=$1 AND restaurant_id=$2 AND active=true FOR SHARE',[employeeId,restaurantId])).rows[0])fail('Personalprofil nicht verfügbar.',404);
+ }
+ try{await db.query('UPDATE driver_accounts SET employee_id=$2 WHERE id=$1',[driverId,employeeId]);}catch(e){if(e.code==='23505')fail('Dieses Personalprofil ist bereits mit einem Fahrer verbunden.',409);throw e;}
+ return {employeeId};
 }

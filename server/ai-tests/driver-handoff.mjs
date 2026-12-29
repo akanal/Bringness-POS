@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
-import {migrateDriverAccess,inviteDriver} from '../driver-access.js';
+import {migrateDriverAccess,inviteDriver,driverPersonnelLink} from '../driver-access.js';
 import {migrateTransactionalMail} from '../transactional-mail.js';
 import {migrateDriverDispatch,myDriverOrders,claimDriverOrder,advanceDriverOrder} from '../driver-dispatch.js';
 import {createDeliveryOrderPush,migrateDeliveryOrderPush} from '../delivery-order-push.js';
 import {createDriverOrderPush,migrateDriverOrderPush} from '../driver-order-push.js';
-import {driverHistory,driverSchedules} from '../driver-views.js';
+import {driverHistory,driverSchedules,saveDriverLocation,driverLocation} from '../driver-views.js';
+import {driverRoute} from '../driver-navigation.js';
 import {Readable} from 'node:stream';
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const sub=tag=>({endpoint:'https://fcm.googleapis.com/fcm/send/'+tag,keys:{auth:'A'.repeat(22),p256dh:'B'.repeat(87)}});
@@ -42,7 +43,7 @@ test('verified test delivery reaches POS and drivers, single claimant, ready gat
  for(let i=1;i<=3;i++)await db.query("INSERT INTO driver_push_subscriptions VALUES($1,$2,$3)",[sub('d'+i).endpoint,hash(tokens[i]),JSON.stringify(sub('d'+i))]);
  for(const [id,rid,cid,mode,state,status] of [[order,restaurant,company,'delivery','paid','test_paid'],[pickup,restaurant,company,'pickup','paid','test_paid'],[pending,restaurant,company,'delivery','open','test_paid'],[foreign,other,other,'delivery','paid','test_paid'],[review,restaurant,company,'delivery','paid','payment_review']]){
   await db.query("INSERT INTO orders(id,restaurant_id,source,status,pickup_number,qr_service_mode) VALUES($1,$2,'shop_pickup_test',$3,88,'restaurant')",[id,rid,status]);
-  await db.query("INSERT INTO delivery_checkout_intents(pos_order_id,restaurant_id,company_id,state,quote) VALUES($1,$2,$3,$4,$5)",[id,rid,cid,state,JSON.stringify({mode,paymentMode:'test',address:{street:'Teststraße 1'}})]);
+  await db.query("INSERT INTO delivery_checkout_intents(pos_order_id,restaurant_id,company_id,state,quote) VALUES($1,$2,$3,$4,$5)",[id,rid,cid,state,JSON.stringify({mode,paymentMode:'test',address:{street:'Teststraße 1',recipient:'Test Kunde',city:'Berlin'},postcode:'10551',deliveryPoint:{latitude:52.52,longitude:13.4}})]);
  }
  const req=Readable.from([]);Object.assign(req,{method:'GET',url:'/api/v1/pos/delivery-push?restaurantId='+restaurant,headers:{authorization:'Bearer '+tokens[0]}});
  const res={writeHead(status){this.status=status;},end(raw){this.data=JSON.parse(raw);}};
@@ -50,12 +51,21 @@ test('verified test delivery reaches POS and drivers, single claimant, ready gat
  await posPush.tick();assert.equal(posSent.length,2);assert.ok(posSent.every(x=>x.title.includes('Test')));
  await posPush.tick();assert.equal(posSent.length,2);
  const mine=i=>db.transaction(tx=>myDriverOrders(tx,tokens[i]));
- for(const i of [1,2]){const rows=(await mine(i)).orders;assert.equal(rows.length,1);assert.equal(rows[0].id,order);assert.equal(rows[0].state,'available');assert.equal(rows[0].test,true);assert.equal(rows[0].destination,undefined);}
+ for(const i of [1,2]){const rows=(await mine(i)).orders;assert.equal(rows.length,1);assert.equal(rows[0].id,order);assert.equal(rows[0].state,'available');assert.equal(rows[0].test,true);assert.equal(rows[0].destination,undefined);assert.equal(rows[0].destinationPoint,undefined);}
  assert.deepEqual((await mine(3)).orders.map(o=>o.id),[foreign]);
+ await db.query("UPDATE driver_sessions SET expires_at=now()-interval '1 hour' WHERE token_hash=$1",[hash(tokens[2])]);await assert.rejects(mine(2),{status:401});
+ await db.query("UPDATE orders SET created_at=now()-interval '2 hours' WHERE id=$1",[order]);
  await push.tick();assert.equal(driverSent.filter(x=>x.orderId===order).length,2);assert.ok(driverSent.every(x=>![pickup,pending,review].includes(x.orderId)));await push.tick();assert.equal(driverSent.length,3);
+ await db.query("UPDATE driver_sessions SET expires_at=now()+interval '1 hour' WHERE token_hash=$1",[hash(tokens[2])]);
  const claim=i=>db.transaction(tx=>claimDriverOrder(tx,{sessionToken:tokens[i],orderId:order}));
  await assert.rejects(claim(3),{status:404});const accepted=await claim(1);assert.equal(accepted.state,'accepted');assert.deepEqual(await claim(1),accepted);await assert.rejects(claim(2),{status:409});
  assert.deepEqual((await mine(2)).orders,[]);assert.equal((await mine(1)).orders[0].destination[1],'Teststraße 1');
+ assert.deepEqual((await mine(1)).orders[0].destinationPoint,{latitude:52.52,longitude:13.4});
+ await assert.rejects(driverRoute(db,tokens[2],{orderId:order}),{status:404});
+ const routed=await driverRoute(db,tokens[1],{orderId:order,origin:{latitude:52.51,longitude:13.39}},async url=>{assert.match(url,/router\.project-osrm\.org/);assert(!url.includes('Kunde'));return{ok:true,json:async()=>({routes:[{duration:120,distance:1200,geometry:{coordinates:[[13.39,52.51],[13.4,52.52]]},legs:[]}]})};});
+ assert.equal(routed.route.geometry.coordinates.length,2);
+ await saveDriverLocation(db,tokens[1],{latitude:52.51,longitude:13.39,accuracy:10});assert.equal((await driverLocation(db,tokens[1])).latitude,52.51);
+ await assert.rejects(driverLocation(db,'f'.repeat(64)),{status:401});
  const move=(revision,state)=>db.transaction(tx=>advanceDriverOrder(tx,{sessionToken:tokens[1],orderId:order,revision,state}));
  await assert.rejects(move(1,'dispatched'),{status:409});
  await db.query('UPDATE orders SET qr_ready_at=now() WHERE id=$1',[order]);await push.tick();assert.equal(driverSent.filter(x=>x.orderId===order&&x.event==='ready').length,1);
@@ -72,7 +82,9 @@ test('verified test delivery reaches POS and drivers, single claimant, ready gat
 test('driver profile reports only the uniquely linked active employee of the same restaurant',async()=>{
  const db=new PGlite();try{
  await db.exec(`CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text);
- CREATE TABLE users(id uuid PRIMARY KEY,company_id uuid,email text,status text);
+ CREATE TABLE users(id uuid PRIMARY KEY,company_id uuid,email text,status text,role text,must_change_password boolean);
+ CREATE TABLE sessions(user_id uuid,token_hash text PRIMARY KEY,expires_at timestamptz);
+ CREATE TABLE personnel_unlocks(token_hash text PRIMARY KEY,session_hash text,user_id uuid,expires_at timestamptz);
  CREATE TABLE employees(id uuid PRIMARY KEY,restaurant_id uuid,user_id uuid,display_name text,role text,active boolean);
  CREATE TABLE waiter_schedules(id uuid PRIMARY KEY,restaurant_id uuid,employee_id uuid,starts_at timestamptz,ends_at timestamptz,coverage_state text);
  CREATE TABLE personnel_time_entries(id uuid PRIMARY KEY,restaurant_id uuid,employee_id uuid,action text,recorded_at timestamptz,effective_at timestamptz,correction_reason text);`);
@@ -80,7 +92,7 @@ test('driver profile reports only the uniquely linked active employee of the sam
  const [company,restaurant,otherCompany,otherRestaurant,user,foreignUser,employee,foreignEmployee,driver,unlinked,duplicate]=Array.from({length:11},randomUUID);
  const token='a'.repeat(64),otherToken='b'.repeat(64),email='driver@example.test';
  await db.query("INSERT INTO restaurants VALUES($1,$2,'A'),($3,$4,'B')",[restaurant,company,otherRestaurant,otherCompany]);
- await db.query("INSERT INTO users VALUES($1,$2,$3,'active'),($4,$5,$3,'active')",[user,company,email,foreignUser,otherCompany]);
+ await db.query("INSERT INTO users(id,company_id,email,status) VALUES($1,$2,$3,'active'),($4,$5,$3,'active')",[user,company,email,foreignUser,otherCompany]);
  await db.query("INSERT INTO employees VALUES($1,$2,$3,'Own','waiter',true),($4,$5,$6,'Foreign','waiter',true)",[employee,restaurant,user,foreignEmployee,otherRestaurant,foreignUser]);
  await db.query("INSERT INTO driver_accounts(id,restaurant_id,email,display_name,active) VALUES($1,$2,$3,'Driver',true),($4,$2,'unlinked@example.test','Unlinked',true)",[driver,restaurant,email,unlinked]);
  await db.query("INSERT INTO driver_sessions VALUES($1,$2,now()+interval '1 hour'),($3,$4,now()+interval '1 hour')",[hash(token),driver,hash(otherToken),unlinked]);
@@ -95,5 +107,15 @@ test('driver profile reports only the uniquely linked active employee of the sam
  const none=await report(otherToken);assert.equal(none.personnelLinked,false);assert.equal(none.attendance,null);assert.deepEqual(none.shifts,[]);
  await db.query("INSERT INTO employees VALUES($1,$2,$3,'Duplicate','waiter',true)",[duplicate,restaurant,user]);
  assert.equal((await report(token)).attendance,null);await assert.rejects(report('c'.repeat(64)),{status:401});
+ const owner=randomUUID(),ownerToken='d'.repeat(64),unlockToken='e'.repeat(64);
+ await db.query("INSERT INTO users VALUES($1,$2,'owner@example.test','active','owner',false)",[owner,company]);
+ await db.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[owner,hash(ownerToken)]);
+ await db.query("INSERT INTO personnel_unlocks VALUES($1,$2,$3,now()+interval '1 hour')",[hash(unlockToken),hash(ownerToken),owner]);
+ const link=(employeeId,grant=unlockToken)=>db.transaction(tx=>driverPersonnelLink(tx,{restaurantId:restaurant,driverId:unlinked,ownerToken,unlockToken:grant,employeeId}));
+ await assert.rejects(link(employee,'f'.repeat(64)),{status:403});
+ await assert.rejects(link(foreignEmployee),{status:404});
+ assert.equal((await link(employee)).employeeId,employee);
+ assert.deepEqual((await report(otherToken)).shifts.map(s=>s.id),[shift]);
+ await link(null);assert.equal((await report(otherToken)).personnelLinked,false);
  }finally{await db.close();}
 });

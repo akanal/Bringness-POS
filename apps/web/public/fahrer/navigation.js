@@ -53,5 +53,18 @@ function maneuverAnnouncement({distanceMeters,direction,street='',announcedSteps
 function routeDeviation(distanceFromRouteMeters){
  return Number(distanceFromRouteMeters)>=150;
 }
-window.BringnessDriverNavigation={haversine,maneuverDirection,maneuverArrow,roundedDistance,maneuverSentence,maneuverAnnouncement,routeDeviation};
+function validPoint(p){return p&&typeof p.latitude==='number'&&typeof p.longitude==='number'&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&Math.abs(p.latitude)<=90&&Math.abs(p.longitude)<=180;}
+function sortTours(orders,origin,manual=[]){
+ const own=orders.filter(o=>o.state!=='available'),offers=orders.filter(o=>o.state==='available');
+ const distance=o=>validPoint(origin)&&validPoint(o.destinationPoint)?haversine(origin,o.destinationPoint):Infinity;
+ own.sort((a,b)=>{if(manual.length){const rank=o=>{const i=manual.indexOf(o.id);return i<0?Infinity:i;};const ar=rank(a),br=rank(b);if(ar!==br)return ar-br;}const ad=distance(a),bd=distance(b);return ad===bd?0:ad-bd;});
+ return [...own,...offers];
+}
+// Web Mercator tile coordinates, in pixels at the selected zoom.
+function project(point,zoom){const scale=256*2**zoom,lat=Math.max(-85.05112878,Math.min(85.05112878,point.latitude))*Math.PI/180;return{x:(point.longitude+180)/360*scale,y:(1-Math.asinh(Math.tan(lat))/Math.PI)/2*scale};}
+function fitRoute(points,width,height){
+ for(let zoom=17;zoom>=0;zoom--){const pixels=points.map(p=>project(p,zoom)),xs=pixels.map(p=>p.x),ys=pixels.map(p=>p.y),left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
+ if(zoom===0||(right-left<=width-72&&bottom-top<=height-72))return {zoom,x:(left+right-width)/2,y:(top+bottom-height)/2};}
+}
+window.BringnessDriverNavigation={validPoint,sortTours,project,fitRoute,haversine,maneuverDirection,maneuverArrow,roundedDistance,maneuverSentence,maneuverAnnouncement,routeDeviation};
 })();

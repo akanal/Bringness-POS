@@ -58,7 +58,8 @@ export async function myDriverOrders(db,sessionToken){
  const assigned=(await db.query(`SELECT o.id,o.pickup_number AS number,a.state,a.revision,(${online}) AS paid,o.qr_ready_at IS NOT NULL AS ready,
  o.source='shop_pickup_test' AND o.status='test_paid' AS test,
  CASE WHEN ${online} THEN (SELECT jsonb_build_array(i.quote#>>'{address,recipient}',i.quote#>>'{address,street}',i.quote->>'postcode',i.quote#>>'{address,city}')
- FROM delivery_checkout_intents i JOIN restaurants r ON r.id=i.restaurant_id AND r.company_id=i.company_id WHERE i.restaurant_id=o.restaurant_id AND i.pos_order_id=o.id AND ${confirmedPayment()} AND i.quote->>'mode'='delivery') END AS destination
+ FROM delivery_checkout_intents i JOIN restaurants r ON r.id=i.restaurant_id AND r.company_id=i.company_id WHERE i.restaurant_id=o.restaurant_id AND i.pos_order_id=o.id AND ${confirmedPayment()} AND i.quote->>'mode'='delivery') END AS destination,
+ CASE WHEN ${online} THEN (SELECT i.quote->'deliveryPoint' FROM delivery_checkout_intents i JOIN restaurants r ON r.id=i.restaurant_id AND r.company_id=i.company_id WHERE i.restaurant_id=o.restaurant_id AND i.pos_order_id=o.id AND ${confirmedPayment()} AND i.quote->>'mode'='delivery') END AS "destinationPoint"
  FROM driver_assignments a JOIN orders o ON o.id=a.order_id WHERE a.driver_id=$1 AND o.restaurant_id=$2 AND ${eligible}
  AND a.state<>'delivered' AND o.pickup_collected_at IS NULL ORDER BY a.updated_at DESC LIMIT 100`,[driver.id,driver.restaurant_id])).rows;
  // An offer contains no customer details. Only its atomic claimant receives the address.

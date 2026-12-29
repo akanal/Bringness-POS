@@ -7,6 +7,7 @@ import {monthWindow,personnelReport} from "./personnel-report.js";
 // (kein localStorage), der Standort wird serverseitig je Fahrer gespeichert.
 
 export function parseDriverLocation(body) {
+  if(body?.latitude==null||body?.longitude==null||body.latitude===''||body.longitude==='')return null;
   const latitude = Number(body?.latitude);
   const longitude = Number(body?.longitude);
   const accuracy = body?.accuracy == null ? null : Number(body.accuracy);
@@ -18,8 +19,8 @@ export function parseDriverLocation(body) {
 
 async function ensureDriverLocations(db) {
   await db.query(`CREATE TABLE IF NOT EXISTS driver_locations (
-    driver_id text PRIMARY KEY REFERENCES driver_accounts(id) ON DELETE CASCADE,
-    restaurant_id text NOT NULL,
+    driver_id uuid PRIMARY KEY REFERENCES driver_accounts(id) ON DELETE CASCADE,
+    restaurant_id uuid NOT NULL,
     latitude double precision NOT NULL,
     longitude double precision NOT NULL,
     accuracy double precision,
@@ -54,6 +55,7 @@ export async function saveDriverLocation(db, token, body) {
     throw error;
   }
   const driver = await driverSession(db, token);
+  if(!driver)throw Object.assign(Error('Bitte anmelden'),{status:401});
   await ensureDriverLocations(db);
   const result = await db.query(
     `INSERT INTO driver_locations (driver_id, restaurant_id, latitude, longitude, accuracy, updated_at)
@@ -72,6 +74,7 @@ export async function saveDriverLocation(db, token, body) {
 
 export async function driverLocation(db, token) {
   const driver = await driverSession(db, token);
+  if(!driver)throw Object.assign(Error('Bitte anmelden'),{status:401});
   await ensureDriverLocations(db);
   const result = await db.query(
     `SELECT latitude, longitude, accuracy, updated_at FROM driver_locations
@@ -89,12 +92,14 @@ export async function driverSchedules(db, token, month) {
   if (!driver) throw Object.assign(new Error("Bitte anmelden"), {status:401});
   const reportMonth=month||new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit'}).format(new Date());
   const window=monthWindow(reportMonth);
-  const people=(await db.query(
+  const people=driver.employee_id?(await db.query(
+    `SELECT e.id,e.display_name FROM employees e WHERE e.id=$1 AND e.restaurant_id=$2 AND e.active=true FOR SHARE OF e`,[driver.employee_id,driver.restaurant_id])).rows:(await db.query(
     `SELECT e.id,e.display_name FROM employees e
      JOIN users u ON u.id=e.user_id AND u.status='active'
      JOIN restaurants r ON r.id=e.restaurant_id AND r.company_id=u.company_id
      JOIN driver_accounts d ON d.id=$2 AND d.restaurant_id=r.id AND d.active=true AND lower(d.email)=lower(u.email)
      WHERE r.id=$1 AND e.active=true AND lower(e.role)=lower('waiter') AND lower(u.email)=lower($3)
+     AND NOT EXISTS(SELECT 1 FROM driver_accounts linked WHERE linked.employee_id=e.id AND linked.id<>d.id)
      ORDER BY e.id LIMIT 2 FOR SHARE OF e,u,d`,
     [driver.restaurant_id,driver.id,driver.email])).rows;
   if(people.length!==1)return {shifts:[],attendance:null,personnelLinked:false,month:reportMonth};
