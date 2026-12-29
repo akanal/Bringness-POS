@@ -14,7 +14,7 @@ async function request(action,body){
  const response=await fetch('/api/v1/driver/'+action,{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin',cache:'no-store'});
  let data;try{data=await response.json();}catch{throw Error('Keine gültige Serverantwort. Bitte Verbindung prüfen und erneut versuchen.');}if(!response.ok)throw Object.assign(Error((data.error||'Fahrerzugang derzeit nicht verfügbar.')+(data.code?' (Fehlercode: '+data.code+')':'')),{status:response.status});return data;
 }
-let loadVersion=0;
+let loadVersion=0,ordersLoad=null,ordersSnapshot=null,renderedOrders=new Map(),refreshTimer=null;
 let activeQR=null;
 function closeQR(){
  if(!activeQR)return;
@@ -31,11 +31,13 @@ function collectionButton(item,list,version){
   closeQR();b.disabled=true;
   const qr=activeQR={button:b,img:document.createElement('img')};
   const current=()=>activeQR===qr&&version===loadVersion&&!document.hidden;
-  const refresh=()=>{if(current())return loadOrders()};
+  const refresh=()=>{if(!current())return;closeQR();return loadOrders()};
   qr.expiry=setTimeout(refresh,30000);
   async function check(){
    if(!current())return;
    try{
+    if(ordersLoad)await ordersLoad;
+    if(!current())return;
     const result=await request('orders');
     if(!current())return;
     if(!result.collections?.some(c=>c.id===item.id&&c.cents===item.cents))return refresh();
@@ -51,14 +53,69 @@ function collectionButton(item,list,version){
   }catch(e){if(current()){$('message').textContent=e.message;await refresh()}}
  };
  list.append(b);
+ return b;
 }
-async function loadOrders(){closeQR();const version=++loadVersion,list=$('orders');list.replaceChildren();try{const result=await request('orders');const labels={assigned:'Zugewiesen',accepted:'Angenommen',dispatched:'Unterwegs',delivered:'Zugestellt'},next={assigned:'accepted',accepted:'dispatched',dispatched:'delivered'};if(version!==loadVersion)return;for(const item of result.collections||[])collectionButton(item,list,version);if(!result.orders.length&&!result.collections?.length)list.textContent='Noch keine Lieferungen zugewiesen.';for(const order of result.orders){const row=document.createElement('section'),title=document.createElement('h2'),status=document.createElement('p');title.textContent='Bestellung '+(order.number??order.id);status.textContent=[labels[order.state],order.paid?'Online bezahlt':'Testauftrag',...(order.destination||[])].filter(Boolean).join(' · ');if(order.paid&&!order.ready)status.textContent+=' · Küche bereitet vor';row.append(title,status);if(next[order.state]&&!(order.paid&&!order.ready&&order.state==="accepted")){const b=document.createElement('button');b.type='button';b.textContent=labels[next[order.state]];b.onclick=async()=>{b.disabled=true;try{await request('advance',{orderId:order.id,state:next[order.state],revision:order.revision});await loadOrders();}catch(e){$('message').textContent=e.message;b.disabled=false;}};row.append(b);}list.append(row);}}catch(e){list.textContent=e.message;}}
-$('refreshOrders').onclick=loadOrders;
+function orderRow(order){
+ const labels={assigned:'Zugewiesen',accepted:'Angenommen',dispatched:'Unterwegs',delivered:'Zugestellt'},next={assigned:'accepted',accepted:'dispatched',dispatched:'delivered'};
+ const row=document.createElement('section'),title=document.createElement('h2'),status=document.createElement('p');
+ title.textContent='Bestellung '+(order.number??order.id);status.textContent=[labels[order.state],order.paid?'Online bezahlt':'Testauftrag',...(order.destination||[])].filter(Boolean).join(' · ');
+ if(order.paid&&!order.ready)status.textContent+=' · Küche bereitet vor';
+ row.append(title,status);
+ if(next[order.state]&&!(order.paid&&!order.ready&&order.state==="accepted")){
+  const b=document.createElement('button');b.type='button';b.textContent=labels[next[order.state]];
+  b.onclick=async()=>{b.disabled=true;try{await request('advance',{orderId:order.id,state:next[order.state],revision:order.revision});await loadOrders();}catch(e){$('message').textContent=e.message;b.disabled=false;}};
+  row.append(b);
+ }
+ return row;
+}
+function renderOrders(result,list,version){
+ const collections=result.collections||[],orders=result.orders||[],signature=JSON.stringify({collections,orders});
+ if(signature===ordersSnapshot)return;
+ const previousScrollTop=list.scrollTop,desired=[],nextRows=new Map();
+ for(const item of collections){
+  const key='collection:'+item.id,itemSignature=JSON.stringify(item),old=renderedOrders.get(key);
+  const entry=old?.signature===itemSignature?old:{signature:itemSignature,node:collectionButton(item,list,version)};
+  nextRows.set(key,entry);desired.push(entry.node);
+ }
+ for(const order of orders){
+  const key='order:'+order.id,orderSignature=JSON.stringify(order),old=renderedOrders.get(key);
+  const entry=old?.signature===orderSignature?old:{signature:orderSignature,node:orderRow(order)};
+  nextRows.set(key,entry);desired.push(entry.node);
+ }
+ if(!desired.length){
+  list.replaceChildren();list.textContent='Noch keine Lieferungen zugewiesen.';
+ }else{
+  if(!list.children.length&&list.textContent)list.textContent='';
+  for(const entry of renderedOrders.values())if(!desired.includes(entry.node))entry.node.remove();
+  desired.forEach((node,index)=>{if(list.children[index]!==node)list.insertBefore(node,list.children[index]||null);});
+  for(const node of [...list.children])if(!desired.includes(node))node.remove();
+ }
+ list.scrollTop=previousScrollTop;renderedOrders=nextRows;ordersSnapshot=signature;
+}
+function loadOrders(){
+ if(ordersLoad)return ordersLoad;
+ if(document.hidden||$('dashboard').hidden||activeQR)return Promise.resolve();
+ const version=loadVersion,list=$('orders');
+ const work=(async()=>{
+  try{
+   const result=await request('orders');
+   if(version!==loadVersion||$('dashboard').hidden||activeQR)return;
+   $('message').textContent='';renderOrders(result,list,version);
+  }catch(e){if(version!==loadVersion||$('dashboard').hidden)return;if(ordersSnapshot===null)list.textContent=e.message;else $('message').textContent=e.message;}
+ })();
+ ordersLoad=work;
+ return work.finally(()=>{if(ordersLoad===work)ordersLoad=null;});
+}
+function startOrderRefresh(){
+ if(refreshTimer!==null)return;
+ refreshTimer=setInterval(()=>{if(!$('dashboard').hidden&&!document.hidden&&!activeQR)return loadOrders();},10000);
+}
+function stopOrderRefresh(){if(refreshTimer===null)return;clearInterval(refreshTimer);refreshTimer=null;}
 function showDriver(data){
  rememberBusiness(data.restaurant_id);if(validBusiness(data.restaurant_id))$('signIn').elements.restaurantId.value=data.restaurant_id;
- $('driverName').textContent=data.display_name;$('dashboard').hidden=false;$('login').hidden=true;$('activation').hidden=true;void loadOrders();
+ $('driverName').textContent=data.display_name;$('dashboard').hidden=false;$('login').hidden=true;$('activation').hidden=true;startOrderRefresh();void loadOrders();
 }
-function showLogin(){closeQR();loadVersion++;$('dashboard').hidden=true;$('orders').replaceChildren();$('activation').hidden=true;$('login').hidden=false;}
+function showLogin(){stopOrderRefresh();closeQR();loadVersion++;ordersSnapshot=null;renderedOrders.clear();$('dashboard').hidden=true;$('orders').replaceChildren();$('activation').hidden=true;$('login').hidden=false;}
 async function submit(form,run){
  const button=form.querySelector('button[type=submit]');if(button.disabled)return;
  const version=++authVersion;button.disabled=true;$('message').textContent='Wird geprüft …';
@@ -87,7 +144,7 @@ $('activate').onsubmit=e=>{e.preventDefault();void submit(e.currentTarget,async 
 });};
 $('forgot').onclick=async()=>{const f=$('signIn');const restaurantId=f.elements.restaurantId.value.trim(),email=f.elements.email.value.trim();if(!restaurantId||!email){$('message').textContent='Bitte zuerst Betriebskennung und E-Mail eintragen.';return;}$('forgot').disabled=true;try{const r=await request('password-reset',{restaurantId,email});$('message').textContent=r.message;}catch(e){$('message').textContent=e.message;}finally{$('forgot').disabled=false;}};
 $('cancelLink').onclick=()=>{if($('cancelLink').disabled)return;++authVersion;clearLink();showLogin();$('message').textContent='Melde dich mit deinem Passwort an oder fordere über Passwort vergessen einen neuen Link an.';};
-$('logout').onclick=async()=>{closeQR();authVersion++;try{await request('logout',{});showLogin();$('message').textContent='Abgemeldet.';}catch(e){$('message').textContent=e.message;}};
+$('logout').onclick=async()=>{stopOrderRefresh();closeQR();authVersion++;try{await request('logout',{});showLogin();$('message').textContent='Abgemeldet.';}catch(e){$('message').textContent=e.message;if(!$('dashboard').hidden)startOrderRefresh();}};
 function checkSession(){const version=authVersion;request('session').then(data=>{if(version===authVersion)showDriver(data);}).catch(e=>{if(version===authVersion&&e.status!==401)$('message').textContent=e.message;});}
 if(!link)checkSession();
 window.addEventListener('hashchange',()=>{

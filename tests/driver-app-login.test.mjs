@@ -9,10 +9,10 @@ const tick=()=>new Promise(r=>setImmediate(r));
 class Element{constructor(){this.value='';this.hidden=false;this.disabled=false;this.textContent='';}replaceChildren(){this.textContent='';}}
 function form(extra={}){const submit=new Element();return Object.assign(new Element(),{elements:extra,submit,querySelector:()=>submit});}
 function fixture({kind='activate',noCookie=false,expired=false,initialSession=false,wrongCookie=false}={}){
- const nodes=Object.fromEntries(['activation','login','dashboard','message','orders','driverName','refreshOrders','logout','cancelLink'].map(x=>[x,new Element()]));
+ const nodes=Object.fromEntries(['activation','login','dashboard','message','orders','driverName','logout','cancelLink'].map(x=>[x,new Element()]));
  nodes.dashboard.hidden=true;nodes.activation.hidden=true;
  nodes.activate=form();nodes.signIn=form({restaurantId:new Element(),email:new Element(),password:new Element()});nodes.forgot=new Element();nodes.newPassword=new Element();nodes.newPassword.value='sicheres-passwort';
- const calls=[],storage=new Map(),events=new Map();let signed=initialSession,cleared=false;
+ const calls=[],storage=new Map(),events=new Map(),intervals=new Map();let signed=initialSession,cleared=false,intervalId=0;
  const fetch=async(path,opt)=>{
   const a=path.split('/').pop(),b=opt.body?JSON.parse(opt.body):null;calls.push({a,b});let status=200,data={};
   if(a==='redeem-link'){assert.deepEqual(b,{kind,token,password:'sicheres-passwort'});if(expired){status=400;data={error:'Link abgelaufen',code:'DRIVER_LINK_EXPIRED'};}else{signed=true;data={driverId,restaurantId:rid,email};}}
@@ -21,13 +21,16 @@ function fixture({kind='activate',noCookie=false,expired=false,initialSession=fa
   if(a==='orders')data={orders:[],collections:[]};if(a==='logout')signed=false;
   return {ok:status===200,status,json:async()=>data};
  };
- const context={document:{getElementById:id=>nodes[id],querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener:(name,fn)=>events.set(name,fn)},location:{search:'',hash:kind?'#'+kind+'='+token:'',pathname:'/fahrer/'},history:{replaceState(){cleared=true;context.location.hash='';}},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},URLSearchParams,FormData:class{constructor(f){this.f=f;}*[Symbol.iterator](){for(const [k,v] of Object.entries(this.f.elements))yield[k,v.value];}},fetch};
- vm.runInNewContext(source(dir+'app.js'),context);return {nodes,calls,storage,cleared:()=>cleared};
+ const document={hidden:false,getElementById:id=>nodes[id],querySelectorAll:()=>[],addEventListener(){}};
+ const context={document,window:{addEventListener:(name,fn)=>events.set(name,fn)},location:{search:'',hash:kind?'#'+kind+'='+token:'',pathname:'/fahrer/'},history:{replaceState(){cleared=true;context.location.hash='';}},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},URLSearchParams,FormData:class{constructor(f){this.f=f;}*[Symbol.iterator](){for(const [k,v] of Object.entries(this.f.elements))yield[k,v.value];}},setInterval:(fn,ms)=>{intervals.set(++intervalId,{fn,ms});return intervalId;},clearInterval:id=>intervals.delete(id),fetch};
+ vm.runInNewContext(source(dir+'app.js'),context);return {nodes,calls,storage,intervals,document,cleared:()=>cleared};
 }
 async function submit(form){form.onsubmit({preventDefault(){},currentTarget:form});await tick();await tick();}
 test('login offers business, email and mandatory password plus discreet forgot button, and retains the PWA icon',()=>{
  const html=source(dir+'index.html');assert.match(html,/autocomplete="current-password"/);assert.match(html,/autocomplete="new-password"/);
  assert.deepEqual([...html.matchAll(/<input[^>]*name="([^"]+)"/g)].map(m=>m[1]),['newPassword','restaurantId','email','password']);
+ assert.doesNotMatch(html,/refreshOrders|>Aktualisieren</);
+ assert.match(html,/app\.js\?v=fahrer-auto-refresh-20261229/);assert.match(source(dir+'sw.js'),/bringness-fahrer-v7/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-auto-refresh-20261229/);
  assert.match(html,/Passwort vergessen/);assert.doesNotMatch(html,/Anmeldelink anfordern|ohne Passwort/);
  const manifest=JSON.parse(source(dir+'manifest.webmanifest'));assert.match(manifest.icons[0].src,/icon.svg\?v=/);assert.equal(manifest.start_url,'/fahrer/');assert.match(source(dir+'icon.svg'),/#174b35/);
 });
@@ -53,4 +56,16 @@ for(const opts of [{noCookie:true},{wrongCookie:true}])test('unavailable or wron
 });
 test('existing valid driver cookie opens dashboard without a new email',async()=>{
  const {nodes:n,calls}=fixture({kind:null,initialSession:true});await tick();assert.equal(n.dashboard.hidden,false);assert.equal(calls.some(x=>x.a==='login'),false);
+});
+test('driver orders refresh every ten seconds only while signed in and visible, with one interval',async()=>{
+ const f=fixture({kind:null,initialSession:true});await tick();await tick();
+ assert.equal(f.nodes.dashboard.hidden,false);assert.equal(f.intervals.size,1);
+ const [timerId,timer]=[...f.intervals.entries()][0];assert.equal(timer.ms,10000);
+ const initialLoads=f.calls.filter(x=>x.a==='orders').length;await timer.fn();await tick();
+ assert.equal(f.calls.filter(x=>x.a==='orders').length,initialLoads+1);
+ f.document.hidden=true;await timer.fn();await tick();assert.equal(f.calls.filter(x=>x.a==='orders').length,initialLoads+1);
+ f.document.hidden=false;
+ f.nodes.signIn.elements.restaurantId.value=rid;f.nodes.signIn.elements.email.value=email;f.nodes.signIn.elements.password.value='sicheres-passwort';
+ await submit(f.nodes.signIn);assert.equal(f.intervals.size,1);assert.equal(f.intervals.has(timerId),true);
+ await f.nodes.logout.onclick();assert.equal(f.intervals.size,0);assert.equal(f.nodes.login.hidden,false);
 });
