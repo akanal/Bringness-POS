@@ -9,7 +9,7 @@
 <title>Bringness – Fahrer</title>
 <link rel="manifest" href="/fahrer/manifest.webmanifest">
 <link rel="icon" href="/fahrer/icon.svg?v=fahrer-design-20261229" type="image/svg+xml">
-<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-dispatch-20261229-v13">
+<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-profile-20261229-v14">
 <style>[hidden]{display:none!important}.order-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}.detail-list{display:grid;gap:.5rem}.detail-list div{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid #eee;padding:.4rem 0}.detail-list dt{color:#666}.detail-list dd{margin:0;font-weight:600;text-align:right}.brand-logo{width:40px;height:40px;border-radius:10px;object-fit:cover;display:block}.profile-dropdown>summary{cursor:pointer;font-weight:800;font-size:1.05rem;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:1rem}.profile-dropdown>summary::-webkit-details-marker{display:none}.profile-dropdown>summary::after{content:"▾";transition:transform .2s}.profile-dropdown[open]>summary::after{content:"–"}#driverHealthStatus{width:100%;padding:.7rem;border-radius:10px;margin-top:.35rem;font:inherit} </style>
 </head>
 <body>
@@ -71,27 +71,45 @@
 <section class="view" id="historyView" hidden><section class="card history-card"><h2>🕘 Verlauf <span class="badge inline" id="historyBadge">0</span></h2><p class="muted" id="historyEmpty">Noch keine abgeschlossenen Lieferungen auf dem Server.</p><ul id="historyList"></ul></section></section>
 <section class="view" id="profileView" hidden>
 <h1>Mein Profil</h1>
-<section class="card profile-identity"><div><strong id="profileDriverName"></strong><p class="muted" id="profileRating">Noch keine Rückmeldungen.</p></div></section> <details class="card profile-dropdown"><summary><span>Verbindung</span></summary><p class="muted" id="profileConnectionStatus" role="status">Verbindung wird geprüft …</p></details> <details class="card profile-dropdown" open><summary><span>Gesundheit &amp; Abwesenheit</span></summary><label for="driverHealthStatus">Status</label><select id="driverHealthStatus"><option value="gesund">Gesund</option><option value="krankschreibung">Krankschreibung</option><option value="urlaub">Urlaub</option></select><p class="muted" id="driverHealthStatusHint" role="status"></p></details>
+<section class="card profile-identity"><div><strong id="profileDriverName"></strong><p class="muted" id="profileRating">Noch keine Rückmeldungen.</p></div></section>
+<details class="card profile-dropdown" open><summary><span id="scheduleTitle">Meine Dienstzeiten</span></summary>
+<p class="muted" id="scheduleStatus" role="status">Dienstplan wird geladen …</p>
+<p class="muted">Geplante Dienste des Betriebs (keine gestempelten Arbeitszeiten).</p>
+<div id="driverSchedule" class="schedule-list"></div>
+<h3>Erfasste Dienstzeiten</h3>
+<label for="driverReportMonth">Monat</label>
+<input id="driverReportMonth" type="month">
+<p id="driverReportStatus" class="muted" role="status">Arbeitszeitnachweis wird geladen …</p>
+<div id="driverAttendance" class="schedule-list"></div>
+<p class="muted">Zeiten aus deinem verknüpften Mitarbeiterprofil. Stempeln und Korrekturen bleiben beim Betrieb.</p>
+</details>
+<details class="card profile-dropdown"><summary><span>Gesundheit &amp; Abwesenheit</span></summary>
+<label for="driverHealthStatus">Persönlicher Status (nur auf diesem Gerät)</label>
+<select id="driverHealthStatus"><option value="gesund">Gesund</option><option value="krankschreibung">Krankschreibung</option><option value="urlaub">Urlaub</option></select>
+<p class="muted" id="driverHealthStatusHint" role="status">Dieser Status ist keine Meldung an deinen Betrieb. Krankmeldung und Urlaub bitte mit dem Betrieb abstimmen.</p>
+</details>
+<details class="card profile-dropdown"><summary><span>Mein Zugang</span></summary>
+<dl class="detail-list"><div><dt>E-Mail</dt><dd id="profileEmail">–</dd></div><div><dt>Betriebskennung</dt><dd id="profileBusiness" style="overflow-wrap:anywhere;min-width:0">–</dd></div></dl>
+<button class="secondary" id="profileResetPassword" type="button">Passwort per E-Mail zurücksetzen</button>
+<button class="secondary" id="profileRefresh" type="button">Profil aktualisieren</button>
+<button class="secondary" id="profileLogout" type="button">Abmelden</button>
+<p class="muted" id="profileActionStatus" role="status" aria-live="polite"></p>
+</details>
 <details class="card profile-dropdown"><summary><span id="appSettingsTitle">App-Einstellungen</span></summary>
-
-<p id="pushStatus" class="muted">Benachrichtigungsstatus wird geprüft …</p>
-<button class="secondary" id="profileNotificationTest" type="button">Push-Benachrichtigungen aktivieren</button>
 <button class="secondary" id="profileInstallApp" type="button">Fahrer-App installieren</button>
 <h3>Fingerabdruck/Gesicht</h3>
 <p id="passkeyStatus" class="muted">Geräteanmeldung wird geprüft …</p>
 <button class="secondary" id="setupPasskey" type="button">Dieses Gerät als Passkey einrichten</button>
 <div id="passkeyDevices" class="passkey-devices"></div>
 </details>
-<details class="card profile-dropdown"><summary><span id="scheduleTitle">Dienste</span></summary>
-
-<p class="muted" id="scheduleStatus">Dienstplan wird geladen …</p>
-<div id="driverSchedule" class="schedule-list"></div>
-</details>
+<details class="card profile-dropdown"><summary><span>Verbindung</span></summary><p class="muted" id="profileConnectionStatus" role="status">Verbindung wird geprüft …</p></details>
 </section>
 <section class="view" id="signalView" hidden>
 <section class="card signal-panel" aria-labelledby="signalTitle">
 <h1 id="signalTitle">Glocke &amp; Signale</h1>
 <button class="primary" id="newOrdersLink" type="button">Neue Aufträge ansehen</button>
+<p id="pushStatus" class="muted" role="status">Benachrichtigungsstatus wird geprüft …</p>
+<button class="secondary" id="profileNotificationTest" type="button">Push-Benachrichtigungen aktivieren</button>
 <label for="driverTone">Auftragston
 <select id="driverTone"><option value="bell">Glocke</option><option value="ring">Klingel</option><option value="gong">Gong</option><option value="beep">Piepton</option></select></label>
 <button class="secondary" id="previewDriverTone" type="button">Auftragston anhören</button>
@@ -117,9 +135,9 @@
 <button type="button" data-view="locationView"><span>📍</span>Standort</button>
 <button type="button" data-view="profileView"><span>👤</span>Profil</button>
 </nav>
-<script src="/fahrer/install.js?v=fahrer-dispatch-20261229-v13" defer></script>
-<script src="/fahrer/preferences.js?v=fahrer-dispatch-20261229-v13" defer></script>
-<script src="/fahrer/navigation.js?v=fahrer-dispatch-20261229-v13" defer></script>
-<script src="/fahrer/app.js?v=fahrer-dispatch-20261229-v13" defer></script>
-<script>(function(){var s=document.getElementById('driverHealthStatus'),h=document.getElementById('driverHealthStatusHint'),c=document.getElementById('profileConnectionStatus');function conn(){if(c)c.textContent=navigator.onLine?'Verbunden (online)':'Keine Verbindung (offline)';}window.addEventListener('online',conn);window.addEventListener('offline',conn);conn();if(!s)return;var labels={gesund:'Gesund – einsatzbereit.',krankschreibung:'Krankschreibung gespeichert.',urlaub:'Urlaub gespeichert.'};function show(){if(h)h.textContent=labels[s.value]||'';}try{var v=localStorage.getItem('bringnessFahrerHealthStatus');if(v&&labels[v])s.value=v;}catch(e){}show();s.addEventListener('change',function(){try{localStorage.setItem('bringnessFahrerHealthStatus',s.value);}catch(e){}show();});})();</script> </body>
+<script src="/fahrer/install.js?v=fahrer-profile-20261229-v14" defer></script>
+<script src="/fahrer/preferences.js?v=fahrer-profile-20261229-v14" defer></script>
+<script src="/fahrer/navigation.js?v=fahrer-profile-20261229-v14" defer></script>
+<script src="/fahrer/app.js?v=fahrer-profile-20261229-v14" defer></script>
+<script>(function(){var c=document.getElementById('profileConnectionStatus');function conn(){if(c)c.textContent=navigator.onLine?'Verbunden (online)':'Keine Verbindung (offline)';}window.addEventListener('online',conn);window.addEventListener('offline',conn);conn();})();</script> </body>
 </html>

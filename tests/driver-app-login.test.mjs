@@ -9,7 +9,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
 class Element{constructor(){this.value='';this.checked=false;this.hidden=false;this.disabled=false;this.textContent='';}replaceChildren(){this.textContent='';}}
 function form(extra={}){const submit=new Element();return Object.assign(new Element(),{elements:extra,submit,querySelector:()=>submit});}
 function fixture({kind='activate',noCookie=false,expired=false,initialSession=false,wrongCookie=false}={}){
- const nodes=Object.fromEntries(['activation','login','dashboard','message','orders','driverName','profileDriverName','profileRating','pushStatus','driverTone','driverTourTone','previewDriverTone','previewTourTone','driverSoundEnabled','driverSpeechEnabled','navigationSpeechEnabled','previewNavigationSpeech','driverVolume','driverVolumeLabel','previewSpeech','signalFeedback','signalView','bellBtn','newOrdersLink','scheduleStatus','driverSchedule','profileNotificationTest','profileInstallApp','passkeyStatus','passkeyDevices','setupPasskey','passkeyLogin','navigationView','navigationTarget','navigationInstruction','navigationDistance','navigationRemaining','navigationEta','navigationStatus','navigationMap','navigationArrow','navigationSpeechToggle','navigationRecenter','navigationFallback','navigationStop','navigationArrived','logout','cancelLink'].map(x=>[x,new Element()]));
+ const nodes=Object.fromEntries(['activation','login','dashboard','message','orders','driverName','profileDriverName','profileRating','profileEmail','profileBusiness','profileActionStatus','profileResetPassword','profileRefresh','profileLogout','pushStatus','driverTone','driverTourTone','previewDriverTone','previewTourTone','driverSoundEnabled','driverSpeechEnabled','navigationSpeechEnabled','previewNavigationSpeech','driverVolume','driverVolumeLabel','previewSpeech','signalFeedback','signalView','bellBtn','newOrdersLink','scheduleStatus','driverSchedule','profileNotificationTest','profileInstallApp','passkeyStatus','passkeyDevices','setupPasskey','passkeyLogin','navigationView','navigationTarget','navigationInstruction','navigationDistance','navigationRemaining','navigationEta','navigationStatus','navigationMap','navigationArrow','navigationSpeechToggle','navigationRecenter','navigationFallback','navigationStop','navigationArrived','logout','cancelLink'].map(x=>[x,new Element()]));
  nodes.dashboard.hidden=true;nodes.activation.hidden=true;
  nodes.activate=form();nodes.signIn=form({restaurantId:new Element(),email:new Element(),password:new Element()});nodes.forgot=new Element();nodes.newPassword=new Element();nodes.newPassword.value='sicheres-passwort';
  const calls=[],storage=new Map(),events=new Map(),intervals=new Map(),spoken=[],played=[];let signed=initialSession,cleared=false,intervalId=0,orderRows=[];
@@ -17,7 +17,7 @@ function fixture({kind='activate',noCookie=false,expired=false,initialSession=fa
   const a=path.split('/').pop(),b=opt.body?JSON.parse(opt.body):null;calls.push({a,b});let status=200,data={};
   if(a==='redeem-link'){assert.deepEqual(b,{kind,token,password:'sicheres-passwort'});if(expired){status=400;data={error:'Link abgelaufen',code:'DRIVER_LINK_EXPIRED'};}else{signed=true;data={driverId,restaurantId:rid,email};}}
   if(a==='login'){signed=true;data={driverId,restaurantId:rid,email};}if(a==='password-reset')data={message:'Anfrage angenommen. Bitte E-Mail prüfen.'};
-  if(a==='session'){if(!signed||noCookie)status=401;else data={id:wrongCookie?'other':driverId,restaurant_id:rid,display_name:'Testfahrer'};}
+  if(a==='session'){if(!signed||noCookie)status=401;else data={id:wrongCookie?'other':driverId,restaurant_id:rid,display_name:'Testfahrer',email};}
   if(a==='orders')data={orders:orderRows,collections:[]};if(a==='logout')signed=false;
   return {ok:status===200,status,json:async()=>data};
  };
@@ -31,7 +31,7 @@ test('login offers business, email and mandatory password plus discreet forgot b
  const html=source(dir+'index.html');assert.match(html,/autocomplete="current-password"/);assert.match(html,/autocomplete="new-password"/);
  assert.deepEqual([...html.matchAll(/<input[^>]*name="([^"]+)"/g)].map(m=>m[1]),['newPassword','restaurantId','email','password']);
  assert.doesNotMatch(html,/refreshOrders|>Aktualisieren</);
- assert.match(html,/app\.js\?v=fahrer-dispatch-20261229-v13/);assert.match(html,/preferences\.js\?v=fahrer-dispatch-20261229-v13/);assert.match(source(dir+'sw.js'),/bringness-fahrer-dispatch-20261229-v13/);assert.match(source(dir+'sw.js'),/preferences\.js\?v=fahrer-dispatch-20261229-v13/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-dispatch-20261229-v13/);
+ assert.match(html,/app\.js\?v=fahrer-profile-20261229-v14/);assert.match(html,/preferences\.js\?v=fahrer-profile-20261229-v14/);assert.match(source(dir+'sw.js'),/bringness-fahrer-profile-20261229-v14/);assert.match(source(dir+'sw.js'),/preferences\.js\?v=fahrer-profile-20261229-v14/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-profile-20261229-v14/);
  assert.match(html,/Passwort vergessen/);assert.doesNotMatch(html,/Anmeldelink anfordern|ohne Passwort/);
  const manifest=JSON.parse(source(dir+'manifest.webmanifest'));assert.match(manifest.icons[0].src,/icon.svg\?v=/);assert.equal(manifest.start_url,'/fahrer/');assert.match(source(dir+'icon.svg'),/#174b35/);
 });
@@ -82,4 +82,15 @@ test('new assigned order plays the personal tone and private German announcement
  assert.deepEqual(f.spoken,['Sie haben eine Bestellung. Nummer 42.']);
  await timer.fn();await tick();await tick();
  assert.equal(f.played.length>=1,true);assert.equal(f.spoken.length,1);
+});
+
+test('profile uses verified driver identity for reset, refresh and logout',async()=>{
+ const {nodes:n,calls}=fixture({kind:null,initialSession:true});await tick();await tick();
+ assert.equal(n.profileEmail.textContent,email);assert.equal(n.profileBusiness.textContent,rid);
+ // A modified login input must not change who gets the signed-in profile reset.
+ n.signIn.elements.email.value='other@example.test';
+ await n.profileResetPassword.onclick();assert.deepEqual(calls.filter(x=>x.a==='password-reset').at(-1).b,{restaurantId:rid,email});
+ assert.match(n.profileActionStatus.textContent,/Anfrage angenommen/);
+ await n.profileRefresh.onclick();assert.match(n.profileActionStatus.textContent,/Profil aktualisiert/);
+ await n.profileLogout.onclick();assert.equal(n.login.hidden,false);assert.equal(n.profileEmail.textContent,'–');
 });

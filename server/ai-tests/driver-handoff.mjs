@@ -7,7 +7,7 @@ import {migrateTransactionalMail} from '../transactional-mail.js';
 import {migrateDriverDispatch,myDriverOrders,claimDriverOrder,advanceDriverOrder} from '../driver-dispatch.js';
 import {createDeliveryOrderPush,migrateDeliveryOrderPush} from '../delivery-order-push.js';
 import {createDriverOrderPush,migrateDriverOrderPush} from '../driver-order-push.js';
-import {driverHistory} from '../driver-views.js';
+import {driverHistory,driverSchedules} from '../driver-views.js';
 import {Readable} from 'node:stream';
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const sub=tag=>({endpoint:'https://fcm.googleapis.com/fcm/send/'+tag,keys:{auth:'A'.repeat(22),p256dh:'B'.repeat(87)}});
@@ -66,5 +66,34 @@ test('verified test delivery reaches POS and drivers, single claimant, ready gat
  const mail=()=>db.transaction(tx=>inviteDriver(tx,{ownerToken:tokens[0],restaurantId:restaurant,email:'d0@example.test',delivery:'install'}));
  assert.equal((await mail()).mailStatus,'queued');await mail();assert.equal((await db.query("SELECT count(*)::int AS n FROM transactional_mail WHERE starts_with(dedupe_key,'driver-install:')")).rows[0].n,1);
  await assert.rejects(db.transaction(tx=>inviteDriver(tx,{ownerToken:tokens[0],restaurantId:other,email:'d2@example.test',delivery:'install'})),{status:403});
+ }finally{await db.close();}
+});
+
+test('driver profile reports only the uniquely linked active employee of the same restaurant',async()=>{
+ const db=new PGlite();try{
+ await db.exec(`CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text);
+ CREATE TABLE users(id uuid PRIMARY KEY,company_id uuid,email text,status text);
+ CREATE TABLE employees(id uuid PRIMARY KEY,restaurant_id uuid,user_id uuid,display_name text,role text,active boolean);
+ CREATE TABLE waiter_schedules(id uuid PRIMARY KEY,restaurant_id uuid,employee_id uuid,starts_at timestamptz,ends_at timestamptz,coverage_state text);
+ CREATE TABLE personnel_time_entries(id uuid PRIMARY KEY,restaurant_id uuid,employee_id uuid,action text,recorded_at timestamptz,effective_at timestamptz,correction_reason text);`);
+ await migrateDriverAccess({query:s=>db.exec(s)});
+ const [company,restaurant,otherCompany,otherRestaurant,user,foreignUser,employee,foreignEmployee,driver,unlinked,duplicate]=Array.from({length:11},randomUUID);
+ const token='a'.repeat(64),otherToken='b'.repeat(64),email='driver@example.test';
+ await db.query("INSERT INTO restaurants VALUES($1,$2,'A'),($3,$4,'B')",[restaurant,company,otherRestaurant,otherCompany]);
+ await db.query("INSERT INTO users VALUES($1,$2,$3,'active'),($4,$5,$3,'active')",[user,company,email,foreignUser,otherCompany]);
+ await db.query("INSERT INTO employees VALUES($1,$2,$3,'Own','waiter',true),($4,$5,$6,'Foreign','waiter',true)",[employee,restaurant,user,foreignEmployee,otherRestaurant,foreignUser]);
+ await db.query("INSERT INTO driver_accounts(id,restaurant_id,email,display_name,active) VALUES($1,$2,$3,'Driver',true),($4,$2,'unlinked@example.test','Unlinked',true)",[driver,restaurant,email,unlinked]);
+ await db.query("INSERT INTO driver_sessions VALUES($1,$2,now()+interval '1 hour'),($3,$4,now()+interval '1 hour')",[hash(token),driver,hash(otherToken),unlinked]);
+ const shift=randomUUID();
+ await db.query("INSERT INTO waiter_schedules VALUES($1,$2,$3,now()+interval '1 day',now()+interval '1 day 4 hours','planned'),(gen_random_uuid(),$4,$5,now()+interval '1 day',now()+interval '1 day 8 hours','planned')",[shift,restaurant,employee,otherRestaurant,foreignEmployee]);
+ for(const [rid,e,hours] of [[restaurant,employee,4],[otherRestaurant,foreignEmployee,8]]){
+  await db.query("INSERT INTO personnel_time_entries VALUES(gen_random_uuid(),$1,$2,'start','2025-01-03T08:00:00Z','2025-01-03T08:00:00Z',NULL),(gen_random_uuid(),$1,$2,'end','2025-01-03T08:00:00Z'::timestamptz+($3::int*interval '1 hour'),'2025-01-03T08:00:00Z'::timestamptz+($3::int*interval '1 hour'),NULL)",[rid,e,hours]);
+ }
+ const report=t=>db.transaction(tx=>driverSchedules(tx,t,'2025-01'));
+ const own=await report(token);assert.equal(own.personnelLinked,true);assert.deepEqual(own.shifts.map(s=>s.id),[shift]);assert.equal(own.attendance.totals[0].workMinutes,240);
+ assert.equal(own.attendance.shifts.length,1);assert.equal(own.attendance.totals[0].employeeId,employee);
+ const none=await report(otherToken);assert.equal(none.personnelLinked,false);assert.equal(none.attendance,null);assert.deepEqual(none.shifts,[]);
+ await db.query("INSERT INTO employees VALUES($1,$2,$3,'Duplicate','waiter',true)",[duplicate,restaurant,user]);
+ assert.equal((await report(token)).attendance,null);await assert.rejects(report('c'.repeat(64)),{status:401});
  }finally{await db.close();}
 });

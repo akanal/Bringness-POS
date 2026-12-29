@@ -38,7 +38,7 @@ export async function quoteDeliveryCheckout(db,input){
  if(input.expectedPaymentMode!==undefined&&input.expectedPaymentMode!==paymentMode)
   throw Object.assign(deliveryError(409,'Die Zahlungsfreigabe (Test/Live) wurde geändert. Bitte den Shop neu laden und erneut prüfen.'),{code:'LIVE_MERCHANT_MODE_MISMATCH'});
  const settings=shop.settings,delivery=input.mode==='delivery';
- if(!acceptsDeliveryOrders(settings)||!settings[input.mode])
+ if(!acceptsDeliveryOrders(settings,{restaurantId:input.restaurantId,paymentMode})||!settings[input.mode])
   throw deliveryError(409,'Onlinebestellung für diesen Shop derzeit nicht verfügbar.');
  if(delivery ? settings.deliveryArea ? !point(input.deliveryPoint)||!point(settings.deliveryArea)||distanceKm(settings.deliveryArea,input.deliveryPoint)>settings.deliveryArea.radiusKm : !settings.zones?.includes(input.postcode) : settings.postcode!==input.postcode)
   throw deliveryError(409,'Adresse liegt außerhalb des Liefergebiets.');

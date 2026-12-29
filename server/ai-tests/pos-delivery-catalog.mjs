@@ -77,7 +77,7 @@ assert.equal(delivery.onlineCheckout,false);
 assert.equal(delivery.onlinePaymentMode,null);
 await db.query("INSERT INTO delivery_online_release(restaurant_id,company_id,connection_id,merchant_id,profile_id,active,mode) VALUES($1,$2,$3,'org_fixture','pfl_fixture',true,'test')",[restaurantId,companyId,randomUUID()]);
 const testCatalogue=(await call(publicUrl+'delivery')).restaurants[0];
-assert.equal(testCatalogue.onlineCheckout,true);assert.equal(testCatalogue.onlinePaymentMode,'test');
+assert.equal(testCatalogue.onlineCheckout,true);assert.equal(testCatalogue.onlinePaymentMode,'test');assert.equal(testCatalogue.afterHoursTestCheckout,false);
 await db.query("UPDATE delivery_online_release SET mode='live' WHERE restaurant_id=$1",[restaurantId]);
 assert.equal((await call(publicUrl+'delivery')).restaurants[0].onlinePaymentMode,'live');
 await db.query('DELETE FROM delivery_online_release WHERE restaurant_id=$1',[restaurantId]);
@@ -133,6 +133,13 @@ await db.query("INSERT INTO pos_deposit_rules(product_id,amount_cents,units) VAL
 await db.query("INSERT INTO pos_delivery_catalog(restaurant_id,settings) VALUES ($1,$2)",[testId,{
   enabled:true,category:'essen',pickup:true,postcode:'10551',items:{[testProduct]:'pickup'}
 }]);
+// The public capability is scoped to the designated shop and the active test release.
+const testCatalogUrl='/api/v1/delivery-catalog?restaurantId='+testId+'&mode=pickup&postcode=10551';
+await db.query("INSERT INTO delivery_online_release(restaurant_id,company_id,connection_id,merchant_id,profile_id,active,mode) VALUES($1,$2,$3,'org_fixture','pfl_fixture',true,'test')",[testId,companyId,randomUUID()]);
+assert.equal((await call(testCatalogUrl)).restaurants[0].afterHoursTestCheckout,true);
+await db.query("UPDATE delivery_online_release SET mode='live' WHERE restaurant_id=$1",[testId]);
+assert.equal((await call(testCatalogUrl)).restaurants[0].afterHoursTestCheckout,false);
+await db.query('DELETE FROM delivery_online_release WHERE restaurant_id=$1',[testId]);
 const testOrderUrl = '/api/v1/delivery-portal/test-order';
 const orderInput = {restaurantId:testId,requestId:randomUUID(),postcode:'10551',mode:'pickup',
   expectedTotalCents:648,items:[{id:testProduct,qty:2}]};
@@ -974,3 +981,36 @@ for(const scenario of ['primary','legacy','explicit-postcode','alternative','tim
  w.close();
 }
 console.log('Saved main address, explicit alternate postcode/address, preserved basket, bounded catalogue retry and logout privacy passed.');
+
+// Closed-shop cart survives reload and stays visible. Only the server-advertised
+// sandbox permission of the designated demo store may allow after-hours checkout.
+for(const [rid,mode,capability,allowed] of [
+ [restaurantId,'live',false,false],[restaurantId,'test',true,false],
+ [testId,'live',true,false],[testId,'test',false,false],[testId,'test',true,true]
+]){
+ const shop={...delivery,id:rid,category:'essen',onlineCheckout:true,onlinePaymentMode:mode,
+  afterHoursTestCheckout:capability,openingStatus:{isOpen:false},openingHoursToday:'11:00-22:00',minimumCents:0,delivery:true};
+ const {window:w}=new JSDOM(storefront('index.html'),{url:'https://bringness.de/bestellen/?category=essen&mode=delivery&postcode=10551&restaurant='+rid,runScripts:'outside-only'});
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+ const key='bringness-shop-basket:'+rid+':delivery:10551';
+ w.sessionStorage.setItem(key,JSON.stringify([{id:shop.menu[0].id,qty:2}]));
+ let posts=0;
+ w.fetch=async(path,opt)=>{
+  if(path===customerUrl+'profile')return {ok:true,json:async()=>({favorites:[],addresses:[],details:null})};
+  if(path===customerUrl+'session')return {ok:true,json:async()=>({signedIn:true})};
+  if(opt?.method==='POST')posts++;
+  return {ok:true,json:async()=>({restaurants:[shop]})};
+ };
+ w.eval(storefront('preview.js'));await new Promise(r=>setTimeout(r,0));
+ const d=w.document,$=id=>d.getElementById(id);
+ assert.equal($('demoBasket').hidden,false);assert.equal($('basketItems').children.length,1);
+ assert.equal($('basketItems').querySelector('[aria-label=Menge]').textContent,'2');
+ assert.equal($('basketAvailability').hidden,false);
+ assert.equal($('finishDemo').disabled,!allowed);
+ assert.equal(d.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').disabled,!allowed);
+ if(allowed){assert.match($('basketAvailability').textContent,/Keine echte Abbuchung/);assert.match($('shopOpeningNotice').textContent,/Testbestellungen möglich/);}
+ else{assert.match($('basketAvailability').textContent,/geschlossen/);$('finishDemo').click();assert.equal($('orderReview').hidden,true);}
+ assert.equal(posts,0);assert.equal(JSON.parse(w.sessionStorage.getItem(key))[0].qty,2);
+ w.close();
+}
+console.log('Closed shop preserves visible draft; only the designated server-enabled Mollie test checkout may proceed after hours.');

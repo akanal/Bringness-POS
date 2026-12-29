@@ -26,7 +26,7 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
    if(req.method==='GET'&&action==='orders')return send(res,200,await transaction(db=>myDriverOrders(db,token)));
    if(req.method==='GET'&&action==='history')return send(res,200,{history:await transaction(db=>driverHistory(db,token))});
    if(req.method==='GET'&&action==='location')return send(res,200,{location:await transaction(db=>driverLocation(db,token))});
-   if(req.method==='GET'&&action==='schedules')return send(res,200,await transaction(db=>driverSchedules(db,token)));
+   if(req.method==='GET'&&action==='schedules')return send(res,200,await transaction(db=>driverSchedules(db,token,new URL(req.url,'http://local').searchParams.get('month'))));
    if(req.method==='GET'&&action==='passkey-status')return send(res,200,await transaction(db=>driverPasskeyStatus(db,token)));
    if(req.method!=='POST')return send(res,405,{error:'Methode nicht erlaubt.'});
    if((req.headers.origin!==origin&&!(origin==='https://bringness.de'&&req.headers.origin==='https://bringness-pos.de'&&['collect','assign','overview','invite','revoke'].includes(action)))||!/^application\/json(?:\s*;.*)?$/i.test(req.headers['content-type']||''))return send(res,403,{error:'Anfrage nicht erlaubt.'});

@@ -1,5 +1,6 @@
 import {confirmedPayment} from './confirmed-delivery.js';
 import { driverSession } from "./driver-access.js";
+import {monthWindow,personnelReport} from "./personnel-report.js";
 
 // Echte Daten für die Fahrer-Ansichten Verlauf und Standort.
 // Der Verlauf kommt aus den zugestellten Zuweisungen in der Datenbank
@@ -80,31 +81,38 @@ export async function driverLocation(db, token) {
   return result.rows[0] || null;
 }
 
-export async function driverSchedules(db, token) {
+// Drivers have separate accounts. Expose existing personnel records only when
+// the already-used same-company, same-location, active employee/email binding
+// resolves to exactly one person; never treat a driver session as a waiter session.
+export async function driverSchedules(db, token, month) {
   const driver = await driverSession(db, token);
-  if (!driver) {
-    const error = new Error("Bitte anmelden");
-    error.status = 401;
-    throw error;
-  }
+  if (!driver) throw Object.assign(new Error("Bitte anmelden"), {status:401});
+  const reportMonth=month||new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit'}).format(new Date());
+  const window=monthWindow(reportMonth);
+  const people=(await db.query(
+    `SELECT e.id,e.display_name FROM employees e
+     JOIN users u ON u.id=e.user_id AND u.status='active'
+     JOIN restaurants r ON r.id=e.restaurant_id AND r.company_id=u.company_id
+     JOIN driver_accounts d ON d.id=$2 AND d.restaurant_id=r.id AND d.active=true AND lower(d.email)=lower(u.email)
+     WHERE r.id=$1 AND e.active=true AND lower(e.role)=lower('waiter') AND lower(u.email)=lower($3)
+     ORDER BY e.id LIMIT 2 FOR SHARE OF e,u,d`,
+    [driver.restaurant_id,driver.id,driver.email])).rows;
+  if(people.length!==1)return {shifts:[],attendance:null,personnelLinked:false,month:reportMonth};
+  const employee=people[0];
   const result = await db.query(
     `SELECT s.id,s.starts_at,s.ends_at,
             coalesce(s.coverage_state,'planned') AS coverage_state,
             CASE WHEN s.ends_at <= now() THEN 'past' ELSE 'upcoming' END AS status
      FROM waiter_schedules s
-     JOIN employees e ON e.id=s.employee_id
-      AND e.restaurant_id=$1 AND e.active=true AND lower(e.role)=lower('waiter')
-     JOIN users u ON u.id=e.user_id
-      AND u.company_id=(SELECT r.company_id FROM restaurants r WHERE r.id=$1)
-      AND u.status='active' AND lower(u.email)=lower($3)
-     JOIN driver_accounts d ON d.id=$2 AND d.restaurant_id=s.restaurant_id
-      AND d.active=true AND lower(d.email)=lower(u.email)
-     WHERE s.restaurant_id=$1
-       AND s.starts_at >= ((now() AT TIME ZONE 'Europe/Berlin')::date::timestamp AT TIME ZONE 'Europe/Berlin')
+     WHERE s.restaurant_id=$1 AND s.employee_id=$2
+       AND s.ends_at > ((now() AT TIME ZONE 'Europe/Berlin')::date::timestamp AT TIME ZONE 'Europe/Berlin')
        AND s.starts_at < now()+interval '90 days'
        AND coalesce(s.coverage_state,'planned')<> 'open'
      ORDER BY s.starts_at,s.id LIMIT 100`,
-    [driver.restaurant_id, driver.id, driver.email],
+    [driver.restaurant_id,employee.id],
   );
-  return {shifts: result.rows};
+  const entries=(await db.query(
+    'SELECT id,employee_id,action,recorded_at,effective_at,correction_reason FROM personnel_time_entries WHERE restaurant_id=$1 AND employee_id=$2 AND effective_at<$3 ORDER BY recorded_at,id',
+    [driver.restaurant_id,employee.id,new Date(window.to).toISOString()])).rows;
+  return {shifts:result.rows,attendance:personnelReport(entries,[employee],reportMonth),personnelLinked:true,month:reportMonth};
 }
