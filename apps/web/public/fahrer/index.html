@@ -10,13 +10,12 @@
 <link rel="manifest" href="/fahrer/manifest.webmanifest">
 <link rel="icon" href="/fahrer/icon.svg?v=fahrer-design-20261229" type="image/svg+xml">
 <link rel="stylesheet" href="/fahrer/style.css?v=fahrer-ansichten-20261229-v8">
-<style>[hidden]{display:none!important}.view{animation:none}.order-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}.detail-list{display:grid;gap:.5rem}.detail-list div{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid #eee;padding:.4rem 0}.detail-list dt{color:#666}.detail-list dd{margin:0;font-weight:600;text-align:right}</style>
+<style>[hidden]{display:none!important}.order-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}.detail-list{display:grid;gap:.5rem}.detail-list div{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid #eee;padding:.4rem 0}.detail-list dt{color:#666}.detail-list dd{margin:0;font-weight:600;text-align:right}</style>
 </head>
 <body>
 <header><span class="brand-mark food-logo" aria-hidden="true">🍔</span><strong>Bringness</strong><span>Fahrer</span><button class="bell" id="bellBtn" type="button" aria-label="Benachrichtigungen und neue Lieferungen" hidden>🔔<span class="badge" id="bellCount">0</span></button></header>
 <main id="main">
 <p id="message" role="status" aria-live="polite"></p>
-
 <section class="auth-card view" id="activation" hidden>
 <h1>Passwort setzen</h1>
 <p>Setze dein Passwort. Danach bist du sofort angemeldet.</p>
@@ -27,7 +26,6 @@
 <button class="secondary" id="cancelLink" type="button">Zur Anmeldung</button>
 </form>
 </section>
-
 <section class="auth-card view" id="login">
 <h1>Fahrer-Anmeldung</h1>
 <p>Melde dich mit Betriebskennung, E-Mail und Passwort an. Keine Registrierung – Zugang nur per Einladung vom Betrieb.</p>
@@ -36,46 +34,31 @@
 <label>E-Mail-Adresse<input name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
 <label>Passwort<span class="password-field"><input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required><button class="toggle-password" type="button" data-target="password" aria-label="Passwort anzeigen" aria-pressed="false">👁</button></span></label>
 <button class="primary" type="submit">Anmelden</button>
-<button class="linklike" id="forgot" type="button">Passwort vergessen?</button>
+<button class="linklike" id="forgot" type="button">Passwort vergessen? Anmeldelink anfordern</button>
 </form>
 <p class="muted auth-note">Erste Anmeldung? Öffne den Link aus deiner Einladungs-E-Mail und setze dort dein Passwort. Keine Registrierung in der App.</p>
 </section>
-
-<section class="view" id="startView" hidden>
+<section class="view" id="dashboard" hidden>
 <section class="hero" aria-label="Fahrer-Funktionen"><p class="eyebrow">Deine Tour auf einen Blick</p><h2>Schnell zur Tür. Sicher zurück.</h2><div class="feature-grid"><article><span>🗺</span><strong>Karte</strong><small>Ziel direkt öffnen</small></article><article><span>🧭</span><strong>Route</strong><small>Navigation starten</small></article><article><span>📍</span><strong>Standort</strong><small>Position prüfen</small></article></div><div class="stats-row"><span>🛵 Touren <strong id="activeCount">0</strong></span><span>✅ Bezahlt <strong id="paidCount">0</strong></span><span>🕘 Verlauf <strong id="historyCount">0</strong></span></div></section>
 <h1>Meine Lieferungen</h1><p id="driverName"></p>
 <p>Bei bereits bezahlten Lieferungen kein Geld kassieren. Adresse, Bezahlt-Status, Karte und Route findest du bei jeder Lieferung.</p>
 <div id="startOrders"></div>
 <section class="card" id="installBox"><h2>Fahrer-App installieren</h2><p id="installHint" class="muted"></p><button class="primary" id="installApp" type="button">App installieren</button></section>
-<button class="secondary" id="refresh" type="button">🔄 Neu laden</button>
+<button class="secondary" id="refreshOrders" type="button">🔄 Aktualisieren</button>
 <button class="secondary" id="logout" type="button">Abmelden</button>
 </section>
-
-<section class="view" id="toursView" hidden>
-<h1>Touren</h1>
-<div id="orders"></div>
-</section>
-
-<section class="view" id="detailView" hidden>
-<button class="secondary" id="detailBack" type="button">← Zurück zu Touren</button>
-<div id="orderDetail"></div>
-</section>
-
-<section class="view" id="historyView" hidden>
-<section class="card history-card"><h2>🕘 Verlauf <span class="badge inline" id="historyBadge">0</span></h2><p class="muted" id="historyEmpty">Noch keine abgeschlossenen Lieferungen auf dem Server.</p><ul id="historyList"></ul></section>
-</section>
-
-<section class="view" id="locationView" hidden>
-<section class="card location-card" aria-labelledby="locationTitle"><h2 id="locationTitle">📍 Mein Standort &amp; Route</h2><p id="locationStatus" class="muted">Standort noch nicht geprüft. Tippe auf den Button – dann zeigen wir deine Position, speichern sie für den Betrieb und öffnen auf Wunsch die Karte.</p><div class="location-actions"><button class="primary" id="locateBtn" type="button">Standort ermitteln</button><a class="secondary map-link" id="locationMap" href="https://www.openstreetmap.org/" target="_blank" rel="noopener noreferrer">Karte öffnen</a></div><p class="muted" id="locationSaved"></p></section>
-</section>
+<section class="view" id="toursView" hidden><h1>Touren</h1><div id="orders"></div></section>
+<section class="view" id="detailView" hidden><button class="secondary" id="detailBack" type="button">← Zurück zu Touren</button><div id="orderDetail"></div></section>
+<section class="view" id="historyView" hidden><section class="card history-card"><h2>🕘 Verlauf <span class="badge inline" id="historyBadge">0</span></h2><p class="muted" id="historyEmpty">Noch keine abgeschlossenen Lieferungen auf dem Server.</p><ul id="historyList"></ul></section></section>
+<section class="view" id="locationView" hidden><section class="card location-card" aria-labelledby="locationTitle"><h2 id="locationTitle">📍 Mein Standort &amp; Route</h2><p id="locationStatus" class="muted">Standort noch nicht geprüft. Tippe auf den Button – dann zeigen wir deine Position, speichern sie für den Betrieb und öffnen auf Wunsch die Karte.</p><div class="location-actions"><button class="primary" id="locateBtn" type="button">Standort ermitteln</button><a class="secondary map-link" id="locationMap" href="https://www.openstreetmap.org/" target="_blank" rel="noopener noreferrer">Karte öffnen</a></div><p class="muted" id="locationSaved"></p></section></section>
 </main>
 <nav class="bottom-bar" id="bottomBar" aria-label="Fahrer-Navigation" hidden>
-<button type="button" data-view="startView" class="active"><span>🏠</span>Start</button>
+<button type="button" data-view="dashboard" class="active"><span>🏠</span>Start</button>
 <button type="button" data-view="toursView"><span>🛵</span>Touren<em id="navOrderCount">0</em></button>
 <button type="button" data-view="historyView"><span>🕘</span>Verlauf<em id="navHistoryCount">0</em></button>
 <button type="button" data-view="locationView"><span>📍</span>Standort</button>
 </nav>
-<script src="/fahrer/install.js?v=fahrer-passwort-20261228" defer></script>
+<script src="/fahrer/install.js?v=fahrer-ansichten-20261229-v8" defer></script>
 <script src="/fahrer/app.js?v=fahrer-ansichten-20261229-v8" defer></script>
 </body>
 </html>
