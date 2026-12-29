@@ -8,13 +8,13 @@ export async function resolveDeliveryAddress(address,postcode,{fetcher=globalThi
  try{
   const response=await fetcher('https://photon.komoot.io/api/?'+query,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(6000)});
   if(!response.ok)throw Error();data=await response.json();
- }catch{throw deliveryError(503,'Die Lieferadresse kann gerade nicht geprüft werden. Bitte später erneut versuchen.');}
+ }catch{throw Object.assign(deliveryError(503,'Die Lieferadresse kann gerade nicht geprüft werden. Bitte später erneut versuchen. Es wurde keine Zahlung gestartet.'),{code:'DELIVERY_ADDRESS_UNAVAILABLE'});}
  const matches=(data?.features??[]).filter(f=>{
   const p=f.properties??{},coordinates=f.geometry?.coordinates;
   return p.postcode===postcode&&normalized(p.countrycode)==='de'&&p.street&&p.housenumber&&
    normalized(p.street+' '+p.housenumber)===normalized(address.street)&&normalized(p.city??p.town??p.village)===normalized(address.city)&&
    Array.isArray(coordinates)&&coordinates.length>=2&&Number.isFinite(coordinates[0])&&Math.abs(coordinates[0])<=180&&Number.isFinite(coordinates[1])&&Math.abs(coordinates[1])<=90;
  });
- if(new Set(matches.map(m=>m.geometry.coordinates.slice(0,2).join(','))).size!==1)throw deliveryError(409,'Lieferadresse nicht eindeutig gefunden. Bitte Straße, Hausnummer, PLZ und Ort prüfen.');
+ if(new Set(matches.map(m=>m.geometry.coordinates.slice(0,2).join(','))).size!==1)throw Object.assign(deliveryError(409,'Lieferadresse nicht eindeutig gefunden. Bitte Straße, Hausnummer, PLZ und Ort prüfen.'),{code:'DELIVERY_ADDRESS_NOT_FOUND'});
  return {longitude:matches[0].geometry.coordinates[0],latitude:matches[0].geometry.coordinates[1]};
 }

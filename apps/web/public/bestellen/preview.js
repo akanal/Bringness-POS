@@ -117,7 +117,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     updateStorefrontAvailability(restaurant.openingStatus,restaurant.openingHoursToday);
     form.dataset.requireDeliveryAddress = String(needsAddress);
     if (needsAddress) form.querySelector('.search-row > button').textContent = 'Lieferadresse prüfen';
-    document.querySelector('.shop-checkout-note').textContent = needsAddress ? (category === 'mode' ? 'Du kannst Artikel sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.') : checkout.onlinePickup ? 'Online-Bestellung: Zahlung direkt über den Anbieter des Shops.' : checkout.basketPreview ? 'Online zahlen: BRG-PAY-01 – Online-Zahlung für diesen Betrieb noch nicht eingerichtet. Warenkorb-Vorschau; Zahlung vor Ort ist erst möglich, wenn der Betrieb Bestellungen annimmt.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
+    document.querySelector('.shop-checkout-note').textContent = needsAddress && checkout.onlinePickup ? 'Gib deine vollständige Lieferadresse ein. Der Lieferbereich wird vor der Zahlung geprüft.' : needsAddress ? (category === 'mode' ? 'Du kannst Artikel sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.') : checkout.onlinePickup ? 'Online-Bestellung: Zahlung direkt über den Anbieter des Shops.' : checkout.basketPreview ? 'Online zahlen: BRG-PAY-01 – Online-Zahlung für diesen Betrieb noch nicht eingerichtet. Warenkorb-Vorschau; Zahlung vor Ort ist erst möglich, wenn der Betrieb Bestellungen annimmt.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
     const pc=document.getElementById('shopBasketPostcode');if(pc){pc.value=postcode;pc.onchange=()=>{const v=pc.value.trim();if(v.length===5){const u=new URL(location.href);u.searchParams.set('postcode',v);location.href=u.toString();}else{pc.setCustomValidity('Bitte 5-stellige PLZ eingeben.');pc.reportValidity();}};}
     renderBasket();
     const cover = document.getElementById('storefrontCover');
@@ -1065,7 +1065,7 @@ function renderBasket() {
   const {restaurant, delivery} = selection;
   addressFields.hidden = !delivery || !(selection.mollieTestCheckout || selection.onlinePickup);
   addressFields.disabled = addressFields.hidden || Boolean(pendingOrder) || sending;
-  document.getElementById('deliveryAddressHint').textContent=selection.mollieTestCheckout?'Testzahlung – keine echte Abbuchung. Bitte vollständige Lieferadresse eingeben.':'Bitte Name, Straße mit Hausnummer und Ort eingeben.';
+  document.getElementById('deliveryAddressHint').textContent=selection.mollieTestCheckout?'Testzahlung – keine echte Abbuchung. Bitte vollständige Lieferadresse eingeben.':'Bitte Name, Straße mit Hausnummer und Ort eingeben. Die Lieferadresse wird vor der Zahlung geprüft.';
   document.getElementById('basketRestaurant').textContent = restaurant.name + (delivery ? ' · Lieferung' : ' · Abholung');
   let subtotal = 0;
   let deposit = 0;
@@ -1297,7 +1297,12 @@ finish.addEventListener('click', event => void finishOrder(event));
 async function finishOrder(event, reviewed = false) {
   if (!selection || !quantities.size || sending || (!pendingOrder && restaurantKey && orderingBlocked) || (!reviewed && (basket.hidden || finish.hidden || finish.disabled))) return;
   if (!customerSignedIn) { event.stopPropagation(); if(!reviewPage.hidden)closeOrderReview({focus:false}); openCustomerLogin(); return; }
-  if (!pendingOrder && selection.delivery && selection.restaurant.requiresDeliveryAddress && !(reviewed&&selection.onlinePickup)) {
+  // For an online order the server independently resolves the full postal address
+  // and enforces the radius before reserving a payment. Browser suggestions are
+  // optional, including when Photon is unavailable to the browser. Preserve the
+  // original address-picker flow for non-online shops and missing postcodes.
+  const manualOnlineAddress = selection.onlinePickup && /^\d{5}$/.test(selection.postcode);
+  if (!pendingOrder && selection.delivery && selection.restaurant.requiresDeliveryAddress && !manualOnlineAddress) {
     event.stopPropagation();
     const current = selection;
     sending = true;
@@ -1405,7 +1410,10 @@ async function finishOrder(event, reviewed = false) {
         link.onclick=event=>{event.preventDefault();location.assign(link.href);location.reload();};
         checkoutFeedback((result.error||'Eine offene Zahlung besteht bereits.')+' ',link);return;
       }
-      if (!retrying && [400,401,403,404,409,415,429].includes(response.status)) pendingOrder = null;
+      // These address errors are explicitly produced before a checkout intent is
+      // reserved; even a same-request retry may safely correct its address.
+      const addressRejectedBeforeReservation = (response.status===409 && result.errorCode==='BRG-ADRESSE-01') || (response.status===503 && result.errorCode==='BRG-ADRESSE-02');
+      if (addressRejectedBeforeReservation || (!retrying && [400,401,403,404,409,415,429].includes(response.status))) pendingOrder = null;
       if (response.status === 401 && (onlinePickup || selection.mollieTestCheckout)) {
         setCustomerSignedIn(false);
         if(!reviewPage.hidden)closeOrderReview({focus:false});openCustomerLogin();

@@ -10,6 +10,7 @@ import {migratePosDeliveryCatalog,handlePosDeliveryCatalog} from './pos-delivery
 import {migrateDeliveryCommission} from './delivery-commission.js';
 import {migrateDeliveryCommissionLedger} from './delivery-commission-ledger.js';
 import {migrateDeliveryCheckout} from './delivery-checkout-store.js';
+import {resolveDeliveryAddress} from './delivery-address-proof.js';
 import {createDeliveryCheckoutRuntime} from './delivery-checkout-http.js';
 import {createDeliveryOnlineRelease} from './delivery-online-release.js';
 import {quoteDeliveryCheckout,deliveryCheckoutInput} from './delivery-checkout-quote.js';
@@ -57,13 +58,13 @@ async function fixture(){
  const input={requestId:randomUUID(),restaurantId:restaurant,mode:'delivery',postcode:'10551',items:[{id:product,qty:2}],expectedTotalCents:2668,
   address:{recipient:'Käufer',street:'Stromstraße 56',city:'Berlin'},deliveryPoint:{latitude:0,longitude:0}};
  const binding={kind:'mollie-oauth',status:'verified',sellerCompanyId:company,connectionId:connection,merchantId:'org_fixture',profileId:'pfl_fixture'};
- let ready=true,status='open',createCount=0,lost=false,providerFailure=false,proofChange={};
+ let ready=true,status='open',createCount=0,lost=false,providerFailure=false,addressFailure=false,proofChange={};
  const connections={configured:true,livePaymentReadiness:async()=>({providerPaymentReadiness:ready?'provider_ready':'not_confirmed'}),loadConnection:async()=>binding};
  let runtime;
  async function proof(id){const order=await runtime.store.loadApprovedOrder(id,'read');return {paymentId:'tr_'+id.replaceAll('-',''),status,mode:order.mode,merchantId:'org_fixture',amountCents:order.amountCents,currency:'EUR',
   checkoutUrl:['open','pending','authorized'].includes(status)?'https://checkout.mollie.com/fixture':null,paidVerified:status==='paid',paidAt:'2026-12-15T12:00:00Z',...proofChange};}
  const adapter={createPayment:async id=>{createCount++;if(providerFailure)throw Object.assign(Error('LIVE_PROVIDER_UNCERTAIN'),{providerStatus:422,providerDetail:'fixture-private-provider-detail'});if(lost)throw Error('NETWORK_LOST');return proof(id);},readPayment:proof,recoverPayment:proof};
- runtime=createDeliveryCheckoutRuntime(pool,{connections,adapter,verifyAddress:async()=>({latitude:52.53,longitude:13.34})});
+ runtime=createDeliveryCheckoutRuntime(pool,{connections,adapter,verifyAddress:async(address,postcode)=>addressFailure?resolveDeliveryAddress(address,postcode,{fetcher:async()=>{throw Error('offline');}}):({latitude:52.53,longitude:13.34})});
  const release=createDeliveryOnlineRelease(pool,{connections,publicOrigin:'https://bringness.de'});
  async function call(path,{body,method=body?'POST':'GET',headers={},customer=true,handler=runtime.handle,form=false}={}){
   const req=Readable.from(body?[form?body:JSON.stringify(body)]:[]);Object.assign(req,{url:path,method,headers:{origin:'https://bringness.de',
@@ -77,7 +78,7 @@ async function fixture(){
  async function enable(mode='live'){return call(ownerUrl,{method:'PUT',body:{active:true,revision:0,confirm:true,mode},headers:{authorization:'Bearer owner-fixture','x-personnel-unlock':'release-pin'},handler:release});}
  async function wake(id){await pool.query('UPDATE delivery_checkout_intents SET next_check_at=clock_timestamp() WHERE id=$1',[id]);}
  return {pool,exec,cleanup,input,runtime,release,call,enable,wake,ownerUrl,settings,restaurant,product,second,company,binding,cookie,email,
-  changes:value=>{if('ready'in value)ready=value.ready;if('status'in value)status=value.status;if('lost'in value)lost=value.lost;if('providerFailure'in value)providerFailure=value.providerFailure;if('proof'in value)proofChange=value.proof;},creates:()=>createCount};
+  changes:value=>{if('ready'in value)ready=value.ready;if('status'in value)status=value.status;if('lost'in value)lost=value.lost;if('providerFailure'in value)providerFailure=value.providerFailure;if('addressFailure'in value)addressFailure=value.addressFailure;if('proof'in value)proofChange=value.proof;},creates:()=>createCount};
 }
 
 test('merchant activation is explicit, provider-gated, tenant-bound and revision checked',async()=>{
@@ -505,5 +506,19 @@ test('checkout rejects a changed payment mode before any Mollie request and keep
   const created=await f.call(path,{body:{...f.input,expectedPaymentMode:'test'}});
   assert.equal(created.status,200);assert.equal(created.data.paymentMode,'test');assert.equal(f.creates(),1);
   assert.equal((await f.runtime.store.loadApprovedOrder(created.data.intentId,'read')).category,'mode');
+ }finally{await f.cleanup();}
+});
+
+
+test('address service outage is explicit before reservation and may safely be retried',async()=>{
+ const f=await fixture();try{
+  assert.equal((await f.enable('test')).status,200);f.changes({addressFailure:true});
+  const path='/api/v1/delivery-portal/checkout';
+  const failed=await f.call(path,{body:{...f.input,expectedPaymentMode:'test'}});
+  assert.equal(failed.status,503);assert.equal(failed.data.errorCode,'BRG-ADRESSE-02');assert.equal(f.creates(),0);
+  assert.equal((await f.pool.query('SELECT count(*)::int n FROM delivery_checkout_intents')).rows[0].n,0);
+  f.changes({addressFailure:false});
+  const opened=await f.call(path,{body:{...f.input,expectedPaymentMode:'test'}});
+  assert.equal(opened.status,200);assert.equal(opened.data.paymentMode,'test');assert.equal(opened.data.status,'open');assert.equal(f.creates(),1);
  }finally{await f.cleanup();}
 });

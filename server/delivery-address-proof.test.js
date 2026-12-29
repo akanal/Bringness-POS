@@ -9,9 +9,9 @@ test('server geocoding requires an unambiguous German street, house, postcode an
  }});
  assert.deepEqual(result,{longitude:13.34,latitude:52.53});
  for(const change of [{postcode:'99999'},{housenumber:'55'},{countrycode:'FR'},{city:'Hamburg'}]){
-  await assert.rejects(resolveDeliveryAddress(address,'10551',{fetcher:async()=>Response.json({features:[{...feature,properties:{...feature.properties,...change}}]})}),error=>error.status===409);
+  await assert.rejects(resolveDeliveryAddress(address,'10551',{fetcher:async()=>Response.json({features:[{...feature,properties:{...feature.properties,...change}}]})}),error=>error.status===409&&error.code==='DELIVERY_ADDRESS_NOT_FOUND');
  }
  assert.deepEqual(await resolveDeliveryAddress(address,'10551',{fetcher:async()=>Response.json({features:[feature,feature]})}),{longitude:feature.geometry.coordinates[0],latitude:feature.geometry.coordinates[1]});
- await assert.rejects(resolveDeliveryAddress(address,'10551',{fetcher:async()=>Response.json({features:[feature,{...feature,geometry:{coordinates:[13.35,52.53]}}]})}),error=>error.status===409);
- await assert.rejects(resolveDeliveryAddress(address,'10551',{fetcher:async()=>{throw Error('offline');}}),error=>error.status===503);
+ await assert.rejects(resolveDeliveryAddress(address,'10551',{fetcher:async()=>Response.json({features:[feature,{...feature,geometry:{coordinates:[13.35,52.53]}}]})}),error=>error.status===409&&error.code==='DELIVERY_ADDRESS_NOT_FOUND');
+ await assert.rejects(resolveDeliveryAddress(address,'10551',{fetcher:async()=>{throw Error('offline');}}),error=>error.status===503&&error.code==='DELIVERY_ADDRESS_UNAVAILABLE');
 });
