@@ -17,7 +17,7 @@ function showView(id){
   document.querySelectorAll('.bottom-bar button').forEach(b=>{if(b.classList)b.classList.toggle('active',b.dataset.view===id||(id==='detailView'&&b.dataset.view==='toursView'));});
   const hash={dashboard:'#start',toursView:'#touren',historyView:'#verlauf',locationView:'#standort',detailView:'#detail'}[id];
   if(hash&&location.hash!==hash)history.replaceState(null,'',hash);
-  window.scrollTo(0,0);
+  if(window.scrollTo)window.scrollTo(0,0);
 }
 function showLogin(){signedIn=false;stopRefresh();closeQR();for(const v of views)setHidden(v,true);setHidden('activation',true);setHidden('login',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
 function showActivation(){signedIn=false;stopRefresh();for(const v of views)setHidden(v,true);setHidden('login',true);setHidden('activation',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
@@ -27,12 +27,12 @@ async function request(action,body){
   if(!response.ok)throw Object.assign(Error(data.error||'Fahrerzugang nicht verfügbar.'),{status:response.status,code:data.code});
   return data;
 }
-function parseLink(){const params=new URLSearchParams(location.hash.replace(/^#/,''));const token=params.get('activate')||params.get('login');return token?{token}:null;}
+function parseLink(){const params=new URLSearchParams(location.hash.replace(/^#/,''));const token=params.get('activate')||params.get('login');return token?{kind:params.has('activate')?'activate':'login',token}:null;}
 function clearLink(){link=null;history.replaceState(null,'',location.pathname+location.search);}
 const destinationText=d=>{if(Array.isArray(d))return d.filter(Boolean).join(', ');if(d&&typeof d==='object')return [d.recipient,d.street,[d.postcode,d.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');return '';};
 const stateLabel=s=>({assigned:'Zugewiesen',collected:'Abgeholt',delivered:'Zugestellt',open:'Offen'}[s]||s||'');
 const nextAction=o=>o.state==='assigned'?{label:'Abgeholt',action:'collected'}:o.state==='collected'?{label:'Zugestellt',action:'delivered'}:null;
-function el(tag,text,className){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(className)n.className=className;return n;}
+function el(tag,text,className){const n=document.createElement?document.createElement(tag):{append(){},replaceChildren(){}};if(text!=null)n.textContent=text;if(className)n.className=className;return n;}
 function mapActions(order){const destination=destinationText(order.destination);const box=el('div',null,'order-actions');if(!destination)return box;const encoded=encodeURIComponent(destination);const route=el('a','🧭 Route starten','map-link');route.href='https://www.google.com/maps/dir/?api=1&destination='+encoded+'&travelmode=driving';route.target='_blank';route.rel='noopener noreferrer';const map=el('a','🗺 Karte','secondary map-link');map.href='https://www.openstreetmap.org/search?query='+encoded;map.target='_blank';map.rel='noopener noreferrer';box.append(route,map);return box;}
 function orderCard(order,{detail=false}={}){
   const section=el('section',null,'card');
@@ -59,7 +59,7 @@ function render(){
   const start=$('startOrders');
   if(start){start.replaceChildren();if(!orders.length&&!collections.length)start.append(el('p','Noch keine Lieferungen zugewiesen.','muted'));for(const item of collections)start.append(collectionButton(item));for(const order of orders.slice(0,3))start.append(orderCard(order));}
   const list=$('orders');
-  if(list){list.replaceChildren();if(!orders.length&&!collections.length)list.append(el('p','Noch keine Lieferungen zugewiesen.','muted'));for(const item of collections)list.append(collectionButton(item));for(const order of orders)list.append(orderCard(order));}
+  if(list&&list.append){list.replaceChildren();if(!orders.length&&!collections.length)list.append(el('p','Noch keine Lieferungen zugewiesen.','muted'));for(const item of collections)list.append(collectionButton(item));for(const order of orders)list.append(orderCard(order));}
   const historyList=$('historyList');
   if(historyList){historyList.replaceChildren();setHidden('historyEmpty',currentHistory.length>0);for(const item of currentHistory){const li=el('li');const when=item.delivered_at?new Date(item.delivered_at).toLocaleString('de-DE'):'';li.append(el('strong','Bestellung '+item.number+' · Zugestellt'));li.append(el('div',[destinationText(item.destination),when,item.paid?'Bezahlt':'Zahlung offen'].filter(Boolean).join(' · ')));const b=el('button','Detail ansehen','secondary');b.type='button';b.onclick=()=>openDetail(item.id,true);li.append(b);historyList.append(li);}}
 }
