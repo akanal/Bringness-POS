@@ -1,4 +1,6 @@
 const MAP=new Map([
+["DELIVERY_ADDRESS_NOT_FOUND",["BRG-ADRESSE-01","Lieferadresse nicht eindeutig gefunden"]],
+["DELIVERY_ADDRESS_UNAVAILABLE",["BRG-ADRESSE-02","Lieferadresse kann derzeit nicht geprüft werden; keine Zahlung gestartet"]],
 ["ONLINE_CHECKOUT_NOT_RELEASED",["BRG-PAY-01","Online-Zahlung für diesen Betrieb noch nicht eingerichtet"]],
 ["LIVE_MERCHANT_CONNECTION_REQUIRED",["BRG-PAY-01","Online-Zahlung für diesen Betrieb noch nicht eingerichtet"]],
 ["LIVE_PROFILE_REQUIRED",["BRG-PAY-01","Online-Zahlung für diesen Betrieb noch nicht eingerichtet"]],

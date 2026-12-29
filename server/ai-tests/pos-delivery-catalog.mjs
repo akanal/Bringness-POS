@@ -856,14 +856,15 @@ for(const [category,online,mode] of [['essen',true,'test'],['mode',true,'live'],
  const rid=category==='essen'?testId:restaurantId;
  const {window:w}=new JSDOM(storefront('index.html'),{url:'https://bringness.de/bestellen/?category='+category+'&mode=delivery&postcode=10551&restaurant='+rid,runScripts:'outside-only'});
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
- const posts=[],shop={...delivery,id:rid,name:'Synthetic shop',onlineCheckout:online,onlinePaymentMode:mode,requiresDeliveryAddress:false,minimumCents:0,delivery:true,openingStatus:{isOpen:true}};
+ const posts=[],shop={...delivery,id:rid,name:'Synthetic shop',onlineCheckout:online,onlinePaymentMode:mode,requiresDeliveryAddress:online,minimumCents:0,delivery:!online,openingStatus:{isOpen:true}};
  const detail={firstName:'Test',lastName:'Kunde',postcode:'10551',street:'',city:'Berlin'};
  w.fetch=async(path,opt)=>{
   if(path===customerUrl+'profile')return {ok:true,json:async()=>({favorites:[],addresses:[],details:detail})};
   if(path===customerUrl+'session')return {ok:true,json:async()=>({signedIn:true})};
   if(path==='/api/v1/delivery-portal/checkout'){
    posts.push(JSON.parse(opt.body));
-   if(posts.length===1)return {ok:false,status:503,json:async()=>({errorCode:'BRG-PAY-03',error:'Antwort fehlt.'})};
+   if(posts.length===1)return {ok:false,status:503,json:async()=>({errorCode:'BRG-ADRESSE-02',error:'Adressprüfung vor Zahlung nicht verfügbar.'})};
+   if(posts.length===2)return {ok:false,status:503,json:async()=>({errorCode:'BRG-PAY-03',error:'Antwort fehlt.'})};
    return {ok:true,status:200,json:async()=>({intentId:restaurantId,status:'failed',paymentMode:mode})};
   }
   return {ok:true,json:async()=>({restaurants:[shop]})};
@@ -895,10 +896,14 @@ for(const [category,online,mode] of [['essen',true,'test'],['mode',true,'live'],
  $('deliveryRecipient').value='Test Kunde';$('deliveryStreet').value='Teststraße 1';$('deliveryCity').value='Berlin';
  $('orderReviewConfirm').click();await new Promise(r=>setTimeout(r,0));
  assert.equal(posts.length,1);assert.equal(posts[0].expectedPaymentMode,mode);
- assert.equal($('orderReview').hidden,false);assert.match($('orderReviewFeedback').textContent,/BRG-PAY-03/);
+ assert.equal($('orderReview').hidden,false);assert.match($('orderReviewFeedback').textContent,/BRG-ADRESSE-02/);
+ assert.equal($('orderReviewAddressEdit').disabled,false);
+ $('deliveryStreet').value='Teststraße 2';$('orderReviewConfirm').click();await new Promise(r=>setTimeout(r,0));
+ assert.equal(posts.length,2);assert.notEqual(posts[0].requestId,posts[1].requestId);assert.equal(posts[1].address.street,'Teststraße 2');
+ assert.match($('orderReviewFeedback').textContent,/BRG-PAY-03/);
  assert.equal($('orderReviewAddressEdit').disabled,true);assert.equal($('orderReviewPaymentEdit').disabled,true);
  $('orderReviewConfirm').click();await new Promise(r=>setTimeout(r,0));
- assert.equal(posts.length,2);assert.deepEqual(posts[0],posts[1]);
+ assert.equal(posts.length,3);assert.deepEqual(posts[1],posts[2]);
  assert.match($('orderReviewFeedback').textContent,/BRG-PAY-07/);
  assert.equal($('orderReviewAddressEdit').disabled,false);assert.equal($('orderReviewPaymentEdit').disabled,false);
  w.close();
