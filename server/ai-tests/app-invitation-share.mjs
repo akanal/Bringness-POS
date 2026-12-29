@@ -55,5 +55,16 @@ try{
  try{Object.assign(process.env,config);const queued=await request('/api/v1/waiters',{...waiter,email:'emailwaiter@example.test',delivery:'email'});assert.equal(queued.status,201);assert.equal(queued.data.invitationLink,undefined);}finally{for(const key of Object.keys(config)){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}}
  const emailed=await db.transaction(tx=>inviteDriver(tx,{...driver,email:'emaildriver@example.test',delivery:'email'}));assert.equal(emailed.mailStatus,'queued');assert.equal(emailed.invitationLink,undefined);
  assert.equal((await db.query('SELECT count(*)::int AS count FROM transactional_mail')).rows[0].count,2);
+ // App link email for existing accounts does not create another account or disclose tokens.
+ try{
+  Object.assign(process.env,config);
+  const existing={...waiter,delivery:'install'};
+  assert.equal((await request('/api/v1/waiters',existing)).status,200);
+  assert.equal((await request('/api/v1/waiters',existing)).status,200);
+  assert.equal((await request('/api/v1/waiters',{...existing,restaurantId:other})).status,404);
+  assert.equal((await request('/api/v1/waiters',existing,{token:otherToken})).status,403);
+  assert.equal((await db.query("SELECT count(*)::int AS count FROM transactional_mail WHERE starts_with(dedupe_key,'staff-install:')")).rows[0].count,1);
+  assert.equal((await db.query("SELECT count(*)::int AS count FROM users WHERE email=$1",[waiter.email])).rows[0].count,1);
+ }finally{for(const key of Object.keys(config)){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}}
  console.log('Isolated invitations: owner and PIN scope, no foreign tenant, manual one-use activation for waiter and driver, unchanged encrypted email queue. No actual mail sent.');
 }finally{await db.close();}

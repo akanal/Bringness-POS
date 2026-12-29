@@ -9,7 +9,7 @@
 <title>Bringness – Fahrer</title>
 <link rel="manifest" href="/fahrer/manifest.webmanifest">
 <link rel="icon" href="/fahrer/icon.svg?v=fahrer-design-20261229" type="image/svg+xml">
-<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-profil-dropdowns-20261229-v12">
+<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-dispatch-20261229-v13">
 <style>[hidden]{display:none!important}.order-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}.detail-list{display:grid;gap:.5rem}.detail-list div{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid #eee;padding:.4rem 0}.detail-list dt{color:#666}.detail-list dd{margin:0;font-weight:600;text-align:right}.brand-logo{width:40px;height:40px;border-radius:10px;object-fit:cover;display:block}.profile-dropdown>summary{cursor:pointer;font-weight:800;font-size:1.05rem;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:1rem}.profile-dropdown>summary::-webkit-details-marker{display:none}.profile-dropdown>summary::after{content:"▾";transition:transform .2s}.profile-dropdown[open]>summary::after{content:"–"}#driverHealthStatus{width:100%;padding:.7rem;border-radius:10px;margin-top:.35rem;font:inherit} </style>
 </head>
 <body>
@@ -117,9 +117,9 @@
 <button type="button" data-view="locationView"><span>📍</span>Standort</button>
 <button type="button" data-view="profileView"><span>👤</span>Profil</button>
 </nav>
-<script src="/fahrer/install.js?v=fahrer-profil-dropdowns-20261229-v12" defer></script>
-<script src="/fahrer/preferences.js?v=fahrer-profil-dropdowns-20261229-v12" defer></script>
-<script src="/fahrer/navigation.js?v=fahrer-profil-dropdowns-20261229-v12" defer></script>
-<script src="/fahrer/app.js?v=fahrer-profil-dropdowns-20261229-v12" defer></script>
+<script src="/fahrer/install.js?v=fahrer-dispatch-20261229-v13" defer></script>
+<script src="/fahrer/preferences.js?v=fahrer-dispatch-20261229-v13" defer></script>
+<script src="/fahrer/navigation.js?v=fahrer-dispatch-20261229-v13" defer></script>
+<script src="/fahrer/app.js?v=fahrer-dispatch-20261229-v13" defer></script>
 <script>(function(){var s=document.getElementById('driverHealthStatus'),h=document.getElementById('driverHealthStatusHint'),c=document.getElementById('profileConnectionStatus');function conn(){if(c)c.textContent=navigator.onLine?'Verbunden (online)':'Keine Verbindung (offline)';}window.addEventListener('online',conn);window.addEventListener('offline',conn);conn();if(!s)return;var labels={gesund:'Gesund – einsatzbereit.',krankschreibung:'Krankschreibung gespeichert.',urlaub:'Urlaub gespeichert.'};function show(){if(h)h.textContent=labels[s.value]||'';}try{var v=localStorage.getItem('bringnessFahrerHealthStatus');if(v&&labels[v])s.value=v;}catch(e){}show();s.addEventListener('change',function(){try{localStorage.setItem('bringnessFahrerHealthStatus',s.value);}catch(e){}show();});})();</script> </body>
 </html>

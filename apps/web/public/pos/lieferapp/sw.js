@@ -1,8 +1,8 @@
 self.addEventListener('push',event=>{
- let orderId='';
- try{orderId=event.data.json().orderId||'';}catch{}
+ let orderId='',test=false;
+ try{const data=event.data.json();orderId=data.orderId||'';test=data.title==='Neue Bringness-Testbestellung';}catch{}
  if(!/^[a-f0-9-]{36}$/i.test(orderId))return;
- event.waitUntil(self.registration.showNotification('Neue Bringness-Bestellung',{body:'Eine bezahlte Liefer- oder Abholbestellung ist eingegangen.',tag:'delivery-'+orderId,icon:'/service/bringness-icon-192.png',data:{url:'/pos/lieferapp/index.html?view=lieferungen'}}));
+ event.waitUntil(self.registration.showNotification(test?'Neue Bringness-Testbestellung':'Neue Bringness-Bestellung',{body:test?'Testbestellung bezahlt – keine Abbuchung.':'Eine bezahlte Liefer- oder Abholbestellung ist eingegangen.',tag:'delivery-'+orderId,icon:'/service/bringness-icon-192.png',data:{url:'/pos/lieferapp/index.html?view=lieferungen'}}));
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();

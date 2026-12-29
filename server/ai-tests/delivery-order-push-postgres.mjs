@@ -15,7 +15,7 @@ try{
  CREATE TABLE sessions(token_hash text PRIMARY KEY,user_id uuid REFERENCES users(id),expires_at timestamptz);
  CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid NOT NULL);
  CREATE TABLE orders(id uuid PRIMARY KEY,restaurant_id uuid REFERENCES restaurants(id),source text,status text,qr_ready_at timestamptz,pickup_collected_at timestamptz);
- CREATE TABLE delivery_checkout_intents(id uuid PRIMARY KEY,company_id uuid,restaurant_id uuid,pos_order_id uuid,state text);
+ CREATE TABLE delivery_checkout_intents(id uuid PRIMARY KEY,company_id uuid,restaurant_id uuid,pos_order_id uuid,state text,quote jsonb DEFAULT '{}'::jsonb);
  `);
  await migrateDeliveryOrderPush(pool);await migrateDeliveryOrderPush(pool);
  const a=randomUUID(),b=randomUUID(),r=randomUUID(),other=randomUUID(),owner=randomUUID(),outsider=randomUUID(),expired=randomUUID(),manager=randomUUID();

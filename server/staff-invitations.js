@@ -26,14 +26,15 @@ return async function handleStaffInvitations(req,res){
   if(!['owner','admin'].includes(actor.role))return reply(res,403,{error:'Keine Berechtigung'});
   const b=await input(req),name='Einladung ausstehend',email=String(b.email||'').trim().toLowerCase(),restaurantId=String(b.restaurantId||'');
   const delivery=b.delivery??'email';
-  if(!['email','share'].includes(delivery))return reply(res,400,{error:'Ungültiger Versandweg'});
-  if(delivery==='email'&&!configured())return reply(res,503,{error:'Einladungs-E-Mail ist noch nicht eingerichtet. Bitte SMTP für diesen Dienst konfigurieren.'});
+  if(!['email','share','install'].includes(delivery))return reply(res,400,{error:'Ungültiger Versandweg'});
+  if(delivery!=='share'&&!configured())return reply(res,503,{error:'Einladungs-E-Mail ist noch nicht eingerichtet. Bitte SMTP für diesen Dienst konfigurieren.'});
+  if(delivery==='install'&&!['https://bringness.de','https://bringness-pos.de'].includes(req.headers.origin))return reply(res,403,{error:'Ungültiger Ursprung'});
   if(delivery==='share'&&(actor.role!=='owner'||!['https://bringness.de','https://bringness-pos.de'].includes(req.headers.origin)))return reply(res,403,{error:'Keine Berechtigung für persönliche Freigabelinks'});
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^[a-f0-9-]{36}$/i.test(restaurantId))return reply(res,400,{error:'Betrieb und gültige E-Mail erforderlich'});
   const pin=String(crypto.randomInt(0,1000000)).padStart(6,'0'),token=crypto.randomBytes(32).toString('hex');
   const origin=(process.env.PUBLIC_BASE_URL||'https://bringness.de').replace(/\/$/,'');
   if(!origin.startsWith('https://'))return reply(res,503,{error:'Öffentliche HTTPS-Adresse fehlt'});
-  const port=Number(process.env.SMTP_PORT||587);if(delivery==='email'&&(!Number.isInteger(port)||port<1||port>65535))return reply(res,503,{error:'SMTP-Port ungültig'});
+  const port=Number(process.env.SMTP_PORT||587);if(delivery!=='share'&&(!Number.isInteger(port)||port<1||port>65535))return reply(res,503,{error:'SMTP-Port ungültig'});
   const c=await pool.connect();
   try{
     await c.query('BEGIN');
@@ -44,6 +45,21 @@ return async function handleStaffInvitations(req,res){
     }
     const r=await c.query("SELECT name FROM restaurants WHERE id=$1 AND company_id=$2 AND mode='restaurant'",[restaurantId,actor.company_id]);
     if(!r.rowCount){await c.query('ROLLBACK');return reply(res,404,{error:'Restaurant nicht gefunden'})}
+    if(delivery==='install'){
+      const existing=(await c.query(`SELECT u.id,u.status FROM users u JOIN employees e ON e.user_id=u.id
+       WHERE u.company_id=$1 AND lower(btrim(u.email))=$2 AND u.role='waiter' AND u.status IN ('active','pending')
+       AND e.restaurant_id=$3 AND e.active AND e.role='waiter' FOR UPDATE OF u,e`,[actor.company_id,email,restaurantId])).rows[0];
+      if(!existing){await c.query('ROLLBACK');return reply(res,404,{error:'Kein freigegebener oder eingeladener Servicezugang für diese E-Mail im Betrieb.'});}
+      const prefix='staff-install:'+existing.id+':';
+      const recent=(await c.query("SELECT 1 FROM transactional_mail WHERE (starts_with(dedupe_key,$1) OR dedupe_key=$2) AND (status IN ('pending','sending') OR created_at>now()-interval '1 minute')",[prefix,'staff:'+existing.id])).rows.length;
+      if(!recent){
+        if(existing.status==='pending'){
+          await c.query("INSERT INTO staff_invitations(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '48 hours')",[sha(token),existing.id]);
+          await enqueueMail(c,prefix+crypto.randomUUID(),email,{expiresAt:new Date(Date.now()+48*3600000).toISOString(),...accessMail('invitation',{restaurant:r.rows[0].name,link:origin+'/service/#activate='+token})});
+        }else await enqueueMail(c,prefix+crypto.randomUUID(),email,{subject:'Bringness – Service-App installieren',text:'Öffne den Link auf deinem Smartphone und installiere die Service-App über das Browsermenü. Melde dich mit deinem bestehenden Zugang an.\n\n'+origin+'/service/'});
+      }
+      await c.query('COMMIT');return reply(res,200,{mailStatus:'queued',message:'App-Link zum E-Mail-Versand gespeichert.'});
+    }
     const user=(await c.query("INSERT INTO users(company_id,email,password_hash,display_name,status,role,must_change_password) VALUES($1,$2,$3,$4,'pending','waiter',true) RETURNING id",[actor.company_id,email,await pass(pin),name])).rows[0];
     const employee=(await c.query("INSERT INTO employees(restaurant_id,display_name,role,active,user_id) VALUES($1,$2,'waiter',true,$3) RETURNING id,display_name,active",[restaurantId,name,user.id])).rows[0];
     await c.query("INSERT INTO staff_invitations(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '48 hours')",[sha(token),user.id]);

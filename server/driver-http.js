@@ -1,7 +1,8 @@
+import {createDriverOrderPush} from './driver-order-push.js';
 import {readJsonObject} from './http-body.js';
 import {BoundedLoginAttempts} from './auth-attempts.js';
 import {driverLoginInput,requestDriverLoginLink,loginDriver,redeemDriverLink,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
-import {collectionQR,assignCollection,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from './driver-dispatch.js';
+import {collectionQR,assignCollection,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder,claimDriverOrder} from './driver-dispatch.js';
 import {driverHistory,driverLocation,saveDriverLocation,driverSchedules} from './driver-views.js';
 import {createMailProbe} from './ai-mail-health.js';
 import {migrateDriverPasskeys,driverPasskeyStatus,driverPasskeyRegisterOptions,driverPasskeyRegisterVerify,driverPasskeyRevoke,driverPasskeyAuthOptions,driverPasskeyLogin} from './driver-passkey.js';
@@ -9,7 +10,7 @@ import {createHash} from 'node:crypto';
 const prefix='/api/v1/driver/',cookie='__Host-bringness-driver';
 const digest=x=>createHash('sha256').update(x).digest('hex');
 function readToken(req){return (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1);}
-export function createDriverHttp(pool,{enabled=false,origin='https://bringness.de',mailStatus=createMailProbe()}={}){
+export function createDriverHttp(pool,{enabled=false,origin='https://bringness.de',mailStatus=createMailProbe(),push=createDriverOrderPush(pool,{enabled})}={}){
  const attempts=new BoundedLoginAttempts({maxEntries:5000});
  const send=(res,status,body)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(body));return true;};
  function limit(key){const now=Date.now(),entry=attempts.get(key),count=entry?.until>now?entry.count:0;if(count>=10)throw Object.assign(Error('Bitte später erneut versuchen.'),{status:429});attempts.set(key,{count:count+1,until:entry?.until>now?entry.until:now+15*60000});}
@@ -21,6 +22,7 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
   try{
    if(req.method==='GET'&&action==='availability')return send(res,200,{enabled:true});
    if(req.method==='GET'&&action==='session'){const driver=await driverSession(pool,token);return driver?send(res,200,driver):send(res,401,{error:'Bitte anmelden.'});}
+   if(req.method==='GET'&&action==='push-config')return send(res,200,await transaction(db=>push.config(db,token)));
    if(req.method==='GET'&&action==='orders')return send(res,200,await transaction(db=>myDriverOrders(db,token)));
    if(req.method==='GET'&&action==='history')return send(res,200,{history:await transaction(db=>driverHistory(db,token))});
    if(req.method==='GET'&&action==='location')return send(res,200,{location:await transaction(db=>driverLocation(db,token))});
@@ -42,6 +44,8 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
    if(action==='qr')return send(res,200,await transaction(db=>collectionQR(db,token,body.id)));
    if(action==='collect')return send(res,200,await transaction(db=>assignCollection(db,{...body,ownerToken:/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1]})));
    if(action==='assign'||action==='overview'){const ownerToken=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1];return send(res,200,await transaction(db=>action==='assign'?assignDriver(db,{...body,ownerToken}):dispatchOverview(db,{...body,ownerToken})));}
+   if(action==='push-subscribe')return send(res,200,await transaction(db=>push.subscribe(db,token,body.subscription)));
+   if(action==='claim')return send(res,200,await transaction(db=>claimDriverOrder(db,{orderId:body.orderId,sessionToken:token})));
    if(action==='advance')return send(res,200,await transaction(db=>advanceDriverOrder(db,{...body,sessionToken:token})));
    if(action==='invite'||action==='revoke'){
     const ownerToken=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1];
