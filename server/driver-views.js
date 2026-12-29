@@ -1,0 +1,83 @@
+import { driverSession } from "./driver-access.js";
+
+// Echte Daten für die Fahrer-Ansichten Verlauf und Standort.
+// Der Verlauf kommt aus den zugestellten Zuweisungen in der Datenbank
+// (kein localStorage), der Standort wird serverseitig je Fahrer gespeichert.
+
+export function parseDriverLocation(body) {
+  const latitude = Number(body?.latitude);
+  const longitude = Number(body?.longitude);
+  const accuracy = body?.accuracy == null ? null : Number(body.accuracy);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return null;
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
+  if (accuracy != null && (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100000)) return null;
+  return { latitude, longitude, accuracy };
+}
+
+async function ensureDriverLocations(db) {
+  await db.query(`CREATE TABLE IF NOT EXISTS driver_locations (
+    driver_id text PRIMARY KEY REFERENCES driver_accounts(id) ON DELETE CASCADE,
+    restaurant_id text NOT NULL,
+    latitude double precision NOT NULL,
+    longitude double precision NOT NULL,
+    accuracy double precision,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`);
+}
+
+export async function driverHistory(db, token, limit = 50) {
+  const driver = await driverSession(db, token);
+  const capped = Math.min(100, Math.max(1, Number(limit) || 50));
+  const result = await db.query(
+    `SELECT a.order_id AS id, o.number, a.state, a.updated_at AS delivered_at,
+       (o.payment_status = 'paid') AS paid,
+       jsonb_build_object(
+         'recipient', o.quote->'address'->>'recipient',
+         'street', o.quote->'address'->>'street',
+         'postcode', o.quote->'address'->>'postcode',
+         'city', o.quote->'address'->>'city'
+       ) AS destination
+     FROM driver_assignments a
+     JOIN orders o ON o.id = a.order_id AND o.restaurant_id = a.restaurant_id
+     WHERE a.driver_id = $1 AND a.restaurant_id = $2 AND a.state = 'delivered'
+     ORDER BY a.updated_at DESC
+     LIMIT $3`,
+    [driver.id, driver.restaurant_id, capped],
+  );
+  return result.rows;
+}
+
+export async function saveDriverLocation(db, token, body) {
+  const location = parseDriverLocation(body);
+  if (!location) {
+    const error = new Error("Ungültiger Standort.");
+    error.status = 400;
+    throw error;
+  }
+  const driver = await driverSession(db, token);
+  await ensureDriverLocations(db);
+  const result = await db.query(
+    `INSERT INTO driver_locations (driver_id, restaurant_id, latitude, longitude, accuracy, updated_at)
+     VALUES ($1, $2, $3, $4, $5, now())
+     ON CONFLICT (driver_id) DO UPDATE SET
+       restaurant_id = EXCLUDED.restaurant_id,
+       latitude = EXCLUDED.latitude,
+       longitude = EXCLUDED.longitude,
+       accuracy = EXCLUDED.accuracy,
+       updated_at = now()
+     RETURNING latitude, longitude, accuracy, updated_at`,
+    [driver.id, driver.restaurant_id, location.latitude, location.longitude, location.accuracy],
+  );
+  return result.rows[0];
+}
+
+export async function driverLocation(db, token) {
+  const driver = await driverSession(db, token);
+  await ensureDriverLocations(db);
+  const result = await db.query(
+    `SELECT latitude, longitude, accuracy, updated_at FROM driver_locations
+     WHERE driver_id = $1 AND restaurant_id = $2`,
+    [driver.id, driver.restaurant_id],
+  );
+  return result.rows[0] || null;
+}

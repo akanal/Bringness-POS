@@ -30,7 +30,7 @@ test('login offers business, email and mandatory password plus discreet forgot b
  const html=source(dir+'index.html');assert.match(html,/autocomplete="current-password"/);assert.match(html,/autocomplete="new-password"/);
  assert.deepEqual([...html.matchAll(/<input[^>]*name="([^"]+)"/g)].map(m=>m[1]),['newPassword','restaurantId','email','password']);
  assert.doesNotMatch(html,/refreshOrders|>Aktualisieren</);
- assert.match(html,/app\.js\?v=fahrer-auto-refresh-20261229/);assert.match(source(dir+'sw.js'),/bringness-fahrer-v7/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-auto-refresh-20261229/);
+ assert.match(html,/app\.js\?v=fahrer-ansichten-20261229-v8/);assert.match(source(dir+'sw.js'),/bringness-fahrer-ansichten-20261229-v8/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-ansichten-20261229-v8/);
  assert.match(html,/Passwort vergessen/);assert.doesNotMatch(html,/Anmeldelink anfordern|ohne Passwort/);
  const manifest=JSON.parse(source(dir+'manifest.webmanifest'));assert.match(manifest.icons[0].src,/icon.svg\?v=/);assert.equal(manifest.start_url,'/fahrer/');assert.match(source(dir+'icon.svg'),/#174b35/);
 });
