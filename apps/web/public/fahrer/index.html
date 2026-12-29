@@ -9,7 +9,7 @@
 <title>Bringness – Fahrer</title>
 <link rel="manifest" href="/fahrer/manifest.webmanifest">
 <link rel="icon" href="/fahrer/icon.svg?v=fahrer-design-20261229" type="image/svg+xml">
-<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-glocke-dienstplan-20261229-v10">
+<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-navigation-passkey-20261229-v11">
 <style>[hidden]{display:none!important}.order-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}.detail-list{display:grid;gap:.5rem}.detail-list div{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid #eee;padding:.4rem 0}.detail-list dt{color:#666}.detail-list dd{margin:0;font-weight:600;text-align:right}</style>
 </head>
 <body>
@@ -34,6 +34,7 @@
 <label>E-Mail-Adresse<input name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
 <label>Passwort<span class="password-field"><input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required><button class="toggle-password" type="button" data-target="password" aria-label="Passwort anzeigen" aria-pressed="false">👁</button></span></label>
 <button class="primary" type="submit">Anmelden</button>
+<button class="secondary" id="passkeyLogin" type="button">Mit Fingerabdruck/Gesicht anmelden</button>
 <button class="linklike" id="forgot" type="button">Passwort vergessen?</button>
 </form>
 <p class="muted auth-note">Erste Anmeldung? Öffne den Link aus deiner Einladungs-E-Mail und setze dort dein Passwort. Keine Registrierung in der App.</p>
@@ -49,6 +50,24 @@
 </section>
 <section class="view" id="toursView" hidden><h1>Touren</h1><div id="orders"></div></section>
 <section class="view" id="detailView" hidden><button class="secondary" id="detailBack" type="button">← Zurück zu Touren</button><div id="orderDetail"></div></section>
+<section class="view" id="navigationView" hidden>
+<section class="card navigation-card" aria-labelledby="navigationTitle">
+<button class="secondary" id="navigationBack" type="button">← Zurück zur Tour</button>
+<h1 id="navigationTitle">Navigation zum Ziel</h1>
+<p class="muted" id="navigationTarget"></p>
+<div class="maneuver-panel"><span id="navigationArrow" aria-hidden="true">↑</span><div><strong id="navigationInstruction">Route wird berechnet …</strong><p id="navigationDistance" class="muted"></p></div></div>
+<div class="navigation-meta"><div><span>Reststrecke</span><strong id="navigationRemaining">–</strong></div><div><span>Ankunft</span><strong id="navigationEta">–</strong></div></div>
+<iframe id="navigationMap" class="navigation-map" title="Karte zum Ziel" loading="lazy" referrerpolicy="no-referrer"></iframe>
+<p id="navigationStatus" class="muted" role="status" aria-live="polite">GPS wird vorbereitet …</p>
+<div class="navigation-actions">
+<button class="secondary" id="navigationSpeechToggle" type="button" aria-pressed="true">Sprachansage an</button>
+<button class="secondary" id="navigationRecenter" type="button">Neu zentrieren</button>
+<button class="secondary" id="navigationFallback" type="button">In Karten-App öffnen</button>
+<button class="secondary" id="navigationStop" type="button">Navigation beenden</button>
+<button class="primary" id="navigationArrived" type="button" hidden>Ziel erreicht bestätigen</button>
+</div>
+</section>
+</section>
 <section class="view" id="historyView" hidden><section class="card history-card"><h2>🕘 Verlauf <span class="badge inline" id="historyBadge">0</span></h2><p class="muted" id="historyEmpty">Noch keine abgeschlossenen Lieferungen auf dem Server.</p><ul id="historyList"></ul></section></section>
 <section class="view" id="profileView" hidden>
 <h1>Mein Profil</h1>
@@ -58,6 +77,10 @@
 <p id="pushStatus" class="muted">Benachrichtigungsstatus wird geprüft …</p>
 <button class="secondary" id="profileNotificationTest" type="button">Benachrichtigung prüfen</button>
 <button class="secondary" id="profileInstallApp" type="button">Fahrer-App installieren</button>
+<h3>Fingerabdruck/Gesicht</h3>
+<p id="passkeyStatus" class="muted">Geräteanmeldung wird geprüft …</p>
+<button class="secondary" id="setupPasskey" type="button">Dieses Gerät als Passkey einrichten</button>
+<div id="passkeyDevices" class="passkey-devices"></div>
 </section>
 <section class="card" aria-labelledby="scheduleTitle">
 <h2 id="scheduleTitle">Dienstplan</h2>
@@ -77,9 +100,11 @@
 <button class="secondary" id="previewTourTone" type="button">Tour-Ton anhören</button>
 <label class="setting-toggle"><input id="driverSoundEnabled" type="checkbox"> Auftragston einschalten</label>
 <label class="setting-toggle"><input id="driverSpeechEnabled" type="checkbox"> Deutsche Sprachansage einschalten</label>
+<label class="setting-toggle"><input id="navigationSpeechEnabled" type="checkbox"> Sprachansage für Navigation einschalten</label>
 <label for="driverVolume">Lautstärke <output id="driverVolumeLabel">80%</output>
 <input id="driverVolume" type="range" min="0" max="100" step="1" value="80"></label>
 <button class="secondary" id="previewSpeech" type="button">Sprachansage anhören</button>
+<button class="secondary" id="previewNavigationSpeech" type="button">Navigationsansage anhören</button>
 <p class="muted" id="signalFeedback" role="status" aria-live="polite">Bei neuen Aufträgen wird nur die Auftragsnummer angesagt – keine Adresse oder Kundendaten.</p>
 </section>
 </section>
@@ -92,8 +117,9 @@
 <button type="button" data-view="locationView"><span>📍</span>Standort</button>
 <button type="button" data-view="profileView"><span>👤</span>Profil</button>
 </nav>
-<script src="/fahrer/install.js?v=fahrer-glocke-dienstplan-20261229-v10" defer></script>
-<script src="/fahrer/preferences.js?v=fahrer-glocke-dienstplan-20261229-v10" defer></script>
-<script src="/fahrer/app.js?v=fahrer-glocke-dienstplan-20261229-v10" defer></script>
+<script src="/fahrer/install.js?v=fahrer-navigation-passkey-20261229-v11" defer></script>
+<script src="/fahrer/preferences.js?v=fahrer-navigation-passkey-20261229-v11" defer></script>
+<script src="/fahrer/navigation.js?v=fahrer-navigation-passkey-20261229-v11" defer></script>
+<script src="/fahrer/app.js?v=fahrer-navigation-passkey-20261229-v11" defer></script>
 </body>
 </html>

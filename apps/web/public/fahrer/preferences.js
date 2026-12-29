@@ -7,7 +7,7 @@ const tones={
   gong:[{frequency:392,duration:.8,delay:0}],
   beep:[{frequency:988,duration:.12,delay:0},{frequency:1318,duration:.12,delay:.18}]
 };
-const defaults={tone:'bell',tourTone:'ring',soundEnabled:true,speechEnabled:false,volume:80};
+const defaults={tone:'bell',tourTone:'ring',soundEnabled:true,speechEnabled:false,navigationSpeechEnabled:true,volume:80};
 const driverPart=id=>encodeURIComponent(String(id||'device'));
 function key(kind,id){return 'bringness-driver-'+kind+'-v1:'+driverPart(id);}
 function read(key,fallback){
@@ -31,6 +31,7 @@ function readSettings(driverId){
     tourTone:Object.hasOwn(tones,saved?.tourTone)?saved.tourTone:defaults.tourTone,
     soundEnabled:typeof saved?.soundEnabled==='boolean'?saved.soundEnabled:defaults.soundEnabled,
     speechEnabled:typeof saved?.speechEnabled==='boolean'?saved.speechEnabled:defaults.speechEnabled,
+    navigationSpeechEnabled:typeof saved?.navigationSpeechEnabled==='boolean'?saved.navigationSpeechEnabled:defaults.navigationSpeechEnabled,
     volume:Number.isFinite(volume)?Math.max(0,Math.min(100,volume)):defaults.volume
   };
 }
@@ -40,6 +41,7 @@ function saveSettings(driverId,settings){
     tourTone:Object.hasOwn(tones,settings?.tourTone)?settings.tourTone:defaults.tourTone,
     soundEnabled:settings?.soundEnabled===true,
     speechEnabled:settings?.speechEnabled===true,
+    navigationSpeechEnabled:typeof settings?.navigationSpeechEnabled==='boolean'?settings.navigationSpeechEnabled:defaults.navigationSpeechEnabled,
     volume:Number.isFinite(Number(settings?.volume))?Math.max(0,Math.min(100,Number(settings?.volume))):defaults.volume
   };
   write(key('settings',driverId),next);

@@ -23,8 +23,8 @@ test('Fahrer-Einstellungen bleiben je Fahrer nach Neuladen getrennt',()=>{
   first.saveSettings('driver-a',{tone:'gong',soundEnabled:false,speechEnabled:true});
   first.saveSettings('driver-b',{tone:'beep',soundEnabled:true,speechEnabled:false});
   const reloaded=createPreferences(storage);
-  assert.deepEqual({...reloaded.readSettings('driver-a')},{tone:'gong',tourTone:'ring',soundEnabled:false,speechEnabled:true,volume:80});
-  assert.deepEqual({...reloaded.readSettings('driver-b')},{tone:'beep',tourTone:'ring',soundEnabled:true,speechEnabled:false,volume:80});
+  assert.deepEqual({...reloaded.readSettings('driver-a')},{tone:'gong',tourTone:'ring',soundEnabled:false,speechEnabled:true,navigationSpeechEnabled:true,volume:80});
+  assert.deepEqual({...reloaded.readSettings('driver-b')},{tone:'beep',tourTone:'ring',soundEnabled:true,speechEnabled:false,navigationSpeechEnabled:true,volume:80});
   assert.equal(reloaded.readSettings('driver-c').tone,'bell');
 });
 
