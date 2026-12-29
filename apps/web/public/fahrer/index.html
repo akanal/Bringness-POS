@@ -9,11 +9,11 @@
 <title>Bringness – Fahrer</title>
 <link rel="manifest" href="/fahrer/manifest.webmanifest">
 <link rel="icon" href="/fahrer/icon.svg?v=fahrer-design-20261229" type="image/svg+xml">
-<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-navigation-passkey-20261229-v11">
-<style>[hidden]{display:none!important}.order-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}.detail-list{display:grid;gap:.5rem}.detail-list div{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid #eee;padding:.4rem 0}.detail-list dt{color:#666}.detail-list dd{margin:0;font-weight:600;text-align:right}</style>
+<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-profil-dropdowns-20261229-v12">
+<style>[hidden]{display:none!important}.order-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}.detail-list{display:grid;gap:.5rem}.detail-list div{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid #eee;padding:.4rem 0}.detail-list dt{color:#666}.detail-list dd{margin:0;font-weight:600;text-align:right}.brand-logo{width:40px;height:40px;border-radius:10px;object-fit:cover;display:block}.profile-dropdown>summary{cursor:pointer;font-weight:800;font-size:1.05rem;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:1rem}.profile-dropdown>summary::-webkit-details-marker{display:none}.profile-dropdown>summary::after{content:"▾";transition:transform .2s}.profile-dropdown[open]>summary::after{transform:rotate(180deg)}#driverHealthStatus{width:100%;padding:.7rem;border-radius:10px;margin-top:.35rem;font:inherit} </style>
 </head>
 <body>
-<header><span class="brand-mark food-logo" aria-hidden="true">🍔</span><strong>Bringness</strong><span>Fahrer</span><button class="bell" id="bellBtn" type="button" aria-label="Signale und neue Lieferungen" hidden>🔔<span class="badge" id="bellCount">0</span></button></header>
+<header><img class="brand-mark brand-logo" src="/fahrer/icon.svg?v=fahrer-design-20261229" alt="Bringness Logo" width="40" height="40"><strong>Bringness</strong><span>Fahrer</span><button class="bell" id="bellBtn" type="button" aria-label="Signale und neue Lieferungen" hidden>🔔<span class="badge" id="bellCount">0</span></button></header>
 <main id="main">
 <p id="message" role="status" aria-live="polite"></p>
 <section class="auth-card view" id="activation" hidden>
@@ -71,9 +71,9 @@
 <section class="view" id="historyView" hidden><section class="card history-card"><h2>🕘 Verlauf <span class="badge inline" id="historyBadge">0</span></h2><p class="muted" id="historyEmpty">Noch keine abgeschlossenen Lieferungen auf dem Server.</p><ul id="historyList"></ul></section></section>
 <section class="view" id="profileView" hidden>
 <h1>Mein Profil</h1>
-<section class="card profile-identity"><div class="profile-avatar" aria-hidden="true">🚚</div><div><strong id="profileDriverName"></strong><p class="muted" id="profileRating">Noch keine Rückmeldungen.</p></div></section>
-<section class="card" aria-labelledby="appSettingsTitle">
-<h2 id="appSettingsTitle">App-Einstellungen</h2>
+<section class="card profile-identity"><div><strong id="profileDriverName"></strong><p class="muted" id="profileRating">Noch keine Rückmeldungen.</p></div></section> <details class="card profile-dropdown"><summary><span>Verbindung</span></summary><p class="muted" id="profileConnectionStatus" role="status">Verbindung wird geprüft …</p></details> <details class="card profile-dropdown" open><summary><span>Gesundheit &amp; Abwesenheit</span></summary><label for="driverHealthStatus">Status</label><select id="driverHealthStatus"><option value="gesund">Gesund</option><option value="krankschreibung">Krankschreibung</option><option value="urlaub">Urlaub</option></select><p class="muted" id="driverHealthStatusHint" role="status"></p></details>
+<details class="card profile-dropdown"><summary><span id="appSettingsTitle">App-Einstellungen</span></summary>
+
 <p id="pushStatus" class="muted">Benachrichtigungsstatus wird geprüft …</p>
 <button class="secondary" id="profileNotificationTest" type="button">Benachrichtigung prüfen</button>
 <button class="secondary" id="profileInstallApp" type="button">Fahrer-App installieren</button>
@@ -81,12 +81,12 @@
 <p id="passkeyStatus" class="muted">Geräteanmeldung wird geprüft …</p>
 <button class="secondary" id="setupPasskey" type="button">Dieses Gerät als Passkey einrichten</button>
 <div id="passkeyDevices" class="passkey-devices"></div>
-</section>
-<section class="card" aria-labelledby="scheduleTitle">
-<h2 id="scheduleTitle">Dienstplan</h2>
+</details>
+<details class="card profile-dropdown"><summary><span id="scheduleTitle">Dienste</span></summary>
+
 <p class="muted" id="scheduleStatus">Dienstplan wird geladen …</p>
 <div id="driverSchedule" class="schedule-list"></div>
-</section>
+</details>
 </section>
 <section class="view" id="signalView" hidden>
 <section class="card signal-panel" aria-labelledby="signalTitle">
@@ -117,9 +117,9 @@
 <button type="button" data-view="locationView"><span>📍</span>Standort</button>
 <button type="button" data-view="profileView"><span>👤</span>Profil</button>
 </nav>
-<script src="/fahrer/install.js?v=fahrer-navigation-passkey-20261229-v11" defer></script>
-<script src="/fahrer/preferences.js?v=fahrer-navigation-passkey-20261229-v11" defer></script>
-<script src="/fahrer/navigation.js?v=fahrer-navigation-passkey-20261229-v11" defer></script>
-<script src="/fahrer/app.js?v=fahrer-navigation-passkey-20261229-v11" defer></script>
-</body>
+<script src="/fahrer/install.js?v=fahrer-profil-dropdowns-20261229-v12" defer></script>
+<script src="/fahrer/preferences.js?v=fahrer-profil-dropdowns-20261229-v12" defer></script>
+<script src="/fahrer/navigation.js?v=fahrer-profil-dropdowns-20261229-v12" defer></script>
+<script src="/fahrer/app.js?v=fahrer-profil-dropdowns-20261229-v12" defer></script>
+<script>(function(){var s=document.getElementById('driverHealthStatus'),h=document.getElementById('driverHealthStatusHint'),c=document.getElementById('profileConnectionStatus');function conn(){if(c)c.textContent=navigator.onLine?'Verbunden (online)':'Keine Verbindung (offline)';}window.addEventListener('online',conn);window.addEventListener('offline',conn);conn();if(!s)return;var labels={gesund:'Gesund – einsatzbereit.',krankschreibung:'Krankschreibung gespeichert.',urlaub:'Urlaub gespeichert.'};function show(){if(h)h.textContent=labels[s.value]||'';}try{var v=localStorage.getItem('bringnessFahrerHealthStatus');if(v&&labels[v])s.value=v;}catch(e){}show();s.addEventListener('change',function(){try{localStorage.setItem('bringnessFahrerHealthStatus',s.value);}catch(e){}show();});})();</script> </body>
 </html>
