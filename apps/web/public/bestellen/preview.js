@@ -533,6 +533,21 @@ async function fetchCustomerProfile(generation) {
   if (generation !== customerGeneration) throw Error('Die Anmeldung hat sich geändert. Bitte versuche es erneut.');
   if (!Array.isArray(profile.favorites)) throw Error('Kundenkonto derzeit nicht verfügbar.');
   setCustomerSignedIn(true);
+  // Older versions saved coordinates without an address label. Keep a known
+  // saved alternative when it is uniquely identifiable; otherwise treat the
+  // unlabeled point as a stale browsing hint, not an address that forces the
+  // signed-in customer to enter their own main address again.
+  if(completeMainAddress(profile.details)){
+    try{
+      const point=JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
+      if(point?.postcode===profile.details.postcode && !point.label){
+        const known=(profile.addresses??[]).filter(a=>a.postcode===point.postcode && a.latitude===point.latitude && a.longitude===point.longitude);
+        if(!point.fromMainAddress && known.length===1 && known[0].label)
+          sessionStorage.setItem('bringness-delivery-point',JSON.stringify({...point,label:known[0].label,accountAddress:true}));
+        else sessionStorage.removeItem('bringness-delivery-point');
+      }
+    }catch{}
+  }
   applyCustomerCheckoutDetails(profile.details);
   renderSavedLocations(profile);
   applyCustomerFavorites(profile.favorites);
@@ -1315,6 +1330,7 @@ function reviewFingerprint() {
 }
 function closeOrderReview({navigate=true,focus=true}={}) {
   resetReviewAddress();
+  if(restaurantKey && selection)updateBasketAddress(selection.delivery,selection.postcode);
   reviewPage.hidden=true;
   document.body.classList.remove('order-review-active');
   if(navigate && location.hash===reviewHash) history.replaceState(null,'',location.pathname+location.search);
@@ -1676,7 +1692,7 @@ async function verifyMainDeliveryAddress(restaurant,postcode) {
     const coordinates = verified.mainAddressPoint ?? point;
     if (!Number.isFinite(coordinates.latitude) || !Number.isFinite(coordinates.longitude)) return;
     sessionStorage.setItem('bringness-delivery-point',JSON.stringify({postcode,latitude:coordinates.latitude,
-      longitude:coordinates.longitude,fromMainAddress:true}));
+      longitude:coordinates.longitude,label:point.label,fromMainAddress:true}));
     document.getElementById('addressSearch').value = point.label;
   }
   return verified;
@@ -1685,7 +1701,8 @@ async function verifyMainDeliveryAddress(restaurant,postcode) {
 function savedDeliveryPoint(postcode) {
   try {
     const point = JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
-    if (point?.postcode === postcode && Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
+    if (point?.postcode === postcode && Number.isFinite(point.latitude) && Number.isFinite(point.longitude) &&
+      (!point.fromMainAddress || (customerSignedIn && point.label && point.label===customerMainAddress))) {
       return {latitude:point.latitude,longitude:point.longitude};
     }
   } catch {}

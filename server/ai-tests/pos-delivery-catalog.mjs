@@ -913,11 +913,11 @@ console.log('Marketplace review: visible editable address, actual payment mode, 
 // A signed-in customer with a complete main address can enter a direct shop
 // link without a postcode, reuse a pre-existing basket, and confirm using the
 // stored details without client-side geocoding or any repeated input.
-for(const scenario of ['primary','explicit-postcode','alternative','timeout']){
+for(const scenario of ['primary','legacy','explicit-postcode','alternative','timeout']){
  const rid=testId,shop={...delivery,id:rid,name:'Synthetic shop',onlineCheckout:true,onlinePaymentMode:'test',
   requiresDeliveryAddress:true,minimumCents:0,delivery:false,openingStatus:{isOpen:true}};
  const detail={firstName:'Test',lastName:'Kunde',postcode:'10551',street:'Teststr. 1',city:'Berlin'};
- const postcode=scenario==='explicit-postcode'?'10115':scenario==='alternative'?'10551':'';
+ const postcode=scenario==='explicit-postcode'?'10115':['alternative','legacy'].includes(scenario)?'10551':'';
  const {window:w}=new JSDOM(storefront('index.html'),{url:'https://bringness.de/bestellen/?mode=delivery&postcode='+postcode+'&restaurant='+rid,runScripts:'outside-only'});
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
  const timer=w.setTimeout.bind(w);
@@ -925,6 +925,7 @@ for(const scenario of ['primary','explicit-postcode','alternative','timeout']){
  const posts=[],queries=[];
  let stalled=scenario==='timeout';
  if(scenario==='primary')w.sessionStorage.setItem('bringness-shop-basket:'+rid+':delivery:',JSON.stringify([{id:shop.menu[0].id,qty:2}]));
+ if(scenario==='legacy')w.sessionStorage.setItem('bringness-delivery-point',JSON.stringify({postcode:'10551',latitude:52.53,longitude:13.34}));
  if(scenario==='alternative')w.sessionStorage.setItem('bringness-delivery-point',JSON.stringify({postcode:'10551',label:'Andere Straße 9, 10551 Berlin',latitude:52.53,longitude:13.34,accountAddress:true}));
  w.fetch=async(path,opt)=>{
   if(path===customerUrl+'profile')return {ok:true,json:async()=>({favorites:[],addresses:[],details:detail})};
