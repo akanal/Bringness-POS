@@ -36,3 +36,29 @@ header strong{color:#174b35;font:700 24px system-ui}
 @media(max-width:480px){main{width:calc(100% - 28px);padding:10px 0 28px}.auth-card{padding:20px}}
 
 .linklike{background:none;border:0;color:#5b6b60;text-decoration:underline;font-size:14px;padding:6px;cursor:pointer;justify-self:center}
+
+/* Fahrer-Design wie früher: warm, klar, mit Karte/Route/Standort */
+body{background:radial-gradient(circle at top left,#ffedd5,transparent 38%),linear-gradient(160deg,#fff7ed,#ecfdf5 58%,#f8fafc);color:#1f2937;min-height:100vh}
+header{background:rgba(255,255,255,.86);backdrop-filter:blur(14px);border-bottom:1px solid #fed7aa;box-shadow:0 10px 30px rgba(194,65,12,.08);justify-content:flex-start;gap:10px}
+header strong{color:#9a3412;font-size:26px;letter-spacing:-.02em}header span:last-child{background:#ffedd5;color:#9a3412;border-radius:999px;padding:5px 11px;font-weight:700}
+.brand-mark{font-size:28px;filter:drop-shadow(0 4px 8px rgba(194,65,12,.25))}
+main{max-width:560px;padding:22px 18px 44px}
+.hero{background:linear-gradient(135deg,#9a3412,#ea580c 55%,#16a34a);color:#fff;border:0;border-radius:24px;padding:24px;box-shadow:0 22px 45px rgba(154,52,18,.28);overflow:hidden}
+.hero h2{color:#fff;font-size:30px;line-height:1.08;margin:4px 0 18px;letter-spacing:-.03em}.eyebrow{text-transform:uppercase;letter-spacing:.14em;font-size:12px;font-weight:800;opacity:.86;margin:0}
+.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.feature-grid article{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:16px;padding:13px 10px;display:grid;gap:3px;text-align:center}.feature-grid span{font-size:24px}.feature-grid small{opacity:.88;line-height:1.3}
+section,.card{border-radius:22px;border:1px solid rgba(254,215,170,.9);box-shadow:0 18px 40px rgba(31,41,55,.10);padding:24px}
+.auth-card h1,#dashboard h1{font-size:28px;letter-spacing:-.03em;color:#111827}
+input{border-radius:14px;border-color:#e7e5e4;background:#fffaf5}input:focus{outline:3px solid #fed7aa;border-color:#ea580c}
+.password-field{position:relative;display:block;margin-top:6px}.password-field input{width:100%;padding-right:54px;margin:0}.toggle-password{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:42px;height:42px;min-height:42px!important;border:0;border-radius:12px;background:#ffedd5;cursor:pointer;font-size:19px;line-height:1}.toggle-password:hover{background:#fed7aa}.toggle-password:focus-visible{outline:3px solid #ea580c;outline-offset:2px}
+button.primary,button[type=submit],.auth-card button.primary{background:linear-gradient(135deg,#ea580c,#c2410c);color:#fff;border:0;border-radius:14px;box-shadow:0 12px 24px rgba(234,88,12,.28);font-weight:800}
+button.primary:hover,button[type=submit]:hover,.auth-card button.primary:hover:not(:disabled){background:linear-gradient(135deg,#c2410c,#9a3412)}
+button.secondary,.map-link{border-radius:14px;font-weight:750}.map-link{background:#16834a!important}
+.location-card{background:linear-gradient(180deg,#fff,#f0fdf4);border-color:#bbf7d0}.location-actions{display:flex;flex-wrap:wrap;gap:10px}.location-actions>*{flex:1 1 180px;text-align:center;text-decoration:none;padding:13px 16px}.empty-card{text-align:center;background:linear-gradient(180deg,#fff7ed,#fff)}.empty-card h2{font-size:21px}
+#orders{display:grid;gap:14px;margin:16px 0}#orders:empty::before{content:'🛵 Bereit für die nächste Tour – neue Lieferungen erscheinen hier mit Karte, Route und Standort.';display:block;background:#fff7ed;border:1px dashed #fdba74;border-radius:18px;padding:22px;text-align:center;color:#7c2d12;font-weight:650}
+@media(max-width:520px){main{width:calc(100% - 24px);padding:14px 0 32px}.hero{padding:20px}.hero h2{font-size:26px}.feature-grid{gap:7px}.feature-grid article{padding:10px 5px}section,.card{padding:20px}}
+
+/* Alle Fahrer-Ansichten: Essen-Logo, Glocke rechts, alte untere Leiste */
+header{position:sticky;top:0;z-index:30}.food-logo{background:linear-gradient(135deg,#ffedd5,#fed7aa);border-radius:14px;padding:5px 8px}.bell{margin-left:auto;position:relative;border:1px solid #fed7aa;background:#fff7ed;border-radius:999px;width:48px;height:48px;font-size:22px;cursor:pointer}.badge{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}.badge.inline{position:static;vertical-align:middle}
+.stats-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.stats-row span{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:7px 11px;font-size:13px}
+.bottom-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:40;width:min(560px,calc(100% - 24px));display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:rgba(255,255,255,.94);backdrop-filter:blur(16px);border:1px solid #fed7aa;border-radius:22px;box-shadow:0 18px 45px rgba(31,41,55,.22);padding:8px}.bottom-bar button{position:relative;border:0;background:transparent;border-radius:16px;padding:8px 4px;font:700 12px system-ui;color:#6b7280;display:grid;gap:2px;justify-items:center;cursor:pointer}.bottom-bar button span{font-size:21px}.bottom-bar button.active{background:#ffedd5;color:#9a3412}.bottom-bar em{position:absolute;top:2px;right:12px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#ea580c;color:#fff;font:800 11px/20px system-ui;font-style:normal}body{padding-bottom:96px}
+.driver-extra{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.paid-badge,.phone-link{border-radius:999px;padding:9px 13px;font-weight:800;text-decoration:none}.paid-badge.paid{background:#dcfce7;color:#166534}.paid-badge.open{background:#fef3c7;color:#92400e}.phone-link{background:#dbeafe;color:#1d4ed8}.history-card ul{padding-left:20px;line-height:1.7}.fingerprint{width:100%;margin-top:10px}
