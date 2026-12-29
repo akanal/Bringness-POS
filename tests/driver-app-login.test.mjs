@@ -31,7 +31,7 @@ test('login offers business, email and mandatory password plus discreet forgot b
  const html=source(dir+'index.html');assert.match(html,/autocomplete="current-password"/);assert.match(html,/autocomplete="new-password"/);
  assert.deepEqual([...html.matchAll(/<input[^>]*name="([^"]+)"/g)].map(m=>m[1]),['newPassword','restaurantId','email','password']);
  assert.doesNotMatch(html,/refreshOrders|>Aktualisieren</);
- assert.match(html,/app\.js\?v=fahrer-profile-20261229-v14/);assert.match(html,/preferences\.js\?v=fahrer-profile-20261229-v14/);assert.match(source(dir+'sw.js'),/bringness-fahrer-profile-20261229-v14/);assert.match(source(dir+'sw.js'),/preferences\.js\?v=fahrer-profile-20261229-v14/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-profile-20261229-v14/);
+ assert.match(html,/app\.js\?v=fahrer-reliable-route-20261229-v15/);assert.match(html,/preferences\.js\?v=fahrer-reliable-route-20261229-v15/);assert.match(source(dir+'sw.js'),/bringness-fahrer-reliable-route-20261229-v15/);assert.match(source(dir+'sw.js'),/preferences\.js\?v=fahrer-reliable-route-20261229-v15/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-reliable-route-20261229-v15/);
  assert.match(html,/Passwort vergessen/);assert.doesNotMatch(html,/Anmeldelink anfordern|ohne Passwort/);
  const manifest=JSON.parse(source(dir+'manifest.webmanifest'));assert.match(manifest.icons[0].src,/icon.svg\?v=/);assert.equal(manifest.start_url,'/fahrer/');assert.match(source(dir+'icon.svg'),/#174b35/);
 });

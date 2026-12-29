@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const dir=path.join(path.dirname(fileURLToPath(import.meta.url)),'..','apps/web/public/fahrer');
 const read=f=>fs.readFileSync(path.join(dir,f),'utf8');
-test('Fahrer-PWA installierbar und Cache-Version aktualisiert',()=>{const m=JSON.parse(read('manifest.webmanifest'));assert.equal(m.id,'/fahrer/');assert.equal(m.scope,'/fahrer/');assert.equal(m.display,'standalone');assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='192x192'));assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='512x512'));assert.match(read('sw.js'),/fetch/);assert.match(read('index.html'),/installApp/);const js=read('install.js');assert.match(js,/beforeinstallprompt/);assert.match(js,/serviceWorker/);assert.match(js,/activate\|login/);assert.match(read('sw.js'),/bringness-fahrer-profile-20261229-v14/);assert.match(read('sw.js'),/app\.js\?v=fahrer-profile-20261229-v14/);assert.match(read('sw.js'),/preferences\.js\?v=fahrer-profile-20261229-v14/);assert.match(read('sw.js'),/navigation\.js\?v=fahrer-profile-20261229-v14/);assert.match(read('index.html'),/Glocke &amp; Signale/);assert.match(read('index.html'),/Neue Aufträge ansehen/);assert.match(read('index.html'),/Navigation zum Ziel/);assert.match(read('index.html'),/Fingerabdruck\/Gesicht/);assert.doesNotMatch(read('index.html'),/<section[^>]*>[\s\S]*?Auftragssignale/)});
+test('Fahrer-PWA installierbar und Cache-Version aktualisiert',()=>{const m=JSON.parse(read('manifest.webmanifest'));assert.equal(m.id,'/fahrer/');assert.equal(m.scope,'/fahrer/');assert.equal(m.display,'standalone');assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='192x192'));assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='512x512'));assert.match(read('sw.js'),/fetch/);assert.match(read('index.html'),/installApp/);const js=read('install.js');assert.match(js,/beforeinstallprompt/);assert.match(js,/serviceWorker/);assert.match(js,/activate\|login/);assert.match(read('sw.js'),/bringness-fahrer-reliable-route-20261229-v15/);assert.match(read('sw.js'),/app\.js\?v=fahrer-reliable-route-20261229-v15/);assert.match(read('sw.js'),/preferences\.js\?v=fahrer-reliable-route-20261229-v15/);assert.match(read('sw.js'),/navigation\.js\?v=fahrer-reliable-route-20261229-v15/);assert.match(read('index.html'),/Glocke &amp; Signale/);assert.match(read('index.html'),/Neue Aufträge ansehen/);assert.match(read('index.html'),/Navigation zum Ziel/);assert.match(read('index.html'),/Fingerabdruck\/Gesicht/);assert.doesNotMatch(read('index.html'),/<section[^>]*>[\s\S]*?Auftragssignale/)});
 
 test('Fahrerprofil trennt Signale von Profil und bindet eigenen Dienstplan ein',()=>{
  const html=read('index.html'),app=read('app.js'),http=fs.readFileSync(path.join(dir,'../../../../server/driver-http.js'),'utf8');
@@ -24,4 +24,15 @@ test('Fahrerprofil trennt Signale von Profil und bindet eigenen Dienstplan ein',
  assert.match(app,/loadSchedules/);
  assert.match(http,/action==='schedules'/);
  assert.match(http,/driverSchedules/);
+});
+
+test('Touren nach nächster Entfernung mit manuellem Vorrang und echter Kartenprojektion',async()=>{
+ const vm=await import('node:vm');const sandbox={window:{}};vm.runInNewContext(read('navigation.js'),sandbox);
+ const nav=sandbox.window.BringnessDriverNavigation;
+ const origin={latitude:52.5,longitude:13.4},near={id:'near',state:'accepted',destinationPoint:{latitude:52.501,longitude:13.4}},far={id:'far',state:'accepted',destinationPoint:{latitude:52.55,longitude:13.4}},offer={id:'offer',state:'available'};
+ assert.equal(nav.sortTours([far,offer,near],origin).map(o=>o.id).join(','),'near,far,offer');
+ assert.equal(nav.sortTours([far,offer,near],origin,['far','near']).map(o=>o.id).join(','),'far,near,offer');
+ const fit=nav.fitRoute([origin,near.destinationPoint,far.destinationPoint],320,340);
+ for(const point of [origin,near.destinationPoint,far.destinationPoint]){const p=nav.project(point,fit.zoom);assert(p.x-fit.x>=0&&p.x-fit.x<=320);assert(p.y-fit.y>=0&&p.y-fit.y<=340);}
+ assert.match(read('app.js'),/route-line/);
 });

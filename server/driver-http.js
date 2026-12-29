@@ -1,3 +1,5 @@
+import {driverRoute} from './driver-navigation.js';
+import {driverPersonnelLink} from './driver-access.js';
 import {createDriverOrderPush} from './driver-order-push.js';
 import {readJsonObject} from './http-body.js';
 import {BoundedLoginAttempts} from './auth-attempts.js';
@@ -29,7 +31,7 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
    if(req.method==='GET'&&action==='schedules')return send(res,200,await transaction(db=>driverSchedules(db,token,new URL(req.url,'http://local').searchParams.get('month'))));
    if(req.method==='GET'&&action==='passkey-status')return send(res,200,await transaction(db=>driverPasskeyStatus(db,token)));
    if(req.method!=='POST')return send(res,405,{error:'Methode nicht erlaubt.'});
-   if((req.headers.origin!==origin&&!(origin==='https://bringness.de'&&req.headers.origin==='https://bringness-pos.de'&&['collect','assign','overview','invite','revoke'].includes(action)))||!/^application\/json(?:\s*;.*)?$/i.test(req.headers['content-type']||''))return send(res,403,{error:'Anfrage nicht erlaubt.'});
+   if((req.headers.origin!==origin&&!(origin==='https://bringness.de'&&req.headers.origin==='https://bringness-pos.de'&&['collect','assign','overview','invite','revoke','personnel-link'].includes(action)))||!/^application\/json(?:\s*;.*)?$/i.test(req.headers['content-type']||''))return send(res,403,{error:'Anfrage nicht erlaubt.'});
    const body=await readJsonObject(req,{maxBytes:8192});
    if(action==='passkey-register-options')return send(res,200,await transaction(db=>driverPasskeyRegisterOptions(db,{sessionToken:token,origin})));
    if(action==='passkey-register-verify')return send(res,200,await transaction(db=>driverPasskeyRegisterVerify(db,{sessionToken:token,origin,challengeId:body.challengeId,response:body.response,deviceName:body.deviceName})));
@@ -40,6 +42,8 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
     res.setHeader('Set-Cookie',cookie+'='+login.token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800');
     return send(res,200,{signedIn:true,driverId:login.driverId,restaurantId:login.restaurantId,email:login.email});
    }
+   if(action==='route')return send(res,200,await driverRoute(pool,token,body));
+   if(action==='personnel-link')return send(res,200,await transaction(db=>driverPersonnelLink(db,{...body,ownerToken:/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1],unlockToken:req.headers['x-personnel-unlock']})));
    if(action==='location')return send(res,200,{location:await transaction(db=>saveDriverLocation(db,token,body))});
    if(action==='qr')return send(res,200,await transaction(db=>collectionQR(db,token,body.id)));
    if(action==='collect')return send(res,200,await transaction(db=>assignCollection(db,{...body,ownerToken:/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1]})));

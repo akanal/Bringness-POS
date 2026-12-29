@@ -1,5 +1,5 @@
-const CACHE="bringness-fahrer-profile-20261229-v14";
-const SHELL=["/fahrer/","/fahrer/index.html","/fahrer/app.js?v=fahrer-profile-20261229-v14","/fahrer/preferences.js?v=fahrer-profile-20261229-v14","/fahrer/navigation.js?v=fahrer-profile-20261229-v14","/fahrer/install.js?v=fahrer-profile-20261229-v14","/fahrer/style.css?v=fahrer-profile-20261229-v14","/fahrer/icon.svg?v=fahrer-design-20261229","/fahrer/manifest.webmanifest"];
+const CACHE="bringness-fahrer-reliable-route-20261229-v15";
+const SHELL=["/fahrer/","/fahrer/index.html","/fahrer/app.js?v=fahrer-reliable-route-20261229-v15","/fahrer/preferences.js?v=fahrer-reliable-route-20261229-v15","/fahrer/navigation.js?v=fahrer-reliable-route-20261229-v15","/fahrer/install.js?v=fahrer-reliable-route-20261229-v15","/fahrer/style.css?v=fahrer-reliable-route-20261229-v15","/fahrer/icon.svg?v=fahrer-design-20261229","/fahrer/manifest.webmanifest"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("bringness-fahrer-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener("fetch",e=>{const u=new URL(e.request.url);if(e.request.method!=="GET"||u.origin!==self.location.origin||!u.pathname.startsWith("/fahrer/"))return;e.respondWith(fetch(e.request).then(r=>{if(!r.ok)return r.status===404?caches.match("/fahrer/index.html"):r;const copy=r.clone();caches.open(CACHE).then(c=>c.put(e.request,copy));return r}).catch(()=>caches.match(e.request).then(r=>r||caches.match("/fahrer/index.html"))))});
@@ -16,7 +16,7 @@ self.addEventListener("notificationclick",event=>{
  event.notification.close();
  event.waitUntil(self.clients.matchAll({type:"window",includeUncontrolled:true}).then(async clients=>{
   const client=clients.find(c=>new URL(c.url).pathname.startsWith("/fahrer/"));
-  if(client){await client.focus();return;}
+  if(client){await client.focus();client.postMessage({type:'bringness-driver-orders'});return;}
   return self.clients.openWindow("/fahrer/#touren");
  }));
 });
