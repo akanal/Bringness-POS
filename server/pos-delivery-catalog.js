@@ -325,7 +325,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   const addressPreview = mode === 'delivery' && url.searchParams.get('addressPreview') === '1' &&
     (Boolean(restaurantId) || !validPoint(point));
   const {rows} = await db.query(`
-    SELECT r.id,r.name, EXISTS(SELECT 1 FROM delivery_online_release release WHERE release.restaurant_id=r.id AND release.company_id=r.company_id AND release.active) AS "onlineCheckout", s.settings->'deliveryArea' AS "deliveryArea",
+    SELECT r.id,r.name, EXISTS(SELECT 1 FROM delivery_online_release release WHERE release.restaurant_id=r.id AND release.company_id=r.company_id AND release.active) AS "onlineCheckout", (SELECT release.mode FROM delivery_online_release release WHERE release.restaurant_id=r.id AND release.company_id=r.company_id AND release.active) AS "onlinePaymentMode", s.settings->'deliveryArea' AS "deliveryArea",
       (s.settings->>'delivery'='true' AND menu.delivery) AS "deliveryEnabled", (s.settings->>'minutes')::int AS minutes,
       (s.settings->>'feeCents')::int AS "feeCents", (s.settings->>'minimumCents')::int AS "minimumCents",
       (s.settings->>'delivery'='true' AND (s.settings->'zones') ? $1 AND menu.delivery) AS delivery,

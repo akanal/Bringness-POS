@@ -68,7 +68,7 @@ export function createMerchantLivePaymentAdapter({loadApprovedOrder,loadConnecti
    if(o.state!=='creating'||o.providerPaymentId)fail('LIVE_CREATION_NOT_RESERVED');
    return using(o,'create',async request=>proof(await request('payments',{
     amount:money(o.amountCents),description:'Bringness Bestellung '+o.id,profileId:o.profileId,testmode:o.mode==='test',sequenceType:'oneoff',
-    redirectUrl:delivery?origin.origin+'/bestellen/?'+new URLSearchParams({restaurant:o.restaurantId,postcode:o.postcode,mode:o.fulfilment,category:'essen'})+'#onlinezahlung='+o.intentId:origin.origin+'/shop/merchant-payment-return.html?orderId='+encodeURIComponent(o.id),
+    redirectUrl:delivery?origin.origin+'/bestellen/?'+new URLSearchParams({restaurant:o.restaurantId,postcode:o.postcode,mode:o.fulfilment,category:['essen','lebensmittel','kiosk','blumen','mode'].includes(o.category)?o.category:'essen'})+'#onlinezahlung='+o.intentId:origin.origin+'/shop/merchant-payment-return.html?orderId='+encodeURIComponent(o.id),
     webhookUrl:origin.origin+(delivery?'/api/v1/delivery-portal/payment-notification':'/api/v1/shop/merchant-live-payment-notification'),
     metadata:{bringnessOrderId:o.id,bringnessIntentId:o.intentId,bringnessMerchantCompanyId:o.companyId}
    },'merchant-live:'+o.intentId),o));

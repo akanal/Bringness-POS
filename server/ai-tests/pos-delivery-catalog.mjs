@@ -73,6 +73,14 @@ assert.equal((await call(privateUrl,config)).status,409);
 await db.query('UPDATE products SET image_url=$2 WHERE id=$1',[first,picture]);
 await db.query("INSERT INTO product_allergens VALUES ($1,'milk')",[first]);
 const delivery = (await call(publicUrl+'delivery')).restaurants[0];
+assert.equal(delivery.onlineCheckout,false);
+assert.equal(delivery.onlinePaymentMode,null);
+await db.query("INSERT INTO delivery_online_release(restaurant_id,company_id,connection_id,merchant_id,profile_id,active,mode) VALUES($1,$2,$3,'org_fixture','pfl_fixture',true,'test')",[restaurantId,companyId,randomUUID()]);
+const testCatalogue=(await call(publicUrl+'delivery')).restaurants[0];
+assert.equal(testCatalogue.onlineCheckout,true);assert.equal(testCatalogue.onlinePaymentMode,'test');
+await db.query("UPDATE delivery_online_release SET mode='live' WHERE restaurant_id=$1",[restaurantId]);
+assert.equal((await call(publicUrl+'delivery')).restaurants[0].onlinePaymentMode,'live');
+await db.query('DELETE FROM delivery_online_release WHERE restaurant_id=$1',[restaurantId]);
 assert.equal(delivery.menu[0].image,picture);
 assert.deepEqual(delivery.menu[0].allergens,[{code:'milk',name:'Milch'}]);
 assert.deepEqual(delivery.menu[0].additives,[]);
@@ -840,3 +848,59 @@ for(const category of ['essen','lebensmittel','kiosk','blumen']){
   assert.equal(w.document.querySelector('.restaurant-shop-link').parentElement.hidden,false);
   w.close();
 }
+
+// Customer-facing marketplace checkout: missing address errors are visible in
+// the review, repeated provider requests use the same immutable request, and
+// a withheld merchant release cannot be turned into another payment method.
+for(const [category,online,mode] of [['essen',true,'test'],['mode',true,'live'],['mode',false,null]]){
+ const rid=category==='essen'?testId:restaurantId;
+ const {window:w}=new JSDOM(storefront('index.html'),{url:'https://bringness.de/bestellen/?category='+category+'&mode=delivery&postcode=10551&restaurant='+rid,runScripts:'outside-only'});
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+ const posts=[],shop={...delivery,id:rid,name:'Synthetic shop',onlineCheckout:online,onlinePaymentMode:mode,requiresDeliveryAddress:false,minimumCents:0,delivery:true,openingStatus:{isOpen:true}};
+ const detail={firstName:'Test',lastName:'Kunde',postcode:'10551',street:'',city:'Berlin'};
+ w.fetch=async(path,opt)=>{
+  if(path===customerUrl+'profile')return {ok:true,json:async()=>({favorites:[],addresses:[],details:detail})};
+  if(path===customerUrl+'session')return {ok:true,json:async()=>({signedIn:true})};
+  if(path==='/api/v1/delivery-portal/checkout'){
+   posts.push(JSON.parse(opt.body));
+   if(posts.length===1)return {ok:false,status:503,json:async()=>({errorCode:'BRG-PAY-03',error:'Antwort fehlt.'})};
+   return {ok:true,status:200,json:async()=>({intentId:restaurantId,status:'failed',paymentMode:mode})};
+  }
+  return {ok:true,json:async()=>({restaurants:[shop]})};
+ };
+ w.eval(storefront('preview.js'));await new Promise(r=>setTimeout(r,0));
+ const d=w.document,$=id=>d.getElementById(id);
+ if(category==='mode'){
+  if(!d.querySelector('.fashion-add'))d.querySelector('.shop-product button[title="Produkt ansehen"]').click();
+  d.querySelector('.fashion-add').click();
+ }else d.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').click();
+ w.setCustomerSignedIn(true);
+ $('finishDemo').click();await new Promise(r=>setTimeout(r,0));
+ assert.equal($('orderReview').hidden,false);
+ assert.equal($('orderReviewConfirm').disabled,!online);
+ if(!online){
+  assert.match($('orderReviewNote').textContent,/BRG-PAY-01/);
+  assert.equal($('orderReviewPaymentEdit').hidden,true);
+  $('orderReviewConfirm').click();assert.equal(posts.length,0);w.close();continue;
+ }
+ assert.equal($('orderReviewPaymentEdit').hidden,false);
+ $('orderReviewPaymentEdit').click();
+ assert.equal($('orderReviewPaymentOptions').hidden,false);
+ assert.equal($('orderReviewAddressFields').contains($('deliveryAddress')),true);
+ if(mode==='test')assert.match($('orderReviewConfirm').textContent,/Testzahlung/);
+ else assert.match($('orderReviewConfirm').textContent,/zahlungspflichtig/);
+ $('deliveryStreet').value='';$('orderReviewConfirm').click();await new Promise(r=>setTimeout(r,0));
+ assert.equal(posts.length,0);assert.equal($('orderReview').hidden,false);
+ assert.match($('orderReviewFeedback').textContent,/Lieferadresse vollständig/);
+ $('deliveryRecipient').value='Test Kunde';$('deliveryStreet').value='Teststraße 1';$('deliveryCity').value='Berlin';
+ $('orderReviewConfirm').click();await new Promise(r=>setTimeout(r,0));
+ assert.equal(posts.length,1);assert.equal(posts[0].expectedPaymentMode,mode);
+ assert.equal($('orderReview').hidden,false);assert.match($('orderReviewFeedback').textContent,/BRG-PAY-03/);
+ assert.equal($('orderReviewAddressEdit').disabled,true);assert.equal($('orderReviewPaymentEdit').disabled,true);
+ $('orderReviewConfirm').click();await new Promise(r=>setTimeout(r,0));
+ assert.equal(posts.length,2);assert.deepEqual(posts[0],posts[1]);
+ assert.match($('orderReviewFeedback').textContent,/BRG-PAY-07/);
+ assert.equal($('orderReviewAddressEdit').disabled,false);assert.equal($('orderReviewPaymentEdit').disabled,false);
+ w.close();
+}
+console.log('Marketplace review: visible editable address, actual payment mode, blocked merchant, immutable same-request retry and proven terminal recovery passed.');

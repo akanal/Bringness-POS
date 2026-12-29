@@ -6,6 +6,7 @@ import {deliveryUuid,deliveryError} from './delivery-online-release.js';
 const point=p=>Number.isFinite(p?.latitude)&&Math.abs(p.latitude)<=90&&Number.isFinite(p?.longitude)&&Math.abs(p.longitude)<=180;
 export function deliveryCheckoutInput(input){
  if(!input||!deliveryUuid(input.requestId)||!deliveryUuid(input.restaurantId)||!['delivery','pickup'].includes(input.mode)||
+  (input.expectedPaymentMode!==undefined&&!['test','live'].includes(input.expectedPaymentMode))||
   !/^\d{5}$/.test(input.postcode??'')||!Number.isSafeInteger(input.expectedTotalCents)||input.expectedTotalCents<1||input.expectedTotalCents>100000000||
   !Array.isArray(input.items)||!input.items.length||input.items.length>20||
   input.items.some(i=>!deliveryUuid(i?.id)||!Number.isInteger(i.qty)||i.qty<1||i.qty>99)||new Set(input.items.map(i=>i.id)).size!==input.items.length)
@@ -21,7 +22,7 @@ export function deliveryCheckoutInput(input){
   if(!/\d/.test(address.street))throw deliveryError(400,'Bitte Straße und Hausnummer eingeben.');
  }
  return {requestId:input.requestId,restaurantId:input.restaurantId,mode:input.mode,postcode:input.postcode,
-  expectedTotalCents:input.expectedTotalCents,address,deliveryPoint:point(input.deliveryPoint)?{latitude:input.deliveryPoint.latitude,longitude:input.deliveryPoint.longitude}:null,
+  expectedTotalCents:input.expectedTotalCents,...(input.expectedPaymentMode!==undefined?{expectedPaymentMode:input.expectedPaymentMode}:{}),address,deliveryPoint:point(input.deliveryPoint)?{latitude:input.deliveryPoint.latitude,longitude:input.deliveryPoint.longitude}:null,
   items:input.items.map(i=>({id:i.id,qty:i.qty})).sort((a,b)=>a.id.localeCompare(b.id))};
 }
 
@@ -32,7 +33,11 @@ export async function quoteDeliveryCheckout(db,input){
   JOIN delivery_mollie_connections c ON c.seller_company_id=r.company_id AND c.connection_id=release.connection_id
     AND c.merchant_id=release.merchant_id AND c.profile_id=release.profile_id AND c.status='verified'
   WHERE r.id=$1 FOR SHARE OF r,s,release,c`,[input.restaurantId])).rows[0];
- const settings=shop?.settings,delivery=input.mode==='delivery';
+ if(!shop)throw Object.assign(deliveryError(409,'Mollie-Händlerverbindung ist nicht mehr verifiziert. Bitte den Betrieb kontaktieren.'),{code:'LIVE_PROFILE_NOT_VERIFIED'});
+ const paymentMode=shop.payment_mode==='test'?'test':'live';
+ if(input.expectedPaymentMode!==undefined&&input.expectedPaymentMode!==paymentMode)
+  throw Object.assign(deliveryError(409,'Die Zahlungsfreigabe (Test/Live) wurde geändert. Bitte den Shop neu laden und erneut prüfen.'),{code:'LIVE_MERCHANT_MODE_MISMATCH'});
+ const settings=shop.settings,delivery=input.mode==='delivery';
  if(!acceptsDeliveryOrders(settings)||!settings[input.mode])
   throw deliveryError(409,'Onlinebestellung für diesen Shop derzeit nicht verfügbar.');
  if(delivery ? settings.deliveryArea ? !point(input.deliveryPoint)||!point(settings.deliveryArea)||distanceKm(settings.deliveryArea,input.deliveryPoint)>settings.deliveryArea.radiusKm : !settings.zones?.includes(input.postcode) : settings.postcode!==input.postcode)
@@ -59,6 +64,6 @@ export async function quoteDeliveryCheckout(db,input){
  // only with the merchant's explicit configured tax rate for this fee.
  const deliveryTaxRate=feeCents===0?0:settings.deliveryTaxRate;
  if(feeCents&&!([0,7,19].includes(deliveryTaxRate)))throw deliveryError(409,'Bitte den Steuersatz der Liefergebühr im Lieferdienst speichern.');
- return {companyId:shop.company_id,connectionId:shop.connection_id,merchantId:shop.merchant_id,profileId:shop.profile_id,paymentMode:shop.payment_mode==='test'?'test':'live',
+ return {companyId:shop.company_id,connectionId:shop.connection_id,merchantId:shop.merchant_id,profileId:shop.profile_id,paymentMode,category:settings.category,
   ...input,items,deposits,feeCents,deliveryTaxRate,totalCents,goodsNetCents:items.reduce((sum,i)=>sum+i.netCents,0)};
 }

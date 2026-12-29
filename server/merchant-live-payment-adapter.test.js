@@ -104,3 +104,17 @@ test('delivery processing and authorized proofs need no checkout URL in either p
   await assert.rejects(f.adapter.readPayment(f.order.id),/LIVE_CHECKOUT_INVALID/);
  }
 });
+
+test('delivery return keeps the original shop category in Mollie test and live modes',async()=>{
+ for(const mode of ['test','live']){
+  const f=setup(true);
+  Object.assign(f.order,{mode,category:'mode',restaurantId:id(6),postcode:'10551',fulfilment:'delivery'});
+  f.change({rawMode:mode});
+  await f.adapter.createPayment(f.order.id);
+  const post=f.calls.find(c=>c.method==='POST'&&c.path==='/v2/payments');
+  const redirect=new URL(post.body.redirectUrl);
+  assert.equal(redirect.searchParams.get('category'),'mode');
+  assert.equal(redirect.searchParams.get('restaurant'),f.order.restaurantId);
+  assert.equal(post.body.testmode,mode==='test');
+ }
+});

@@ -7,15 +7,22 @@ const browser=await engine.launch({headless:true,...(process.env.DISCOVERY_BROWS
 try {
  for(const width of [390,1440]) {
   const page=await browser.newPage({viewport:{width,height:900}}),errors=[],catalogueRequests=[],writes=[];
+  let checkoutTest=false,checkoutBody;
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());
+   if(checkoutTest&&url.href==='https://checkout.mollie.com/fixture')return route.fulfill({contentType:'text/html',body:'<!doctype html><h1>Simulierter Mollie-Testcheckout</h1>'});
    if(url.origin!==origin)return route.abort();
    if(url.pathname.startsWith('/api/')) {
     if(request.method()!=='GET')writes.push(url.pathname);
+    if(checkoutTest&&url.pathname==='/api/v1/delivery-portal/customer/profile')return route.fulfill({json:{favorites:[],addresses:[],details:{firstName:'Test',lastName:'Kunde',street:'Teststraße 1',postcode:'10551',city:'Berlin'}}});
+    if(checkoutTest&&url.pathname==='/api/v1/delivery-portal/customer/session')return route.fulfill({json:{signedIn:true}});
+    if(checkoutTest&&url.pathname==='/api/v1/delivery-portal/checkout'){
+     checkoutBody=request.postDataJSON();return route.fulfill({json:{intentId:'55555555-5555-4555-8555-555555555555',status:'open',paymentMode:'test',checkoutUrl:'https://checkout.mollie.com/fixture'}});
+    }
     if(url.pathname==='/api/v1/delivery-catalog')catalogueRequests.push(url.searchParams);
     const fashion=url.pathname==='/api/v1/delivery-catalog'&&url.searchParams.get('category')==='mode';
-    return route.fulfill({json:fashion?{restaurants:[{id:'11111111-1111-4111-8111-111111111111',name:'Mode-Testshop',pickup:true,minutes:'30',feeCents:0,minimumCents:0,onlineCheckout:true,openingStatus:{isOpen:true},menu:[{id:'22222222-2222-4222-8222-222222222222',name:'Testpullover',category:'Pullover',cents:2999,image:'/bestellen/categories/alpakasocken.webp'},{id:'33333333-3333-4333-8333-333333333333',name:'Zweiter Pullover',category:'Pullover',cents:1999}]},{id:'44444444-4444-4444-8444-444444444444',name:'Bringness-Testbetrieb',pickup:true,minutes:'30',feeCents:0,minimumCents:0,openingStatus:{isOpen:true},menu:[]}]}:url.pathname==='/api/v1/delivery-legal'?{state:'approved',details:{legalName:'Synthetic Handel',city:'München',email:'synthetic@example.test'}}:{restaurants:[]}});
+    return route.fulfill({json:fashion?{restaurants:[{id:'11111111-1111-4111-8111-111111111111',name:'Mode-Testshop',pickup:true,delivery:true,minutes:'30',feeCents:0,minimumCents:0,onlineCheckout:true,onlinePaymentMode:'test',openingStatus:{isOpen:true},menu:[{id:'22222222-2222-4222-8222-222222222222',name:'Testpullover',category:'Pullover',cents:2999,image:'/bestellen/categories/alpakasocken.webp'},{id:'33333333-3333-4333-8333-333333333333',name:'Zweiter Pullover',category:'Pullover',cents:1999}]},{id:'44444444-4444-4444-8444-444444444444',name:'Bringness-Testbetrieb',pickup:true,minutes:'30',feeCents:0,minimumCents:0,openingStatus:{isOpen:true},menu:[]}]}:url.pathname==='/api/v1/delivery-legal'?{state:'approved',details:{legalName:'Synthetic Handel',city:'München',email:'synthetic@example.test'}}:{restaurants:[]}});
    }
    let file=url.pathname.slice(1);if(file.endsWith('/'))file+='index.html';
    try{return route.fulfill({body:await readFile(new URL(file,root)),contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'application/octet-stream'});}catch{return route.abort();}
@@ -60,7 +67,30 @@ try {
   assert.equal(await page.locator('#customerLogin form[method=dialog] button').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)','Close button is not orange');
   await page.goto(origin+'/bestellen/?login=1');
   await page.waitForFunction(()=>document.getElementById('customerLogin')?.open);
-  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await page.close();
+  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+  checkoutTest=true;
+  await page.goto(origin+'/bestellen/?category=mode&mode=delivery&postcode=10551&restaurant=11111111-1111-4111-8111-111111111111');
+  await page.locator('.fashion-product-open').first().click();
+  await page.locator('.fashion-add').click();
+  await page.locator('#finishDemo').click();
+  await page.locator('#orderReview').waitFor();
+  assert(await page.locator('#orderReviewPaymentEdit').isVisible());
+  await page.locator('#orderReviewPaymentEdit').click();
+  assert(await page.locator('#orderReviewPaymentOptions').isVisible());
+  await page.locator('#deliveryStreet').fill('');
+  await page.locator('#orderReviewConfirm').click();
+  assert.match(await page.locator('#orderReviewFeedback').innerText(),/Lieferadresse vollständig/);
+  assert.equal(checkoutBody,undefined);
+  await page.locator('#deliveryRecipient').fill('Test Kunde');
+  await page.locator('#deliveryStreet').fill('Teststraße 1');
+  await page.locator('#deliveryCity').fill('Berlin');
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Checkout does not overflow');
+  if(process.env.DISCOVERY_CHECKOUT_SCREENSHOT)await page.screenshot({path:process.env.DISCOVERY_CHECKOUT_SCREENSHOT+'-'+width+'.png',fullPage:true});
+  await Promise.all([page.waitForURL('https://checkout.mollie.com/fixture'),page.locator('#orderReviewConfirm').click()]);
+  assert.equal(checkoutBody.expectedPaymentMode,'test');assert.equal(checkoutBody.expectedTotalCents,2999);
+  assert.equal(checkoutBody.address.street,'Teststraße 1');
+  assert.deepEqual(writes,['/api/v1/delivery-portal/checkout']);
+  assert.deepEqual(errors,[]);await page.close();
   console.log('Free discovery and requested login passed at '+width+'px.');
  }
 } finally {await browser.close();}
