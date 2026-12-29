@@ -28,6 +28,8 @@ try {
    try{return route.fulfill({body:await readFile(new URL(file,root)),contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'application/octet-stream'});}catch{return route.abort();}
   });
   await page.goto(origin+'/bestellen/');
+  await page.locator('#dismissCookieNotice').click();
+  await page.locator('#orderingCookieNotice').waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.querySelector('section[aria-labelledby="results-heading"]')?.hidden===false);
   assert(await page.locator('.shop-categories').isVisible());
   assert.equal(await page.locator('#customerLogin').evaluate(e=>e.open),false);
@@ -70,6 +72,7 @@ try {
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
   checkoutTest=true;
   await page.goto(origin+'/bestellen/?category=mode&mode=delivery&postcode=10551&restaurant=11111111-1111-4111-8111-111111111111');
+  await page.waitForFunction(()=>document.getElementById('shopHeaderLogin')?.hidden===true);
   await page.locator('.fashion-product-open').first().click();
   await page.locator('.fashion-add').click();
   await page.locator('#finishDemo').click();
