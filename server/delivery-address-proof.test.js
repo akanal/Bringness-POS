@@ -8,6 +8,10 @@ test('server geocoding requires an unambiguous German street, house, postcode an
   assert.equal(new URL(url).origin,'https://photon.komoot.io');assert(!url.includes('Private'));return Response.json({features:[feature]});
  }});
  assert.deepEqual(result,{longitude:13.34,latitude:52.53});
+ assert.deepEqual(await resolveDeliveryAddress({...address,street:'Stromstr. 56'},'10551',{fetcher:async(url)=>{
+  assert.match(new URL(url).searchParams.get('q'),/Stromstraße 56/);return Response.json({features:[feature]});
+ }}),result);
+ await assert.rejects(resolveDeliveryAddress({...address,street:'Stromstr. 57'},'10551',{fetcher:async()=>Response.json({features:[feature]})}),error=>error.status===409);
  for(const change of [{postcode:'99999'},{housenumber:'55'},{countrycode:'FR'},{city:'Hamburg'}]){
   await assert.rejects(resolveDeliveryAddress(address,'10551',{fetcher:async()=>Response.json({features:[{...feature,properties:{...feature.properties,...change}}]})}),error=>error.status===409&&error.code==='DELIVERY_ADDRESS_NOT_FOUND');
  }

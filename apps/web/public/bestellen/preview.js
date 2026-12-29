@@ -58,6 +58,24 @@ let storefrontRequestVersion = 0;
 let orderingBlocked = false;
 let shopBasketRestored = false;
 let shopLanguageRefresh = null;
+let searchVersion = 0;
+// Only bound idempotent reads. Payment and profile writes retain their existing
+// reconciliation semantics; never time out and repeat a checkout automatically.
+async function orderingRead(path, options = {}, timeoutMs = 10000) {
+  const controller = new AbortController();
+  let timer;
+  try {
+    return await Promise.race([
+      (async () => {
+        const response = await fetch(path,{...options,signal:controller.signal});
+        return {ok:response.ok,status:response.status,data:await response.json()};
+      })(),
+      new Promise((_,reject) => {
+        timer=setTimeout(()=>{controller.abort();reject(Error('Antwort derzeit nicht verfügbar.'));},timeoutMs);
+      })
+    ]);
+  } finally { clearTimeout(timer); }
+}
 async function renderStorefront(restaurant, mode, postcode) {
   if (mode === 'pickup' && /^\d{5}$/.test(restaurant?.shopPostcode || '')) { postcode = restaurant.shopPostcode; form.elements.postcode.value = postcode; }
   const requestVersion = ++storefrontRequestVersion;
@@ -118,7 +136,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     form.dataset.requireDeliveryAddress = String(needsAddress);
     if (needsAddress) form.querySelector('.search-row > button').textContent = 'Lieferadresse prüfen';
     document.querySelector('.shop-checkout-note').textContent = needsAddress && checkout.onlinePickup ? 'Gib deine vollständige Lieferadresse ein. Der Lieferbereich wird vor der Zahlung geprüft.' : needsAddress ? (category === 'mode' ? 'Du kannst Artikel sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.') : checkout.onlinePickup ? 'Online-Bestellung: Zahlung direkt über den Anbieter des Shops.' : checkout.basketPreview ? 'Online zahlen: BRG-PAY-01 – Online-Zahlung für diesen Betrieb noch nicht eingerichtet. Warenkorb-Vorschau; Zahlung vor Ort ist erst möglich, wenn der Betrieb Bestellungen annimmt.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
-    const pc=document.getElementById('shopBasketPostcode');if(pc){pc.value=postcode;pc.onchange=()=>{const v=pc.value.trim();if(v.length===5){const u=new URL(location.href);u.searchParams.set('postcode',v);location.href=u.toString();}else{pc.setCustomValidity('Bitte 5-stellige PLZ eingeben.');pc.reportValidity();}};}
+    const pc=document.getElementById('shopBasketPostcode');if(pc){pc.value=postcode;pc.oninput=()=>pc.setCustomValidity('');pc.onchange=()=>{const v=pc.value.trim();if(/^\d{5}$/.test(v)){if(v===postcode)return;moveBasketToPostcode(v);try{sessionStorage.removeItem('bringness-delivery-point');}catch{}const u=new URL(location.href);u.searchParams.set('postcode',v);location.href=u.toString();}else{pc.setCustomValidity('Bitte 5-stellige PLZ eingeben.');pc.reportValidity();}};}
     renderBasket();
     const cover = document.getElementById('storefrontCover');
     const coverSource = profile.cover || (restaurant.name === samples[0].name || demo || (location.hostname === 'sandbox-bestellen.bringness.de' &&
@@ -430,6 +448,71 @@ let customerGeneration = 0;
 const favoriteViews = new EventTarget();
 let customerMainAddress;
 let customerCheckoutDetails;
+let addressDraftEdited = false;
+let adoptedProfilePostcode = false;
+function completeMainAddress(details) {
+  return Boolean(details?.firstName?.trim() && details.lastName?.trim() &&
+    details.street?.trim() && details.city?.trim() && /^\d{5}$/.test(details.postcode));
+}
+function selectedAddressFor(postcode) {
+  try {
+    const point=JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
+    if(point?.postcode===postcode && !point.fromMainAddress && Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) return point;
+  }catch{}
+}
+function mainAddressFor(postcode) {
+  return customerSignedIn && completeMainAddress(customerCheckoutDetails) &&
+    customerCheckoutDetails.postcode===postcode && !selectedAddressFor(postcode)
+    ? customerCheckoutDetails : undefined;
+}
+function applyCustomerCheckoutDetails(details, {saved=false}={}) {
+  const previous=customerCheckoutDetails;
+  if(saved && previous && formatMainAddress(previous)!==formatMainAddress(details)){
+    try {const point=JSON.parse(sessionStorage.getItem('bringness-delivery-point'));if(point?.fromMainAddress)sessionStorage.removeItem('bringness-delivery-point');}catch{}
+    if(!selectedAddressFor(form.elements.postcode.value))addressDraftEdited=false;
+  }
+  customerCheckoutDetails=details;
+  customerMainAddress=completeMainAddress(details)?formatMainAddress(details):undefined;
+  if (!customerSignedIn || pendingOrder || sending || demo) return;
+  const delivery=form.elements.mode.value==='delivery';
+  const postcode=form.elements.postcode.value;
+  const changed=completeMainAddress(details) && delivery &&
+    (!postcode || (saved && postcode===previous?.postcode && !selectedAddressFor(postcode))) &&
+    postcode!==details.postcode;
+  if(changed){
+    // Preserve quantities, but re-read the merchant and delivery conditions
+    // under the new postcode before allowing another checkout.
+    moveBasketToPostcode(details.postcode);
+    if(searchVersion && !pendingOrder){
+      closeOrderReview({focus:false});
+      quantities.clear();selection=null;shopBasketRestored=false;
+    }
+    adoptedProfilePostcode=true;initialPostcode=details.postcode;
+    form.elements.postcode.value=details.postcode;
+    const url=new URL(location.href);url.searchParams.set('postcode',details.postcode);
+    history.replaceState(history.state,'',url);
+    document.getElementById('locationSummary').textContent=details.postcode;
+    for(const a of [...categoryLinks,document.getElementById('headerDelivery'),document.getElementById('headerPickup')]){
+      if(!a.href)continue;const link=new URL(a.href);link.searchParams.set('postcode',details.postcode);a.href=link;
+    }
+    if(searchVersion)void search();
+  }
+  const currentPostcode=form.elements.postcode.value;
+  if(delivery && mainAddressFor(currentPostcode)){
+    const input=document.getElementById('addressSearch');
+    if(!input.value.trim() || /^\d{5}$/.test(input.value.trim()) || input.value===formatMainAddress(previous))input.value=customerMainAddress;
+  }
+  if(!addressDraftEdited && !pendingOrder){
+    for(const field of Object.values(addressInputs))field.value='';
+    if(delivery)prefillReviewAddress(currentPostcode);
+  }
+  if(!delivery && completeMainAddress(details)){
+    for(const a of [document.getElementById('headerDelivery'),document.querySelector('.shop-fulfillment a[data-mode=delivery]')]){
+      if(a?.href){const link=new URL(a.href);link.searchParams.set('postcode',details.postcode);a.href=link;}
+    }
+  }
+  if((restaurantKey && !basket.hidden) || selection){renderBasket();if(!reviewPage.hidden)updateReviewAddress();}
+}
 
 function applyCustomerFavorites(ids) {
   customerFavorites = new Set(ids);
@@ -450,8 +533,7 @@ async function fetchCustomerProfile(generation) {
   if (generation !== customerGeneration) throw Error('Die Anmeldung hat sich geändert. Bitte versuche es erneut.');
   if (!Array.isArray(profile.favorites)) throw Error('Kundenkonto derzeit nicht verfügbar.');
   setCustomerSignedIn(true);
-  customerMainAddress = formatMainAddress(profile.details);
-  customerCheckoutDetails=profile.details;
+  applyCustomerCheckoutDetails(profile.details);
   renderSavedLocations(profile);
   applyCustomerFavorites(profile.favorites);
   return profile;
@@ -525,12 +607,17 @@ function setCustomerSignedIn(signedIn) {
   if (!signedIn) {
     customerMainAddress = undefined;
     customerCheckoutDetails=undefined;
-    if(!pendingOrder) for(const field of Object.values(addressInputs))field.value='';
+    if(!pendingOrder){
+      addressDraftEdited=false;
+      for(const field of Object.values(addressInputs))field.value='';
+      if(changed)document.getElementById('addressSearch').value=form.elements.postcode.value;
+      if(!reviewPage.hidden)closeOrderReview({focus:false});
+    }
     document.getElementById("savedLocationChoices").replaceChildren();
     document.getElementById("savedLocationChoices").hidden = true;
     try {
       const point = JSON.parse(sessionStorage.getItem('bringness-delivery-point'));
-      if (point?.fromMainAddress) sessionStorage.removeItem('bringness-delivery-point');
+      if (changed || point?.fromMainAddress || point?.accountAddress) {sessionStorage.removeItem('bringness-delivery-point');document.getElementById('addressSearch').value=form.elements.postcode.value;}
     } catch {}
     applyCustomerFavorites([]);
     document.getElementById('saveCustomerAddress').checked = false;
@@ -558,10 +645,15 @@ async function refreshCustomerSession() {
 }
 async function customerRequest(action, data) {
   const generation = customerGeneration;
-  const response = await fetch('/api/v1/delivery-portal/customer/'+action,data ? {
-    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)
-  } : {cache:'no-store'});
-  const result = await response.json();
+  const path='/api/v1/delivery-portal/customer/'+action;
+  let response,result;
+  if(data){
+    response=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+    result=await response.json();
+  }else{
+    const read=await orderingRead(path,{cache:'no-store'});
+    response=read;result=read.data;
+  }
   if (!response.ok) {
     if (generation === customerGeneration && response.status === 401 && action !== 'confirm-code') setCustomerSignedIn(false);
     throw Error(result.error || 'Kundenanmeldung derzeit nicht verfügbar.');
@@ -818,8 +910,10 @@ async function openCustomerSection(section, afterSave) {
         if (button.disabled) return;
         button.disabled = true;
         try {
+          const generation=customerGeneration;
           const saved = await customerRequest('profile',Object.fromEntries(new FormData(customerDetailsForm)));
-          if (customerSignedIn) customerMainAddress = formatMainAddress(saved.details);
+          if(generation!==customerGeneration || !customerSignedIn)return;
+          if (customerSignedIn) applyCustomerCheckoutDetails(saved.details,{saved:true});
           if (afterSave) {
             dialog.close();
             await afterSave();
@@ -836,7 +930,7 @@ async function openCustomerSection(section, afterSave) {
         const row = document.createElement('li');
         const link = document.createElement('a');
         link.href = orderingUrl({category:shop.category ?? category,mode:form.elements.mode.value,
-          postcode:initialPostcode,restaurant:shop.id});
+          postcode:form.elements.postcode.value,restaurant:shop.id});
         link.textContent = shop.name;
         const heart = document.createElement('span');
         heart.className = 'customer-favorite-heart';
@@ -1059,13 +1153,17 @@ function renderBasket() {
     document.getElementById('shopBasketSummary').hidden=empty;
     document.getElementById('basketHeading').textContent = 'Warenkorb';
     finish.hidden = empty; finish.disabled = empty || orderingBlocked;
+    updateBasketAddress(selection?.delivery ?? form.elements.mode.value==='delivery',selection?.postcode ?? form.elements.postcode.value);
     if (empty) { document.getElementById('basketAddressLoginNotice').hidden = true; document.getElementById('shopBasketProgress').hidden=true; basketTotal.textContent = ''; document.getElementById('basketMinimum').textContent = ''; addressFields.hidden = true; document.getElementById('basketPreviewNotice').hidden = true; document.getElementById('basketRestaurant').textContent = ''; if (shopBasketRestored) saveShopBasket(); return; }
   }
   if (basket.hidden) return;
   const {restaurant, delivery} = selection;
-  addressFields.hidden = !delivery || !(selection.mollieTestCheckout || selection.onlinePickup);
-  addressFields.disabled = addressFields.hidden || Boolean(pendingOrder) || sending;
-  document.getElementById('deliveryAddressHint').textContent=selection.mollieTestCheckout?'Testzahlung – keine echte Abbuchung. Bitte vollständige Lieferadresse eingeben.':'Bitte Name, Straße mit Hausnummer und Ort eingeben. Die Lieferadresse wird vor der Zahlung geprüft.';
+  // Keep the address in the review, not a second mandatory basket form.
+  if(delivery && selection.onlinePickup && !addressDraftEdited && !pendingOrder)prefillReviewAddress(selection.postcode);
+  const inReview=reviewAddressSlot.contains(addressFields);
+  addressFields.hidden = !inReview;
+  addressFields.disabled = !inReview || Boolean(pendingOrder) || sending;
+  document.getElementById('deliveryAddressHint').textContent=selection.mollieTestCheckout?'Testzahlung – keine echte Abbuchung.':'Die Lieferadresse wird vor der Zahlung geprüft.';
   document.getElementById('basketRestaurant').textContent = restaurant.name + (delivery ? ' · Lieferung' : ' · Abholung');
   let subtotal = 0;
   let deposit = 0;
@@ -1177,24 +1275,38 @@ function syncReviewControls(){
 }
 function resetReviewAddress(){
   if(basketAddressParent){basketAddressParent.append(addressFields);basketAddressParent=null;}
-  reviewAddressSlot.hidden=true;
+  reviewAddressSlot.hidden=true;addressFields.hidden=true;addressFields.disabled=true;
 }
 function prefillReviewAddress(postcode){
   const d=customerCheckoutDetails;
-  if(!d)return;
+  if(!customerSignedIn||!d||addressDraftEdited||pendingOrder)return;
   if(!addressInputs.recipient.value.trim())addressInputs.recipient.value=[d.firstName,d.lastName].filter(Boolean).join(' ');
-  const entered=document.getElementById('addressSearch').value.trim();
-  if(d.postcode===postcode&&(!entered||/^\d{5}$/.test(entered)||entered===formatMainAddress(d))){
-    if(!addressInputs.street.value.trim())addressInputs.street.value=d.street||'';
-    if(!addressInputs.city.value.trim())addressInputs.city.value=d.city||'';
+  const primary=mainAddressFor(postcode);
+  const selected=selectedAddressFor(postcode);
+  const [street,locality]=String(selected?.label??'').split(', ');
+  const alternate=street&&locality?.startsWith(postcode+' ')?{street,city:locality.slice(6)}:undefined;
+  const address=primary??alternate;
+  if(address){
+    if(!addressInputs.street.value.trim())addressInputs.street.value=address.street;
+    if(!addressInputs.city.value.trim())addressInputs.city.value=address.city;
   }
+}
+function completeCheckoutAddress(){return Object.values(addressInputs).every(input=>input.value.trim())&&/\d/.test(addressInputs.street.value);}
+function updateBasketAddress(delivery,postcode){
+  const summary=document.getElementById('shopBasketAddress');
+  const primary=delivery&&mainAddressFor(postcode);
+  const alternate=delivery&&selectedAddressFor(postcode)?.label;
+  const label=delivery&&addressDraftEdited&&completeCheckoutAddress()?addressInputs.street.value.trim()+', '+postcode+' '+addressInputs.city.value.trim():primary?formatMainAddress(primary):alternate;
+  summary.hidden=!label;
+  document.getElementById('shopBasketAddressText').textContent=label||'';
+  document.getElementById('shopBasketPostcode').parentElement.hidden=Boolean(label);
 }
 function updateReviewAddress(){
   if(!selection?.delivery||!selection.onlinePickup)return;
   const address=Object.values(addressInputs).map(input=>input.value.trim()).filter(Boolean).join(', ');
   document.getElementById('orderReviewAddress').textContent=address?address+', '+selection.postcode:'PLZ '+selection.postcode+' · Bitte Lieferadresse ergänzen.';
 }
-for(const input of Object.values(addressInputs))input.addEventListener('input',updateReviewAddress);
+for(const input of Object.values(addressInputs))input.addEventListener('input',()=>{addressDraftEdited=true;updateReviewAddress();});
 
 function reviewFingerprint() {
   if (!selection) return '';
@@ -1262,7 +1374,7 @@ function openOrderReview({navigate=true}={}) {
   set('orderReviewPaymentHelp',selection.mollieTestCheckout?'Testmodus: Wähle die Test-Zahlungsart bei Mollie. Es wird kein Geld abgebucht.':'Wähle oder ändere deine verfügbare Zahlungsart bei Mollie vor der endgültigen Zahlung.');
   if(delivery&&selection.onlinePickup){
     basketAddressParent??=addressFields.parentElement;
-    reviewAddressSlot.append(addressFields);reviewAddressSlot.hidden=false;addressFields.hidden=false;addressFields.disabled=false;
+    reviewAddressSlot.append(addressFields);reviewAddressSlot.hidden=completeCheckoutAddress();addressFields.hidden=false;addressFields.disabled=false;
     updateReviewAddress();
   }else resetReviewAddress();
   checkoutFeedback('');
@@ -1375,13 +1487,14 @@ async function finishOrder(event, reviewed = false) {
   if (delivery && (selection.mollieTestCheckout || onlinePickup) && !pendingOrder) {
     for (const field of Object.values(addressInputs)) {
       if (!field.value.trim()) {
+        reviewAddressSlot.hidden=false;
         checkoutFeedback('Bitte die Lieferadresse vollständig eingeben.');
         field.focus();
         return;
       }
     }
     address = Object.fromEntries(Object.entries(addressInputs).map(([key,field])=>[key,field.value.trim()]));
-    if(!/\d/.test(address.street)){checkoutFeedback('Bitte Straße und Hausnummer eingeben.');addressInputs.street.focus();return;}
+    if(!/\d/.test(address.street)){reviewAddressSlot.hidden=false;checkoutFeedback('Bitte Straße und Hausnummer eingeben.');addressInputs.street.focus();return;}
   }
   const retrying=Boolean(pendingOrder);
   pendingOrder ??= {
@@ -1413,6 +1526,7 @@ async function finishOrder(event, reviewed = false) {
       // These address errors are explicitly produced before a checkout intent is
       // reserved; even a same-request retry may safely correct its address.
       const addressRejectedBeforeReservation = (response.status===409 && result.errorCode==='BRG-ADRESSE-01') || (response.status===503 && result.errorCode==='BRG-ADRESSE-02');
+      if(addressRejectedBeforeReservation)reviewAddressSlot.hidden=false;
       if (addressRejectedBeforeReservation || (!retrying && [400,401,403,404,409,415,429].includes(response.status))) pendingOrder = null;
       if (response.status === 401 && (onlinePickup || selection.mollieTestCheckout)) {
         setCustomerSignedIn(false);
@@ -1549,9 +1663,9 @@ async function verifyMainDeliveryAddress(restaurant,postcode) {
   } else {
     query.set('useMainAddress','1');
   }
-  const response = await fetch('/api/v1/delivery-catalog?'+query);
+  const response = await orderingRead('/api/v1/delivery-catalog?'+query);
   if (!response.ok) return;
-  const {restaurants} = await response.json();
+  const {restaurants} = response.data;
   const verified = restaurants?.find(entry => entry.id === restaurant.id);
   if (verified?.delivery !== true || verified.requiresDeliveryAddress ||
       form.elements.mode.value !== 'delivery' || form.elements.postcode.value !== postcode) return;
@@ -1578,6 +1692,7 @@ function savedDeliveryPoint(postcode) {
 }
 
 async function primaryDeliveryPoint(postcode) {
+  if(!/^\d{5}$/.test(postcode))return;
   const profile = await loadCustomerProfile();
   const generation = customerGeneration;
   const details = profile.details;
@@ -1597,10 +1712,19 @@ async function primaryDeliveryPoint(postcode) {
 }
 
 async function search() {
+  const version=++searchVersion;
   let { mode, postcode } = Object.fromEntries(new FormData(form));
   let delivery = mode === 'delivery';
   results.replaceChildren();
   if (saveTaste) return searchSaveTaste(postcode);
+  if(restaurantKey){
+    orderingBlocked=true;basket.hidden=true;
+    document.getElementById('storefrontMenu').replaceChildren();
+    document.getElementById('storefrontCategories').hidden=true;
+    document.getElementById('fashionProduct')?.remove();
+    document.body.classList.remove('fashion-detail');
+    document.getElementById('shopOpeningNotice').textContent='Öffnungszeiten werden geprüft …';
+  }
   status.textContent = 'Restaurants werden gesucht …';
   const testShops = (category === 'essen' ? samples : []).filter(restaurant => delivery
     ? restaurant.delivery.includes(postcode)
@@ -1615,8 +1739,8 @@ async function search() {
       query.set('latitude',point.latitude);
       query.set('longitude',point.longitude);
     }
-    const response = await fetch('/api/v1/delivery-catalog?' + query);
-    const data = await response.json();
+    const response = await orderingRead('/api/v1/delivery-catalog?' + query);
+    const data = response.data;
     if (!response.ok || !Array.isArray(data.restaurants)) throw Error(data.error);
     return data.restaurants;
   }
@@ -1633,6 +1757,7 @@ async function search() {
       const shops = await loadCatalog(restaurantKey);
       matches = restaurantKey ? shops : [...shops, ...testShops.filter(() => demo && !shops.some(real => isTestShopName(real.name)))];
     }
+    if(version!==searchVersion)return;
     if (!restaurantKey && delivery && !demo && !matches.some(shop => shop.delivery || shop.requiresDeliveryAddress)) {
       const pickupShops = matches.filter(shop => shop.pickup === true || isTestShopName(shop.name));
       if (pickupShops.length) {
@@ -1644,6 +1769,7 @@ async function search() {
       }
     } else if (!restaurantKey && !delivery && !matches.length && !demo) {
       const deliveryShops = await loadCatalog(null,'delivery');
+      if(version!==searchVersion)return;
       matches = deliveryShops.filter(shop => shop.delivery === true || shop.requiresDeliveryAddress === true);
       if (matches.length) {
         mode = 'delivery';
@@ -1659,6 +1785,7 @@ async function search() {
     if (restaurantKey && missingShop && !modeDemo) {
       const alternate = delivery ? 'pickup' : 'delivery';
       const otherShops = await loadCatalog(testAlias ? orderingTestShopId : restaurantKey, alternate);
+      if(version!==searchVersion)return;
       const available = otherShops.filter(shop => (shop[alternate] === true || (!delivery && shop.requiresDeliveryAddress === true))
         && (testAlias ? isTestShopName(shop.name) : String(shop.id) === restaurantKey));
       if (available.length === 1) {
@@ -1674,16 +1801,21 @@ async function search() {
       }
     }
   } catch {
-    status.textContent = 'Suche derzeit nicht verfügbar. Bitte erneut versuchen.';
-    if (!restaurantKey) setUpRestaurantControls(delivery, true);
+    if(version!==searchVersion)return;
+    const retry=document.createElement('button');retry.type='button';retry.className='order-completion-back';retry.textContent='Erneut versuchen';retry.onclick=()=>void search();
+    status.replaceChildren(document.createTextNode('Shop konnte nicht geladen werden. '),retry);
+    if (restaurantKey) {document.getElementById('shopOpeningNotice').textContent='Öffnungszeiten derzeit nicht verfügbar.';basket.hidden=true;}
+    else setUpRestaurantControls(delivery, true);
     return;
   }
+  if(version!==searchVersion)return;
   if (restaurantKey) {
     let restaurant = matches.find(entry => String(entry.id ?? entry.name) === restaurantKey || (testAlias && isTestShopName(entry.name)));
-    if (!demo && delivery && mode === 'delivery' && restaurant?.requiresDeliveryAddress && !savedDeliveryPoint(postcode)) {
+    if (!demo && delivery && mode === 'delivery' && restaurant?.requiresDeliveryAddress && !restaurant.onlineCheckout && !savedDeliveryPoint(postcode)) {
       try { restaurant = await verifyMainDeliveryAddress(restaurant,postcode) ?? restaurant; }
       catch { /* The cart offers manual address selection if automatic verification fails. */ }
     }
+    if(version!==searchVersion)return;
     await renderStorefront(restaurant, mode, postcode);
     return;
   }
@@ -1930,7 +2062,7 @@ function setUpRestaurantControls(delivery, searchFailed = false) {
   update();
 }
 
-const initialPostcode = initialSearch.get('postcode') || '';
+let initialPostcode = initialSearch.get('postcode') || '';
 const initialMode = saveTaste ? 'pickup' : (initialSearch.get('mode') || 'delivery');
 const hasSearch = true;
 if (demo) {
@@ -2028,7 +2160,6 @@ if (hasSearch) {
       document.getElementById(id).hidden = false;
     }
   }
-  void search();
 }
 
 const scenes = [...document.querySelectorAll('.scene')];
@@ -2113,7 +2244,7 @@ function updateStorefrontModes(restaurant, mode, postcode) {
     const links = [document.getElementById(id),document.querySelector('.shop-fulfillment a[data-mode="' + value + '"]')];
     for (const link of links) {
       link.hidden = !available;
-      link.href = orderingUrl({category, mode:value, postcode, restaurant:restaurant?.id ?? restaurantKey});
+      link.href = orderingUrl({category, mode:value, postcode:value==='delivery' && mode==='pickup' && customerMainAddress ? customerCheckoutDetails.postcode : postcode, restaurant:restaurant?.id ?? restaurantKey});
       if (value === mode) link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
       link.classList.toggle('active',value === mode);
@@ -2149,9 +2280,8 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=20261229-checkout';
   if (unifiedStorefront || category === 'mode') document.body.classList.add('unified-storefront');
-  if (category === 'mode') document.body.classList.add('fashion-storefront'); document.head.append(stylesheet);
+  if (category === 'mode') document.body.classList.add('fashion-storefront');
   const layout = document.createElement('div'); layout.className='shop-layout';
   const content = document.createElement('div'); content.className='shop-content';
   const parent=storefront.parentElement;
@@ -2238,7 +2368,11 @@ function setupStorefrontUI() {
     segment.append(link);
   }
   const postcode=document.createElement('small');postcode.innerHTML='Liefer-/Abhol-PLZ <input id="shopBasketPostcode" inputmode="numeric" maxlength="5" aria-label="Liefer-/Abhol-PLZ">';
-  mode.append(segment,postcode);
+  const savedAddress=document.createElement('div');savedAddress.id='shopBasketAddress';savedAddress.hidden=true;
+  const addressText=document.createElement('span');addressText.id='shopBasketAddressText';
+  const change=document.createElement('button');change.type='button';change.textContent='Ändern';change.onclick=()=>openDeliveryAddress();
+  savedAddress.append(addressText,change);
+  mode.append(segment,postcode,savedAddress);
   document.getElementById('basketHeading').after(mode,empty);
   const summary=document.createElement('p');summary.id='shopBasketSummary';summary.hidden=true;document.getElementById('basketTotal').before(summary);
   const progress=document.createElement('progress');progress.id='shopBasketProgress';progress.hidden=true;document.getElementById('basketMinimum').before(progress);
@@ -2300,14 +2434,14 @@ function updateStorefrontAvailability(opening, todayHours) {
 function shopBasketKey(postcode = initialPostcode) {
   return 'bringness-shop-basket:'+restaurantKey+':'+form.elements.mode.value+':'+postcode;
 }
-form.addEventListener('bringness:address-selected',event => {
-  const postcode = event.detail.postcode;
+form.addEventListener('bringness:address-selected',event => moveBasketToPostcode(event.detail.postcode));
+function moveBasketToPostcode(postcode) {
   if (!restaurantKey || !quantities.size || postcode === initialPostcode || sending || pendingOrder) return;
   try {
     const draft = sessionStorage.getItem(shopBasketKey());
     if (draft) sessionStorage.setItem(shopBasketKey(postcode),draft);
   } catch {}
-});
+}
 function saveShopBasket(){
   if (!restaurantKey || pendingOrder || sending) return;
   try {sessionStorage.setItem(shopBasketKey(),JSON.stringify([...quantities].map(([dish,qty])=>({id:String(dish.id??dish.name),qty}))));}catch{}
@@ -2315,11 +2449,12 @@ function saveShopBasket(){
 function restoreShopBasket(restaurant,delivery,postcode,menu,checkout){
   if(shopBasketRestored || pendingOrder || quantities.size) return; shopBasketRestored=true;
   try {
-    const saved=JSON.parse(sessionStorage.getItem(shopBasketKey()) || '[]');if(!Array.isArray(saved))return;
+    const saved=JSON.parse(sessionStorage.getItem(shopBasketKey()) ?? (adoptedProfilePostcode ? sessionStorage.getItem(shopBasketKey('')) : null) ?? '[]');if(!Array.isArray(saved))return;
     for(const row of saved.slice(0,250)){
       const dish=menu.find(d=>String(d.id??d.name)===row.id);
       if(dish && Number.isInteger(row.qty) && row.qty>0 && row.qty<=99) quantities.set(dish,row.qty);
     }
+    if(adoptedProfilePostcode)sessionStorage.removeItem(shopBasketKey(''));
     if(quantities.size) {selection={restaurant,delivery,postcode,mollieTestCheckout:checkout.mollieTestCheckout,onlinePickup:checkout.onlinePickup,basketPreview:Boolean(checkout.basketPreview)};basketMessage.textContent='Warenkorb mit aktuellen Preisen wiederhergestellt. Bitte prüfe die Auswahl.';}
   }catch{}
 }
@@ -2365,4 +2500,8 @@ async function restoreCustomerAccess() {
   }
   if (initialSearch.get('login') === '1' && !customerSignedIn) openCustomerLogin();
 }
-void restoreCustomerAccess();
+const customerAccess=restoreCustomerAccess();
+// On a direct link without a postcode, allow the signed-in profile to supply
+// the default before loading the shop; a bounded read still permits guests.
+if(!demo && initialMode==='delivery' && !initialPostcode){status.textContent='Gespeicherte Lieferadresse wird geladen …';void customerAccess.then(()=>search());}
+else void search();

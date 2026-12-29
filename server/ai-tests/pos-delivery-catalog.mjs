@@ -909,3 +909,67 @@ for(const [category,online,mode] of [['essen',true,'test'],['mode',true,'live'],
  w.close();
 }
 console.log('Marketplace review: visible editable address, actual payment mode, blocked merchant, immutable same-request retry and proven terminal recovery passed.');
+
+// A signed-in customer with a complete main address can enter a direct shop
+// link without a postcode, reuse a pre-existing basket, and confirm using the
+// stored details without client-side geocoding or any repeated input.
+for(const scenario of ['primary','explicit-postcode','alternative','timeout']){
+ const rid=testId,shop={...delivery,id:rid,name:'Synthetic shop',onlineCheckout:true,onlinePaymentMode:'test',
+  requiresDeliveryAddress:true,minimumCents:0,delivery:false,openingStatus:{isOpen:true}};
+ const detail={firstName:'Test',lastName:'Kunde',postcode:'10551',street:'Teststr. 1',city:'Berlin'};
+ const postcode=scenario==='explicit-postcode'?'10115':scenario==='alternative'?'10551':'';
+ const {window:w}=new JSDOM(storefront('index.html'),{url:'https://bringness.de/bestellen/?mode=delivery&postcode='+postcode+'&restaurant='+rid,runScripts:'outside-only'});
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+ const timer=w.setTimeout.bind(w);
+ if(scenario==='timeout')w.setTimeout=(fn,ms,...args)=>timer(fn,ms===10000?10:ms,...args);
+ const posts=[],queries=[];
+ let stalled=scenario==='timeout';
+ if(scenario==='primary')w.sessionStorage.setItem('bringness-shop-basket:'+rid+':delivery:',JSON.stringify([{id:shop.menu[0].id,qty:2}]));
+ if(scenario==='alternative')w.sessionStorage.setItem('bringness-delivery-point',JSON.stringify({postcode:'10551',label:'Andere Straße 9, 10551 Berlin',latitude:52.53,longitude:13.34,accountAddress:true}));
+ w.fetch=async(path,opt)=>{
+  if(path===customerUrl+'profile')return {ok:true,json:async()=>({favorites:[],addresses:[],details:detail})};
+  if(path===customerUrl+'logout')return {ok:true,json:async()=>({})};
+  if(path==='/api/v1/delivery-portal/checkout'){posts.push(JSON.parse(opt.body));return {ok:true,json:async()=>({intentId:restaurantId,status:'failed',paymentMode:'test'})};}
+  assert.match(path,/^\/api\/v1\/delivery-catalog\?/);queries.push(new URL(path,'https://bringness.de').searchParams);
+  if(stalled)return new Promise(()=>{});
+  return {ok:true,json:async()=>({restaurants:[shop]})};
+ };
+ w.eval(storefront('preview.js'));w.eval(storefront('address-search.js'));
+ await new Promise(r=>setTimeout(r,scenario==='timeout'?35:0));
+ const d=w.document,$=id=>d.getElementById(id);
+ if(scenario==='timeout'){
+  assert.match($('status').textContent,/Shop konnte nicht geladen werden/);
+  assert.match($('shopOpeningNotice').textContent,/nicht verfügbar/);
+  stalled=false;$('status').querySelector('button').click();await new Promise(r=>setTimeout(r,0));
+ }
+ assert.equal(queries.at(-1).get('postcode'),postcode||'10551');
+ assert.equal(new URL(w.location.href).searchParams.get('postcode'),postcode||'10551');
+ assert(!queries.some(q=>q.has('useMainAddress')),'online checkout verifies its submitted address on the server');
+ if(scenario==='primary'){
+  assert.equal($('basketItems').children.length,1);
+  assert.equal($('basketItems').querySelector('[aria-label=Menge]').textContent,'2');
+ }else d.querySelector('.shop-product button[title="Zum Warenkorb hinzufügen"]').click();
+ assert.equal($('deliveryAddress').hidden,true);
+ if(scenario==='explicit-postcode'){
+  assert.equal($('shopBasketAddress').hidden,true);
+  $('finishDemo').click();assert.equal($('orderReviewAddressFields').hidden,false);
+  assert.equal($('deliveryStreet').value,''); // an explicit other postcode must not silently use the main street
+  $('orderReviewConfirm').click();assert.equal(posts.length,0);
+ }else{
+  const street=scenario==='alternative'?'Andere Straße 9':'Teststr. 1';
+  assert.match($('shopBasketAddressText').textContent,new RegExp(street.replace('.','\\.')));
+  assert.equal($('shopBasketPostcode').parentElement.hidden,true);
+  $('finishDemo').click();assert.equal($('orderReviewAddressFields').hidden,true);
+  assert.equal($('deliveryRecipient').value,'Test Kunde');
+  assert.equal($('deliveryStreet').value,street);
+  $('orderReviewConfirm').click();await new Promise(r=>setTimeout(r,0));
+  assert.equal(posts.length,1);assert.equal(posts[0].postcode,'10551');
+  assert.equal(posts[0].address.street,street);assert.equal(posts[0].expectedPaymentMode,'test');
+  $('orderReviewBack').click();
+  $('menuCustomerLogout').click();await new Promise(r=>setTimeout(r,0));
+  assert.equal($('deliveryStreet').value,'');assert.equal($('shopBasketAddressText').textContent,'');
+  assert.equal(w.sessionStorage.getItem('bringness-delivery-point'),null);
+ }
+ w.close();
+}
+console.log('Saved main address, explicit alternate postcode/address, preserved basket, bounded catalogue retry and logout privacy passed.');
