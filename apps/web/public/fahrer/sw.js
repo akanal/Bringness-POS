@@ -1,5 +1,5 @@
-const CACHE="bringness-fahrer-ansichten-20261229-v9";
-const SHELL=["/fahrer/","/fahrer/index.html","/fahrer/app.js?v=fahrer-ansichten-20261229-v9","/fahrer/preferences.js?v=fahrer-ansichten-20261229-v9","/fahrer/install.js?v=fahrer-ansichten-20261229-v9","/fahrer/style.css?v=fahrer-ansichten-20261229-v9","/fahrer/icon.svg?v=fahrer-design-20261229","/fahrer/manifest.webmanifest"];
+const CACHE="bringness-fahrer-glocke-dienstplan-20261229-v10";
+const SHELL=["/fahrer/","/fahrer/index.html","/fahrer/app.js?v=fahrer-glocke-dienstplan-20261229-v10","/fahrer/preferences.js?v=fahrer-glocke-dienstplan-20261229-v10","/fahrer/install.js?v=fahrer-glocke-dienstplan-20261229-v10","/fahrer/style.css?v=fahrer-glocke-dienstplan-20261229-v10","/fahrer/icon.svg?v=fahrer-design-20261229","/fahrer/manifest.webmanifest"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("bringness-fahrer-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener("fetch",e=>{const u=new URL(e.request.url);if(e.request.method!=="GET"||u.origin!==self.location.origin||!u.pathname.startsWith("/fahrer/"))return;e.respondWith(fetch(e.request).then(r=>{const copy=r.clone();caches.open(CACHE).then(c=>c.put(e.request,copy));return r}).catch(()=>caches.match(e.request).then(r=>r||caches.match("/fahrer/index.html"))))});

@@ -120,7 +120,7 @@ export async function loginDriver(db,{restaurantId,email,password}){
 }
 export async function driverSession(db,token){
  if(!tokenPattern.test(token||''))return null;
- return (await db.query(`SELECT d.id,d.restaurant_id,d.display_name FROM driver_sessions s JOIN driver_accounts d ON d.id=s.driver_id WHERE s.token_hash=$1 AND s.expires_at>now() AND d.active=true`,[hash(token)])).rows[0]??null;
+ return (await db.query(`SELECT d.id,d.restaurant_id,d.display_name,d.email FROM driver_sessions s JOIN driver_accounts d ON d.id=s.driver_id WHERE s.token_hash=$1 AND s.expires_at>now() AND d.active=true`,[hash(token)])).rows[0]??null;
 }
 export async function revokeDriver(db,{ownerToken,driverId}){
  if(!tokenPattern.test(ownerToken||'')||!uuid.test(driverId||''))fail('Ungültige Anfrage');

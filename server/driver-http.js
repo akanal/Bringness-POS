@@ -2,7 +2,7 @@ import {readJsonObject} from './http-body.js';
 import {BoundedLoginAttempts} from './auth-attempts.js';
 import {driverLoginInput,requestDriverLoginLink,loginDriver,redeemDriverLink,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
 import {collectionQR,assignCollection,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from './driver-dispatch.js';
-import {driverHistory,driverLocation,saveDriverLocation} from './driver-views.js';
+import {driverHistory,driverLocation,saveDriverLocation,driverSchedules} from './driver-views.js';
 import {createMailProbe} from './ai-mail-health.js';
 import {createHash} from 'node:crypto';
 const prefix='/api/v1/driver/',cookie='__Host-bringness-driver';
@@ -23,6 +23,7 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
    if(req.method==='GET'&&action==='orders')return send(res,200,await transaction(db=>myDriverOrders(db,token)));
    if(req.method==='GET'&&action==='history')return send(res,200,{history:await transaction(db=>driverHistory(db,token))});
    if(req.method==='GET'&&action==='location')return send(res,200,{location:await transaction(db=>driverLocation(db,token))});
+   if(req.method==='GET'&&action==='schedules')return send(res,200,await transaction(db=>driverSchedules(db,token)));
    if(req.method!=='POST')return send(res,405,{error:'Methode nicht erlaubt.'});
    if((req.headers.origin!==origin&&!(origin==='https://bringness.de'&&req.headers.origin==='https://bringness-pos.de'&&['collect','assign','overview','invite','revoke'].includes(action)))||!/^application\/json(?:\s*;.*)?$/i.test(req.headers['content-type']||''))return send(res,403,{error:'Anfrage nicht erlaubt.'});
    const body=await readJsonObject(req,{maxBytes:8192});
