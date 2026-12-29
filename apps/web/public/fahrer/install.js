@@ -1,7 +1,7 @@
 (()=>{
 const box=document.getElementById("installBox"),btn=document.getElementById("installApp"),hint=document.getElementById("installHint"),fallback=document.getElementById("installFallback");
 if(!box||!btn)return;
-if("serviceWorker" in navigator)navigator.serviceWorker.register("/fahrer/sw.js?v=fahrer-navigation-passkey-20261229-v11",{scope:"/fahrer/"}).then(reg=>reg.update()).catch(()=>{});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/fahrer/sw.js?v=fahrer-profil-dropdowns-20261229-v12",{scope:"/fahrer/"}).then(reg=>reg.update()).catch(()=>{});
 const standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
 if(standalone){box.hidden=true;return}
 let deferred=null;
