@@ -8,20 +8,191 @@ const on=(id,fn)=>{const n=$(id);if(n)n.onclick=fn;};
 const validBusiness=value=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value||'');
 const rememberedBusiness=()=>{try{const v=localStorage.getItem('bringness-driver-business')||'';return validBusiness(v)?v:'';}catch{return '';}};
 const rememberBusiness=value=>{try{if(validBusiness(value))localStorage.setItem('bringness-driver-business',value);}catch{}};
-let link=null,authVersion=0,ordersLoad=null,refreshTimer=null,activeQR=null,qrVersion=0,ordersSnapshot=null,currentOrders=[],currentCollections=[],currentHistory=[],currentDriverId='',notificationBaselineDriver='',signedIn=false;
+let link=null,authVersion=0,ordersLoad=null,refreshTimer=null,activeQR=null,qrVersion=0,ordersSnapshot=null,currentOrders=[],currentCollections=[],currentHistory=[],currentDriverId='',notificationBaselineDriver='',signedIn=false,signalContext=null;
 const preferences=window.BringnessDriverPreferences;
-const views=['dashboard','toursView','historyView','locationView','detailView','profileView'];
-function showView(id){for(const v of views)setHidden(v,v!==id);setHidden('login',true);setHidden('activation',true);setHidden('bottomBar',!signedIn);setHidden('bellBtn',!signedIn);document.querySelectorAll('.bottom-bar button').forEach(b=>{const selected=b.dataset.view===id||(id==='detailView'&&b.dataset.view==='toursView');if(b.classList)b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});const hash={dashboard:'#start',toursView:'#touren',historyView:'#verlauf',locationView:'#standort',detailView:'#detail',profileView:'#profil'}[id];if(hash&&location.hash!==hash&&typeof history!=='undefined'&&history.replaceState)history.replaceState(null,'',hash);if(window.scrollTo)window.scrollTo(0,0);}
-function showLogin(){signedIn=false;currentDriverId='';notificationBaselineDriver='';stopRefresh();closeQR();for(const v of views)setHidden(v,true);setHidden('activation',true);setHidden('login',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
-function showActivation(){signedIn=false;stopRefresh();for(const v of views)setHidden(v,true);setHidden('login',true);setHidden('activation',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
+const views=['dashboard','toursView','historyView','locationView','detailView','profileView','signalView','navigationView'];
+let speechQueue=Promise.resolve(),navigationState=null;
+function stopNavigationResources(){
+ if(navigationState?.watchId!=null&&navigator.geolocation)navigator.geolocation.clearWatch(navigationState.watchId);
+ if(navigationState?.wake?.release)navigationState.wake.release().catch(()=>{});
+ navigationState=null;
+}
+function showView(id,historyMode='push'){if(id!=='navigationView'&&navigationState)stopNavigationResources();for(const v of views)setHidden(v,v!==id);setHidden('login',true);setHidden('activation',true);setHidden('bottomBar',!signedIn);setHidden('bellBtn',!signedIn);document.querySelectorAll('.bottom-bar button').forEach(b=>{const selected=b.dataset.view===id||(id==='detailView'&&b.dataset.view==='toursView')||(id==='navigationView'&&b.dataset.view==='locationView');if(b.classList)b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});const hash={dashboard:'#start',toursView:'#touren',historyView:'#verlauf',locationView:'#standort',detailView:'#detail',profileView:'#profil',signalView:'#signale',navigationView:'#navigation'}[id];if(hash&&location.hash!==hash&&typeof history!=='undefined'){if(historyMode==='push'&&history.pushState)history.pushState(null,'',hash);else if(historyMode==='replace'&&history.replaceState)history.replaceState(null,'',hash);}if(window.scrollTo)window.scrollTo(0,0);}
+function showLogin(){signedIn=false;currentDriverId='';notificationBaselineDriver='';stopRefresh();closeQR();stopNavigationResources();for(const v of views)setHidden(v,true);setHidden('activation',true);setHidden('login',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
+function showActivation(){signedIn=false;stopRefresh();stopNavigationResources();for(const v of views)setHidden(v,true);setHidden('login',true);setHidden('activation',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
 async function request(action,body){const response=await fetch('/api/v1/driver/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',headers:body===undefined?{}:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await response.json().catch(()=>({}));if(!response.ok)throw Object.assign(Error(data.error||'Fahrerzugang nicht verfügbar.'),{status:response.status,code:data.code});return data;}
+function base64UrlToBuffer(value){
+ const base=String(value).replace(/-/g,'+').replace(/_/g,'/');
+ const padded=base.padEnd(Math.ceil(base.length/4)*4,'=');
+ const bytes=Uint8Array.from(atob(padded),character=>character.charCodeAt(0));
+ return bytes.buffer;
+}
+function bufferToBase64Url(value){
+ const bytes=new Uint8Array(value);
+ let binary='';
+ for(const byte of bytes)binary+=String.fromCharCode(byte);
+ return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function preparePublicKeyOptions(options){
+ const publicKey={...options,challenge:base64UrlToBuffer(options.challenge)};
+ if(publicKey.user?.id)publicKey.user={...publicKey.user,id:base64UrlToBuffer(publicKey.user.id)};
+ if(Array.isArray(publicKey.excludeCredentials))publicKey.excludeCredentials=publicKey.excludeCredentials.map(item=>({...item,id:base64UrlToBuffer(item.id)}));
+ if(Array.isArray(publicKey.allowCredentials))publicKey.allowCredentials=publicKey.allowCredentials.map(item=>({...item,id:base64UrlToBuffer(item.id)}));
+ return publicKey;
+}
+function registrationResponseJSON(credential){
+ const response=credential.response;
+ return{id:credential.id,rawId:bufferToBase64Url(credential.rawId),type:credential.type,
+  response:{attestationObject:bufferToBase64Url(response.attestationObject),clientDataJSON:bufferToBase64Url(response.clientDataJSON),transports:typeof response.getTransports==='function'?response.getTransports():[]},
+  clientExtensionResults:credential.getClientExtensionResults?credential.getClientExtensionResults():{}};
+}
+function authenticationResponseJSON(credential){
+ const response=credential.response;
+ return{id:credential.id,rawId:bufferToBase64Url(credential.rawId),type:credential.type,
+  response:{authenticatorData:bufferToBase64Url(response.authenticatorData),clientDataJSON:bufferToBase64Url(response.clientDataJSON),signature:bufferToBase64Url(response.signature),userHandle:response.userHandle?bufferToBase64Url(response.userHandle):null},
+  clientExtensionResults:credential.getClientExtensionResults?credential.getClientExtensionResults():{}};
+}
 function parseLink(){const params=new URLSearchParams(location.hash.replace(/^#/,''));const token=params.get('activate')||params.get('login');return token?{kind:params.has('activate')?'activate':'login',token}:null;}
 function clearLink(){link=null;if(typeof history!=='undefined'&&history.replaceState)history.replaceState(null,'',location.pathname+(location.search||''));}
 const destinationText=d=>{if(Array.isArray(d))return d.filter(Boolean).join(', ');if(d&&typeof d==='object')return [d.recipient,d.street,[d.postcode,d.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');return '';};
 const stateLabel=s=>({assigned:'Zugewiesen',collected:'Abgeholt',delivered:'Zugestellt',open:'Offen'}[s]||s||'');
 const nextAction=o=>o.state==='assigned'?{label:'Abgeholt',action:'collected'}:o.state==='collected'?{label:'Zugestellt',action:'delivered'}:null;
 function el(tag,text,className){const n=document.createElement?document.createElement(tag):{append(){},replaceChildren(){}};if(text!=null)n.textContent=text;if(className)n.className=className;return n;}
-function mapActions(order){const destination=destinationText(order.destination);const box=el('div',null,'order-actions');if(!destination)return box;const encoded=encodeURIComponent(destination);const route=el('a','🧭 Route starten','map-link');route.href='https://www.google.com/maps/dir/?api=1&destination='+encoded+'&travelmode=driving';route.target='_blank';route.rel='noopener noreferrer';const map=el('a','🗺 Karte','secondary map-link');map.href='https://www.openstreetmap.org/search?query='+encoded;map.target='_blank';map.rel='noopener noreferrer';box.append(route,map);return box;}
+function mapActions(order){const destination=destinationText(order.destination);const box=el('div',null,'order-actions');if(!destination)return box;const encoded=encodeURIComponent(destination);const route=el('button','🧭 Navigation starten','primary');route.type='button';route.onclick=()=>startNavigation(order);const map=el('a','🗺 Karte','secondary map-link');map.href='https://www.openstreetmap.org/search?query='+encoded;map.target='_blank';map.rel='noopener noreferrer';box.append(route,map);return box;}
+async function geocodeDriverTarget(address){
+ const params=new URLSearchParams({q:address,limit:'1',lang:'de'});
+ const response=await fetch('https://photon.komoot.io/api/?'+params,{headers:{Accept:'application/json'},referrerPolicy:'no-referrer'});
+ if(!response.ok)throw Error('Das Ziel konnte nicht gefunden werden.');
+ const data=await response.json();
+ const point=data?.features?.[0];
+ if(!point?.geometry?.coordinates)return null;
+ return{longitude:Number(point.geometry.coordinates[0]),latitude:Number(point.geometry.coordinates[1])};
+}
+async function calculateDriverRoute(origin,target){
+ const url='https://router.project-osrm.org/route/v1/driving/'+origin.longitude+','+origin.latitude+';'+target.longitude+','+target.latitude+'?steps=true&geometries=geojson&overview=full';
+ const response=await fetch(url,{headers:{Accept:'application/json'},referrerPolicy:'no-referrer'});
+ if(!response.ok)throw Error('Keine Route verfügbar.');
+ const data=await response.json();
+ const route=data?.routes?.[0];
+ if(!route?.geometry?.coordinates?.length)throw Error('Keine Route zum Ziel gefunden.');
+ return route;
+}
+function routeGeometryDistance(point,route){
+ let minimum=Infinity;
+ for(const coordinate of route.geometry.coordinates){
+  minimum=Math.min(minimum,window.BringnessDriverNavigation.haversine(point,{latitude:Number(coordinate[1]),longitude:Number(coordinate[0])}));
+ }
+ return minimum;
+}
+function routeRemainingDistance(point,route){
+ const coordinates=route?.geometry?.coordinates;
+ if(!Array.isArray(coordinates)||coordinates.length<2)return null;
+ let nearestIndex=0,nearest=Infinity;
+ for(let i=0;i<coordinates.length;i++){
+  const distance=window.BringnessDriverNavigation.haversine(point,{latitude:Number(coordinates[i][1]),longitude:Number(coordinates[i][0])});
+  if(distance<nearest){nearest=distance;nearestIndex=i;}
+ }
+ let remaining=nearest;
+ for(let i=nearestIndex;i<coordinates.length-1;i++){
+  remaining+=window.BringnessDriverNavigation.haversine(
+   {latitude:Number(coordinates[i][1]),longitude:Number(coordinates[i][0])},
+   {latitude:Number(coordinates[i+1][1]),longitude:Number(coordinates[i+1][0])});
+ }
+ return remaining;
+}
+function navigationFallbackUrls(address){
+ const encoded=encodeURIComponent(address);
+ return{google:'https://www.google.com/maps/dir/?api=1&destination='+encoded+'&travelmode=driving',apple:'https://maps.apple.com/?daddr='+encoded+'&dirflg=d'};
+}
+function updateNavigationMap(position,target){
+ const lat=position?.latitude??target.latitude,lon=position?.longitude??target.longitude;
+ const delta=.012;
+ const bbox=(lon-delta)+','+(lat-delta)+','+(lon+delta)+','+(lat+delta);
+ const map=$('navigationMap');
+ if(map)map.src='https://www.openstreetmap.org/export/embed.html?bbox='+encodeURIComponent(bbox)+'&layer=mapnik&marker='+lat+','+lon;
+}
+async function enqueueNavigationSpeech(text){
+ const settings=preferences?.readSettings(currentDriverId);
+ if(!settings?.navigationSpeechEnabled)return;
+ await queueSpeech(text);
+}
+async function recalculateNavigationRoute(say=true){
+ if(!navigationState||!navigationState.current)return;
+ try{
+  navigationState.route=await calculateDriverRoute(navigationState.current,navigationState.target);
+  navigationState.lastRecalc=Date.now();navigationState.stepIndex=0;
+  setText('navigationStatus',say?'Route wird neu berechnet.':'Route aktualisiert.');
+  if(say)await enqueueNavigationSpeech('Route wird neu berechnet');
+ }catch(error){setText('navigationStatus','Keine Route verfügbar. '+error.message);}
+}
+function stopNavigation(){
+ if(navigationState?.watchId!=null&&navigator.geolocation)navigator.geolocation.clearWatch(navigationState.watchId);
+ if(navigationState?.wake&&navigationState.wake.release)navigationState.wake.release().catch(()=>{});
+ navigationState=null;
+ showView('toursView');
+}
+async function startNavigation(order){
+ if(!order)return;
+ const destination=destinationText(order.destination);
+ if(!destination){setText('message','Für diese Lieferung ist keine Zieladresse hinterlegt.');return;}
+ navigationState={order,destination,target:null,current:null,watchId:null,route:null,wake:null,announced:new Set(),lastRecalc:0,rerouteAt:0,stepIndex:0};
+ setText('navigationTarget',destination);setText('navigationInstruction','Route wird berechnet …');setText('navigationStatus','Adresse wird auf der Karte gesucht …');
+ showView('navigationView');
+ const settings=preferences?.readSettings(currentDriverId);
+ if($('navigationSpeechToggle')){$('navigationSpeechToggle').textContent=settings?.navigationSpeechEnabled?'Sprachansage an':'Sprachansage aus';$('navigationSpeechToggle').setAttribute('aria-pressed',String(settings?.navigationSpeechEnabled!==false));}
+ try{if(navigator.wakeLock?.request)navigationState.wake=await navigator.wakeLock.request('screen').catch(()=>null);}catch{}
+ try{
+  const target=await geocodeDriverTarget(destination);
+  if(!target){setText('navigationStatus','Zieladresse konnte nicht eindeutig gefunden werden. Nutze die Karten-App.');return;}
+  navigationState.target=target;updateNavigationMap(target,target);
+  if(!navigator.geolocation){setText('navigationStatus','GPS wird von diesem Browser nicht unterstützt. Nutze die Karten-App.');return;}
+  navigationState.watchId=navigator.geolocation.watchPosition(async position=>{
+   if(!navigationState)return;
+   const coords={latitude:Number(position.coords.latitude),longitude:Number(position.coords.longitude)};
+   if(!Number.isFinite(coords.latitude)||!Number.isFinite(coords.longitude))return;
+   navigationState.current=coords;
+   updateNavigationMap(coords,target);
+   if(position.coords.accuracy&&position.coords.accuracy>100){setText('navigationStatus','GPS ist ungenau (±'+Math.round(position.coords.accuracy)+' m). Bitte Standort prüfen.');return;}
+   if(!navigationState.route){await recalculateNavigationRoute(false);if(navigationState?.route)await enqueueNavigationSpeech('Navigation startet');}
+   const route=navigationState.route;if(!route)return;
+   const remainingToTarget=window.BringnessDriverNavigation.haversine(coords,target);
+   if(remainingToTarget<=60){
+    setText('navigationInstruction','Sie haben Ihr Ziel erreicht');setText('navigationDistance','Am Ziel');setText('navigationRemaining','0 m');$('navigationArrived').hidden=false;
+    const key='arrived';
+    if(!navigationState.announced.has(key)){navigationState.announced.add(key);await enqueueNavigationSpeech('Sie haben Ihr Ziel erreicht');}
+    return;
+   }
+   const deviation=routeGeometryDistance(coords,route);
+   if(window.BringnessDriverNavigation.routeDeviation(deviation)&&Date.now()-navigationState.lastRecalc>15000&&Date.now()>navigationState.rerouteAt){navigationState.rerouteAt=Date.now()+30000;await recalculateNavigationRoute(true);}
+   const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]);
+   let next=null,nextIndex=-1;
+   const startIndex=Math.max(0,Number(navigationState.stepIndex)||0);
+   for(let i=startIndex;i<steps.length;i++){
+    const location=steps[i]?.maneuver?.location;
+    if(!location)continue;
+    const distance=window.BringnessDriverNavigation.haversine(coords,{latitude:Number(location[1]),longitude:Number(location[0])});
+    if(distance<=35&&i===startIndex){navigationState.stepIndex=i+1;continue;}
+    if(distance>35){next=steps[i];nextIndex=i;break;}
+   }
+   if(!next){setText('navigationInstruction','Weiter zum Ziel');setText('navigationDistance','');}else{
+    const location=next.maneuver.location,distance=window.BringnessDriverNavigation.haversine(coords,{latitude:Number(location[1]),longitude:Number(location[0])});
+    const direction=window.BringnessDriverNavigation.maneuverDirection(next.maneuver.type,next.maneuver.modifier);
+    const street=next.name||next.maneuver?.name||'';
+    setText('navigationArrow',window.BringnessDriverNavigation.maneuverArrow(direction));setText('navigationInstruction',window.BringnessDriverNavigation.maneuverSentence(direction,distance,street,false));setText('navigationDistance',window.BringnessDriverNavigation.roundedDistance(distance)+(street?' · '+street:''));
+    const sentence=window.BringnessDriverNavigation.maneuverAnnouncement({distanceMeters:distance,direction,street,announcedSteps:navigationState.announced,stepKey:String(nextIndex)+':'+String(next.maneuver.location.join(',')),arrived:false});
+    if(sentence)await enqueueNavigationSpeech(sentence);
+   }
+   const remaining=routeRemainingDistance(coords,route);
+   if(remaining!=null)setText('navigationRemaining',window.BringnessDriverNavigation.roundedDistance(Math.max(0,remaining)));
+   const eta=new Date(Date.now()+Math.max(0,route.duration)*1000);
+   setText('navigationEta',eta.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}));
+  },error=>{
+   if(!navigationState)return;
+   const text=error.code===1?'GPS-Zugriff wurde verweigert. Bitte Standortfreigabe erlauben.':error.code===3?'GPS-Antwort dauert zu lange. Bitte Position prüfen.':'GPS-Position ist nicht verfügbar.';
+   setText('navigationStatus',text);
+  },{enableHighAccuracy:true,timeout:15000,maximumAge:3000});
+ }catch(error){setText('navigationStatus','Navigation konnte nicht gestartet werden: '+error.message);}
+}
 function feedbackControl(order){
   if(!preferences||!order.id)return null;
   let selected=preferences.readRating(currentDriverId,order.id);
@@ -53,7 +224,7 @@ function feedbackControl(order){
 function orderCard(order,{detail=false}={}){
   const section=el('section',null,'card');section.append(el('h2','Bestellung '+order.number));section.append(el('p',destinationText(order.destination)||'Adresse nicht hinterlegt'));section.append(el('p','Status: '+stateLabel(order.state)));section.append(el('p',order.paid?'✅ Bezahlt – kein Geld kassieren':'💶 Zahlung offen – an der Tür kassieren'));if(order.ready===false)section.append(el('p','Noch nicht abholbereit.'));
   const feedback=feedbackControl(order);if(feedback)section.append(feedback);
-  if(detail){const dl=el('dl',null,'detail-list');const rows=[['Bestellnummer',String(order.number)],['Status',stateLabel(order.state)],['Adresse',destinationText(order.destination)||'—'],['Bezahlung',order.paid?'Bezahlt':'Offen']];if(order.delivered_at)rows.push(['Zugestellt am',new Date(order.delivered_at).toLocaleString('de-DE')]);for(const [k,v] of rows){const div=el('div');div.append(el('dt',k),el('dd',v));dl.append(div);}section.append(dl);}section.append(mapActions(order));const actions=el('div',null,'order-actions');if(!detail){const b=el('button','Detail ansehen','secondary');b.type='button';b.onclick=()=>openDetail(order.id);actions.append(b);}const next=nextAction(order);if(next){const b=el('button',next.label,'primary');b.type='button';b.onclick=async()=>{b.disabled=true;try{await request('advance',{id:order.id,action:next.action,revision:order.revision});setText('message',next.action==='delivered'?'Zugestellt – im Verlauf sichtbar.':'Status aktualisiert.');ordersSnapshot=null;await loadOrders();if(detail)showView('toursView');}catch(e){setText('message',e.message);b.disabled=false;}};actions.append(b);}section.append(actions);return section;
+  if(detail){const dl=el('dl',null,'detail-list');const rows=[['Bestellnummer',String(order.number)],['Status',stateLabel(order.state)],['Adresse',destinationText(order.destination)||'—'],['Bezahlung',order.paid?'Bezahlt':'Offen']];if(order.delivered_at)rows.push(['Zugestellt am',new Date(order.delivered_at).toLocaleString('de-DE')]);for(const [k,v] of rows){const div=el('div');div.append(el('dt',k),el('dd',v));dl.append(div);}section.append(dl);}section.append(mapActions(order));const actions=el('div',null,'order-actions');if(!detail){const b=el('button','Detail ansehen','secondary');b.type='button';b.onclick=()=>openDetail(order.id);actions.append(b);}const next=nextAction(order);if(next){const b=el('button',next.label,'primary');  b.type='button';b.onclick=async()=>{b.disabled=true;try{await request('advance',{id:order.id,action:next.action,revision:order.revision});setText('message',next.action==='delivered'?'Zugestellt – im Verlauf sichtbar.':'Status aktualisiert.');const tourSettings=preferences?.readSettings(currentDriverId);if(tourSettings?.tourTone)await playTone(tourSettings.tourTone,tourSettings.volume);ordersSnapshot=null;await loadOrders();if(detail)showView('toursView');}catch(e){setText('message',e.message);b.disabled=false;}};actions.append(b);}section.append(actions);return section;
 }
 function closeQR(){qrVersion++;if(!activeQR)return;clearTimeout(activeQR.check);clearTimeout(activeQR.expiry);if(activeQR.img&&activeQR.img.remove)activeQR.img.remove();if(activeQR.button)activeQR.button.disabled=false;activeQR=null;}
 if(document.addEventListener)document.addEventListener('visibilitychange',()=>{if(document.hidden)closeQR();});
@@ -79,67 +250,200 @@ function collectionButton(item){
   };
   return b;
 }
-function playTone(name){
-  const pattern=preferences?.tones?.[name],Audio=window.AudioContext||window.webkitAudioContext;
+async function unlockSignalAudio(){
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio)return false;
+  try{
+    if(!signalContext||signalContext.state==='closed')signalContext=new Audio();
+    if(signalContext.state==='suspended'&&typeof signalContext.resume==='function')await signalContext.resume();
+    if(signalContext.state==='suspended')return false;
+    return true;
+  }catch{return false;}
+}
+async function playTone(name,volumeOverride){
+  const pattern=preferences?.tones?.[name];
+  const Audio=window.AudioContext||window.webkitAudioContext;
   if(!pattern||!Audio)return false;
   try{
-    const context=new Audio(),base=context.currentTime;
+    if(!signalContext||signalContext.state==='closed')signalContext=new Audio();
+    if(signalContext.state==='suspended'&&typeof signalContext.resume==='function')await signalContext.resume();
+    if(signalContext.state==='suspended')return false;
+    const settings=preferences?.readSettings(currentDriverId)||{};
+    const rawVolume=volumeOverride??settings.volume??80;
+    const volume=Math.max(0,Math.min(100,Number(rawVolume)||0))/100;
+    const context=signalContext,base=context.currentTime;
     for(const note of pattern){
       const start=base+note.delay,oscillator=context.createOscillator(),gain=context.createGain();
       oscillator.type=name==='gong'?'sine':name==='beep'?'square':'triangle';
       oscillator.frequency.setValueAtTime(note.frequency,start);
       gain.gain.setValueAtTime(.0001,start);
-      gain.gain.exponentialRampToValueAtTime(.22,start+.015);
+      gain.gain.exponentialRampToValueAtTime(volume>0?.22*volume:.0001,start+.015);
       gain.gain.exponentialRampToValueAtTime(.0001,start+note.duration);
       oscillator.connect(gain);gain.connect(context.destination);
       oscillator.start(start);oscillator.stop(start+note.duration);
     }
-    if(context.resume)void context.resume().catch(()=>{});
-    setTimeout(()=>{if(context.state!=='closed')void context.close().catch(()=>{});},Math.max(...pattern.map(note=>note.delay+note.duration))*1000+250);
+    await new Promise(resolve=>setTimeout(resolve,Math.max(...pattern.map(note=>(note.delay+note.duration)*1000))+100));
     return true;
-  }catch{return false;}
+  }catch(error){
+    setText('signalFeedback','Ton konnte nicht abgespielt werden: '+(error?.message||'Audiowiedergabe blockiert.'));
+    return false;
+  }
 }
-function speakNewOrder(order){
+async function speakText(text){
   const utteranceType=window.SpeechSynthesisUtterance,synth=window.speechSynthesis;
-  if(!utteranceType||!synth)return false;
-  try{
-    const number=String(order.number??'').replace(/[^0-9]/g,'').slice(0,8);
-    const utterance=new utteranceType(number?'Neuer Auftrag, Nummer '+number+'.':'Neuer Auftrag.');
-    utterance.lang='de-DE';utterance.rate=1;synth.speak(utterance);
-    return true;
-  }catch{return false;}
+  if(!utteranceType||!synth)throw Error('Sprachansage wird von diesem Browser nicht unterstützt.');
+  await unlockSignalAudio();
+  return await new Promise((resolve,reject)=>{
+    try{
+      const utterance=new utteranceType(text);
+      utterance.lang='de-DE';utterance.rate=.95;utterance.pitch=1;
+      if(typeof synth.getVoices==='function'){
+        const voices=synth.getVoices()||[],voice=voices.find(v=>/^de(-|_)|^de$/i.test(v.lang))||voices.find(v=>String(v.lang).toLowerCase().startsWith('de'));
+        if(voice)utterance.voice=voice;
+      }
+      utterance.onend=()=>resolve(true);
+      utterance.onerror=event=>reject(Error(event?.error==='synthesis-unavailable'?'Sprachansage ist derzeit nicht verfügbar.':'Sprachansage konnte nicht ausgegeben werden.'));
+      synth.speak(utterance);
+    }catch(error){reject(error);}
+  });
 }
-function announceNewOrder(order){
+function queueSpeech(text){
+  speechQueue=speechQueue.catch(()=>{}).then(()=>speakText(text)).catch(error=>{
+    setText('signalFeedback','Sprachansage konnte nicht ausgegeben werden: '+error.message);
+  });
+  return speechQueue;
+}
+async function speakNewOrder(order){
+  const number=String(order.number??'').replace(/[^0-9]/g,'').slice(0,8);
+  await queueSpeech(number?'Sie haben eine Bestellung. Nummer '+number+'.':'Sie haben eine Bestellung.');
+  return true;
+}
+async function announceNewOrder(order){
   const settings=preferences?.readSettings(currentDriverId);
   if(!settings)return;
-  if(settings.soundEnabled)playTone(settings.tone);
-  if(settings.speechEnabled)speakNewOrder(order);
+  if(settings.soundEnabled){
+    const ok=await playTone(settings.tone,settings.volume);
+    if(!ok)setText('signalFeedback','Auftragston konnte nicht abgespielt werden; die Sprachansage wird geprüft.');
+  }
+  if(settings.speechEnabled){
+    try{await speakNewOrder(order);}catch(error){setText('signalFeedback','Sprachansage konnte nicht ausgegeben werden: '+error.message);}
+  }
 }
-function watchNewOrders(orders){
+async function watchNewOrders(orders){
   if(!preferences||!currentDriverId)return;
   if(notificationBaselineDriver!==currentDriverId){
     preferences.primeOrders(currentDriverId,orders);
     notificationBaselineDriver=currentDriverId;
     return;
   }
-  for(const order of preferences.claimNewOrders(currentDriverId,orders))announceNewOrder(order);
+  const claim=preferences.claimNewOrdersShared||preferences.claimNewOrders;
+  const fresh=await claim.call(preferences,currentDriverId,orders);
+  for(const order of fresh||[])await announceNewOrder(order);
 }
 function loadProfileSettings(driver){
   currentDriverId=String(driver.id||'');
   setText('profileDriverName',driver.display_name||'');
+  const summary=preferences?.readRatingSummary?.(currentDriverId);
+  if(summary)setText('profileRating',summary.total?summary.good+' positive / '+summary.bad+' negative Rückmeldungen':'Noch keine Rückmeldungen.');
+  refreshPushStatus();
   if(!preferences||!currentDriverId)return;
   const settings=preferences.readSettings(currentDriverId);
   $('driverTone').value=settings.tone;
+  $('driverTourTone').value=settings.tourTone||'ring';
   $('driverSoundEnabled').checked=settings.soundEnabled;
   $('driverSpeechEnabled').checked=settings.speechEnabled;
+  if($('navigationSpeechEnabled'))$('navigationSpeechEnabled').checked=settings.navigationSpeechEnabled!==false;
+  $('driverVolume').value=String(settings.volume);
+  setText('driverVolumeLabel',settings.volume+'%');
 }
 function saveProfileSettings(){
   if(!preferences||!currentDriverId)return null;
   return preferences.saveSettings(currentDriverId,{
     tone:$('driverTone').value,
+    tourTone:$('driverTourTone').value,
     soundEnabled:$('driverSoundEnabled').checked,
-    speechEnabled:$('driverSpeechEnabled').checked
+    speechEnabled:$('driverSpeechEnabled').checked,
+    navigationSpeechEnabled:$('navigationSpeechEnabled')?$('navigationSpeechEnabled').checked:true,
+    volume:Number($('driverVolume').value)
   });
+}
+function refreshPushStatus(){
+  const status=$('pushStatus');
+  if(!status)return;
+  if(typeof Notification==='undefined'){status.textContent='Benachrichtigungen werden von diesem Browser nicht unterstützt.';return;}
+  status.textContent=Notification.permission==='granted'?'Benachrichtigungen sind erlaubt.':Notification.permission==='denied'?'Benachrichtigungen sind im Browser blockiert.':'Benachrichtigungen sind noch nicht erlaubt.';
+}
+async function loadPasskeyStatus(){
+ const status=$('passkeyStatus'),host=$('passkeyDevices');
+ if(!signedIn||!status||!host)return;
+ if(!window.PublicKeyCredential){status.textContent='Fingerabdruck/Gesicht wird von diesem Browser nicht unterstützt. Passwort-Anmeldung bleibt verfügbar.';$('setupPasskey').disabled=true;host.replaceChildren();return;}
+ try{
+  const available=typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable==='function'?await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable():false;
+  if(!available){status.textContent='Dieses Gerät bietet keinen verifizierbaren Fingerabdruck/Gesichts-Anmeldung. Passwort-Anmeldung bleibt verfügbar.';$('setupPasskey').disabled=true;}
+  else status.textContent='Fingerabdruck/Gesicht kann als sichere Geräteanmeldung eingerichtet werden.';
+  const data=await request('passkey-status');
+  host.replaceChildren();
+  for(const device of data.devices||[]){
+   const row=el('div',null,'passkey-device');
+   row.append(el('strong',device.device_name||'Dieses Gerät'));
+   const revoke=el('button','Gerät entfernen','secondary');
+   revoke.type='button';revoke.onclick=async()=>{revoke.disabled=true;try{await request('passkey-revoke',{credentialId:device.credential_id||device.id});await loadPasskeyStatus();setText('passkeyStatus','Gerät wurde entfernt. Die Passwort-Anmeldung bleibt verfügbar.');}catch(error){setText('passkeyStatus',error.message);revoke.disabled=false;}};
+   row.append(revoke);host.append(row);
+  }
+  if(!(data.devices||[]).length)host.append(el('p','Noch kein Geräte-Passkey eingerichtet.','muted'));
+ }catch(error){status.textContent='Passkey-Status konnte nicht geladen werden: '+error.message;$('setupPasskey').disabled=false;}
+}
+async function setupPasskey(){
+ const status=$('passkeyStatus');
+ if(!window.PublicKeyCredential||!navigator.credentials){if(status)status.textContent='Dieser Browser unterstützt keine sicheren Geräte-Passkeys.';return;}
+ try{
+  if(typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable==='function'&&!await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())throw Error('Auf diesem Gerät ist kein Fingerabdruck/Gesicht verfügbar.');
+  const begin=await request('passkey-register-options',{}),publicKey=preparePublicKeyOptions(begin.options);
+  const credential=await navigator.credentials.create({publicKey});
+  if(!credential)throw Error('Die Passkey-Einrichtung wurde abgebrochen.');
+  await request('passkey-register-verify',{challengeId:begin.challengeId,response:registrationResponseJSON(credential),deviceName:navigator.platform||'Dieses Gerät'});
+  await loadPasskeyStatus();if(status)status.textContent='Dieses Gerät ist jetzt als Fingerabdruck/Gesicht eingerichtet.';
+ }catch(error){if(status)status.textContent=error.name==='NotAllowedError'?'Die Passkey-Einrichtung wurde abgebrochen oder nicht bestätigt.':error.message||'Passkey konnte nicht eingerichtet werden.';}
+}
+async function loginWithPasskey(){
+ const form=$('signIn'),status=$('message');
+ const restaurantId=form?.elements.restaurantId.value.trim(),email=form?.elements.email.value.trim();
+ if(!restaurantId||!email){setText('message','Bitte Betriebskennung und E-Mail eintragen.');return;}
+ if(!window.PublicKeyCredential||!navigator.credentials){setText('message','Fingerabdruck/Gesicht wird von diesem Browser nicht unterstützt. Bitte mit Passwort anmelden.');return;}
+ const btn=$('passkeyLogin');if(btn)btn.disabled=true;
+ try{
+  const begin=await request('passkey-auth-options',{restaurantId,email});
+  const credential=await navigator.credentials.get({publicKey:preparePublicKeyOptions(begin.options)});
+  if(!credential)throw Error('Passkey-Anmeldung wurde abgebrochen.');
+  const login=await request('passkey-login',{challengeId:begin.challengeId,response:authenticationResponseJSON(credential)});
+  const data=await request('session');
+  if(String(data.id)!==String(login.driverId)||String(data.restaurant_id)!==String(login.restaurantId))throw Error('Passkey-Sitzung konnte nicht verifiziert werden.');
+  rememberBusiness(login.restaurantId||restaurantId);showDriver({...data,email:login.email||data.email});setText('message','');
+ }catch(error){setText('message',error.name==='NotAllowedError'?'Passkey-Anmeldung wurde abgebrochen oder nicht bestätigt.':error.message||'Passkey-Anmeldung fehlgeschlagen.');}
+ finally{if(btn)btn.disabled=false;}
+}
+async function loadSchedules(){
+  const host=$('driverSchedule'),status=$('scheduleStatus');
+  if(!signedIn||!host)return;
+  if(status)status.textContent='Dienstplan wird geladen …';
+  host.replaceChildren();
+  try{
+    const data=await request('schedules');
+    const shifts=Array.isArray(data.shifts)?data.shifts:[];
+    if(!shifts.length){if(status)status.textContent='Keine Schichten geplant';return;}
+    if(status)status.textContent='';
+    for(const shift of shifts){
+      const card=el('article',null,'schedule-card');
+      const start=new Date(shift.starts_at),end=new Date(shift.ends_at);
+      card.append(el('strong',start.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'})));
+      card.append(el('span',start.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' – '+end.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),'schedule-time'));
+      const state=shift.coverage_state==='open'?'Offen':shift.status==='past'?'Beendet':'Geplant';
+      card.append(el('span',state,'schedule-status '+(state==='Offen'?'open':'')));
+      host.append(card);
+    }
+  }catch(error){
+    if(status)status.textContent='Dienstplan konnte nicht geladen werden: '+error.message;
+  }
 }
 function render(){
   const orders=currentOrders,collections=currentCollections;
@@ -161,7 +465,7 @@ async function loadOrders(){
     const orders=Array.isArray(ordersData.orders)?ordersData.orders:[];
     const collections=Array.isArray(ordersData.collections)?ordersData.collections:(Array.isArray(ordersData.openRequests)?ordersData.openRequests:[]);
     const historyRows=Array.isArray(historyData.history)?historyData.history:[];
-    watchNewOrders(orders);
+    void watchNewOrders(orders);
     if(activeQR){const still=collections.find(c=>String(c.id)===String(activeQR.item.id));if(!still||still.cents!==activeQR.item.cents)closeQR();}
     const snapshot=JSON.stringify({orders,collections,historyRows});
     currentOrders=orders;currentCollections=collections;currentHistory=historyRows;
@@ -174,20 +478,39 @@ async function loadOrders(){
 async function loadLocation(){try{const data=await request('location');const loc=data.location;if(loc){setText('locationSaved','Zuletzt gespeichert: '+Number(loc.latitude).toFixed(5)+', '+Number(loc.longitude).toFixed(5)+' · '+new Date(loc.updated_at).toLocaleString('de-DE'));const map=$('locationMap');if(map)map.href='https://www.openstreetmap.org/?mlat='+loc.latitude+'&mlon='+loc.longitude+'#map=16/'+loc.latitude+'/'+loc.longitude;}}catch{}}
 function startRefresh(){if(refreshTimer!=null)return;refreshTimer=setInterval(()=>{if(signedIn&&!document.hidden&&!activeQR)void loadOrders();},10000);}
 function stopRefresh(){if(refreshTimer!=null){clearInterval(refreshTimer);refreshTimer=null;}}
-function showDriver(data){authVersion++;signedIn=true;currentDriverId=String(data.id||'');loadProfileSettings(data);if(validBusiness(data.restaurant_id)){$('signIn').elements.restaurantId.value=data.restaurant_id;rememberBusiness(data.restaurant_id);}if(data.email)$('signIn').elements.email.value=data.email;setText('driverName',data.display_name||'');const fromHash={'#touren':'toursView','#verlauf':'historyView','#standort':'locationView','#profil':'profileView'}[location.hash];showView(fromHash||'dashboard');startRefresh();void loadOrders();void loadLocation();}
-async function submitForm(form,run){const button=form.querySelector('button[type=submit]');if(button?.disabled)return;const version=++authVersion;if(button)button.disabled=true;setText('message','Wird geprüft …');try{await run(version);}catch(e){if(version===authVersion)setText('message',e.code?e.code+' '+e.message:e.message);}finally{if(button)button.disabled=false;}}
+function showDriver(data){authVersion++;signedIn=true;currentDriverId=String(data.id||'');loadProfileSettings(data);if(validBusiness(data.restaurant_id)){$('signIn').elements.restaurantId.value=data.restaurant_id;rememberBusiness(data.restaurant_id);}if(data.email)$('signIn').elements.email.value=data.email;setText('driverName',data.display_name||'');const fromHash={'#touren':'toursView','#verlauf':'historyView','#standort':'locationView','#profil':'profileView','#signale':'signalView'}[location.hash];showView(fromHash||'dashboard');startRefresh();void loadOrders();void loadLocation();if(fromHash==='profileView'){void loadSchedules();void loadPasskeyStatus();}}
+async function submitForm(form,run){const button=form.querySelector('button[type=submit]');if(button?.disabled)return;const version=++authVersion;if(button)button.disabled=true;setText('message','Wird geprüft …');await unlockSignalAudio();try{await run(version);}catch(e){if(version===authVersion)setText('message',e.code?e.code+' '+e.message:e.message);}finally{if(button)button.disabled=false;}}
 document.querySelectorAll('.toggle-password').forEach(btn=>btn.addEventListener('click',()=>{const input=$(btn.dataset.target);if(!input)return;const show=input.type==='password';input.type=show?'text':'password';btn.textContent=show?'🙈':'👁';if(btn.setAttribute){btn.setAttribute('aria-pressed',String(show));btn.setAttribute('aria-label',show?'Passwort verbergen':'Passwort anzeigen');}}));
 document.querySelectorAll('.bottom-bar button').forEach(btn=>{btn.onclick=()=>{showView(btn.dataset.view);if(btn.dataset.view==='historyView'||btn.dataset.view==='toursView')void loadOrders();if(btn.dataset.view==='locationView')void loadLocation();};});
-on('bellBtn',async()=>{try{if(typeof Notification!=='undefined'&&Notification.permission==='default')await Notification.requestPermission();}catch{}showView('toursView');void loadOrders();});
+document.querySelectorAll('.bottom-bar button').forEach(btn=>{const original=btn.onclick;btn.onclick=async()=>{await unlockSignalAudio();if(original)await original();if(btn.dataset.view==='profileView'){void loadSchedules();void loadPasskeyStatus();}};});
+on('bellBtn',async()=>{await unlockSignalAudio();try{if(typeof Notification!=='undefined'&&Notification.permission==='default')await Notification.requestPermission();}catch{}refreshPushStatus();showView('signalView');void loadOrders();});
+on('newOrdersLink',()=>{showView('toursView');void loadOrders();});
 on('detailBack',()=>showView('toursView'));
-if($('driverTone'))$('driverTone').onchange=()=>{const settings=saveProfileSettings();if(settings&&!playTone(settings.tone))setText('message','Tonvorschau wird von diesem Gerät nicht unterstützt.');};
-on('previewDriverTone','click',()=>{if(!playTone($('driverTone').value))setText('message','Tonvorschau wird von diesem Gerät nicht unterstützt.');});
+if($('driverTone'))$('driverTone').onchange=saveProfileSettings;
+if($('driverTourTone'))$('driverTourTone').onchange=saveProfileSettings;
+on('previewDriverTone',async()=>{await unlockSignalAudio();const settings=saveProfileSettings();const ok=await playTone(settings?.tone||$('driverTone').value,settings?.volume||Number($('driverVolume').value));if(!ok)setText('signalFeedback','Auftragston konnte nicht abgespielt werden. Tippe erneut auf „Anhören“.');else setText('signalFeedback','Auftragston wurde abgespielt.');});
+on('previewTourTone',async()=>{await unlockSignalAudio();const settings=saveProfileSettings();const ok=await playTone(settings?.tourTone||$('driverTourTone').value,settings?.volume||Number($('driverVolume').value));if(!ok)setText('signalFeedback','Tour-Ton konnte nicht abgespielt werden. Tippe erneut auf „Anhören“.');else setText('signalFeedback','Tour-Ton wurde abgespielt.');});
 if($('driverSoundEnabled'))$('driverSoundEnabled').onchange=saveProfileSettings;
 if($('driverSpeechEnabled'))$('driverSpeechEnabled').onchange=saveProfileSettings;
+if($('navigationSpeechEnabled'))$('navigationSpeechEnabled').onchange=saveProfileSettings;
+if($('driverVolume'))$('driverVolume').oninput=()=>{setText('driverVolumeLabel',$('driverVolume').value+'%');saveProfileSettings();};
+on('previewSpeech',async()=>{try{await unlockSignalAudio();await speakText('Sie haben eine Bestellung. Nummer 42.');setText('signalFeedback','Deutsche Sprachansage wurde abgespielt.');}catch(error){setText('signalFeedback','Sprachansage konnte nicht abgespielt werden: '+error.message);}});
+on('previewNavigationSpeech',async()=>{try{await unlockSignalAudio();await queueSpeech('In 200 Metern links abbiegen');setText('signalFeedback','Deutsche Navigationsansage wurde abgespielt.');}catch(error){setText('signalFeedback','Navigationsansage konnte nicht abgespielt werden: '+error.message);}});
+on('navigationBack',()=>{stopNavigation();});
+on('navigationStop',()=>{stopNavigation();setText('message','Navigation beendet.');});
+on('navigationRecenter',()=>{if(navigationState?.current&&navigationState?.target)updateNavigationMap(navigationState.current,navigationState.target);else if(navigationState?.target)updateNavigationMap(navigationState.target,navigationState.target);setText('navigationStatus','Karte neu zentriert.');});
+on('navigationFallback',()=>{if(!navigationState)return;const urls=navigationFallbackUrls(navigationState.destination);const apple=/iPad|iPhone|iPod/i.test(navigator.userAgent);window.open(apple?urls.apple:urls.google,'_blank','noopener,noreferrer');});
+on('navigationSpeechToggle',()=>{const settings=saveProfileSettings();const enabled=settings?settings.navigationSpeechEnabled:false;preferences.saveSettings(currentDriverId,{...settings,navigationSpeechEnabled:!enabled});const next=preferences.readSettings(currentDriverId).navigationSpeechEnabled;$('navigationSpeechToggle').textContent=next?'Sprachansage an':'Sprachansage aus';$('navigationSpeechToggle').setAttribute('aria-pressed',String(next));});
+on('navigationArrived',async()=>{if(!navigationState?.order)return;try{await request('advance',{id:navigationState.order.id,action:'delivered',revision:navigationState.order.revision});setText('message','Ziel bestätigt – Lieferung im Verlauf.');stopNavigation();await loadOrders();}catch(error){setText('navigationStatus','Ziel konnte nicht bestätigt werden: '+error.message);}});
+on('profileNotificationTest',async()=>{try{if(typeof Notification==='undefined')throw Error('Nicht unterstützt');if(Notification.permission==='default')await Notification.requestPermission();refreshPushStatus();if(Notification.permission==='granted')setText('pushStatus','Benachrichtigungen sind erlaubt und bereit.');else setText('pushStatus','Benachrichtigungen sind nicht erlaubt.');}catch(error){setText('pushStatus','Benachrichtigungsstatus: '+error.message);}});
+on('profileInstallApp',()=>{if($('installApp'))$('installApp').click();else setText('message','In deinem Browser-Menü kannst du „Zum Startbildschirm hinzufügen“ wählen.');});
+on('passkeyLogin',()=>{void loginWithPasskey();});
+on('setupPasskey',()=>{void setupPasskey();});
 on('logout',async()=>{try{await request('logout',{});}catch{}currentOrders=[];currentCollections=[];currentHistory=[];ordersSnapshot=null;showLogin();setText('message','Abgemeldet.');});
 $('signIn').onsubmit=e=>{e.preventDefault();const form=e.currentTarget;void submitForm(form,async version=>{const b=Object.fromEntries(new FormData(form));const result=await request('login',{restaurantId:String(b.restaurantId).trim(),email:String(b.email).trim(),password:b.password});if(version!==authVersion)return;const data=await request('session');if(version!==authVersion)return;if(String(data.id)!==String(result.driverId)||String(data.restaurant_id)!==String(result.restaurantId))throw Error('Sitzung nicht verfügbar. Bitte erneut anmelden.');rememberBusiness(result.restaurantId||String(b.restaurantId).trim());showDriver({...data,email:result.email||data.email});setText('message','');});};
 on('forgot',async()=>{const form=$('signIn');const restaurantId=form.elements.restaurantId.value.trim(),email=form.elements.email.value.trim();if(!restaurantId||!email){setText('message','Bitte Betriebskennung und E-Mail eintragen, dann Passwort vergessen tippen.');return;}const btn=$('forgot');btn.disabled=true;try{const data=await request('password-reset',{restaurantId,email});setText('message',data.message||'Wenn der Zugang existiert, wurde ein Link zum Passwort-Setzen per E-Mail gesendet.');}catch(e){setText('message',e.message);}finally{btn.disabled=false;}});
 $('activate').onsubmit=e=>{e.preventDefault();const form=e.currentTarget;void submitForm(form,async version=>{if(!link)return;const cancel=$('cancelLink');if(cancel)cancel.disabled=true;try{const result=await request('redeem-link',{...link,password:$('newPassword').value});if(version!==authVersion)return;if(result.needsPassword){setText('message',result.message||'Bitte Passwort setzen.');return;}let data;try{data=await request('session');}catch{throw Error('Sitzung nicht verfügbar. Bitte erneut anmelden.');}if(version!==authVersion)return;if(String(data.id)!==String(result.driverId)||String(data.restaurant_id)!==String(result.restaurantId))throw Error('Sitzung nicht verfügbar. Bitte erneut anmelden.');clearLink();showDriver({...data,email:result.email||data.email});setText('message','Passwort gesetzt. Du bist angemeldet.');}finally{if(cancel)cancel.disabled=false;}});};
 on('cancelLink',()=>{clearLink();showLogin();setText('message','');});
+if(window.addEventListener)window.addEventListener('popstate',()=>{if(!signedIn)return;const map={'#touren':'toursView','#verlauf':'historyView','#standort':'locationView','#profil':'profileView','#signale':'signalView','#navigation':'navigationView','#start':'dashboard'};const id=map[location.hash]||'dashboard';if(navigationState&&id!=='navigationView'){if(navigationState.watchId!=null&&navigator.geolocation)navigator.geolocation.clearWatch(navigationState.watchId);if(navigationState.wake?.release)navigationState.wake.release().catch(()=>{});navigationState=null;}showView(id,'none');});
 on('locateBtn',()=>{const status=$('locationStatus');if(!navigator.geolocation){if(status)status.textContent='Standort wird von diesem Gerät/Browser nicht unterstützt.';return;}const btn=$('locateBtn');btn.disabled=true;if(status)status.textContent='Standort wird ermittelt …';navigator.geolocation.getCurrentPosition(async position=>{const {latitude,longitude,accuracy}=position.coords;if(status)status.textContent='Standort: '+latitude.toFixed(5)+', '+longitude.toFixed(5)+(accuracy?' (±'+Math.round(accuracy)+' m)':'');const map=$('locationMap');if(map)map.href='https://www.openstreetmap.org/?mlat='+latitude+'&mlon='+longitude+'#map=16/'+latitude+'/'+longitude;try{const data=await request('location',{latitude,longitude,accuracy});setText('locationSaved','Für den Betrieb gespeichert: '+new Date(data.location.updated_at).toLocaleString('de-DE'));}catch(e){setText('locationSaved','Standort konnte nicht gespeichert werden: '+e.message);}btn.disabled=false;},error=>{if(status)status.textContent='Standort nicht verfügbar (Fehlercode '+error.code+'). Bitte Standortfreigabe prüfen.';btn.disabled=false;},{enableHighAccuracy:true,timeout:10000,maximumAge:60000});});
 (async()=>{const remembered=rememberedBusiness();if(remembered)$('signIn').elements.restaurantId.value=remembered;link=parseLink();if(link){showActivation();return;}const version=authVersion;try{const data=await request('session');if(version===authVersion)showDriver(data);}catch{if(version===authVersion)showLogin();}})();

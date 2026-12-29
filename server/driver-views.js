@@ -81,3 +81,32 @@ export async function driverLocation(db, token) {
   );
   return result.rows[0] || null;
 }
+
+export async function driverSchedules(db, token) {
+  const driver = await driverSession(db, token);
+  if (!driver) {
+    const error = new Error("Bitte anmelden");
+    error.status = 401;
+    throw error;
+  }
+  const result = await db.query(
+    `SELECT s.id,s.starts_at,s.ends_at,
+            coalesce(s.coverage_state,'planned') AS coverage_state,
+            CASE WHEN s.ends_at <= now() THEN 'past' ELSE 'upcoming' END AS status
+     FROM waiter_schedules s
+     JOIN employees e ON e.id=s.employee_id
+      AND e.restaurant_id=$1 AND e.active=true AND lower(e.role)=lower('waiter')
+     JOIN users u ON u.id=e.user_id
+      AND u.company_id=(SELECT r.company_id FROM restaurants r WHERE r.id=$1)
+      AND u.status='active' AND lower(u.email)=lower($3)
+     JOIN driver_accounts d ON d.id=$2 AND d.restaurant_id=s.restaurant_id
+      AND d.active=true AND lower(d.email)=lower(u.email)
+     WHERE s.restaurant_id=$1
+       AND s.starts_at >= ((now() AT TIME ZONE 'Europe/Berlin')::date::timestamp AT TIME ZONE 'Europe/Berlin')
+       AND s.starts_at < now()+interval '90 days'
+       AND coalesce(s.coverage_state,'planned')<> 'open'
+     ORDER BY s.starts_at,s.id LIMIT 100`,
+    [driver.restaurant_id, driver.id, driver.email],
+  );
+  return {shifts: result.rows};
+}

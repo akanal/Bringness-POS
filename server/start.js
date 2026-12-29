@@ -101,6 +101,7 @@ import { handleAdminTeam } from "./admin-team.js";
 import { handleStaffInvitations, migrateStaffInvitations } from "./staff-invitations.js";
 import { migrateDriverDispatch } from "./driver-dispatch.js";
 import { migrateDriverAccess } from "./driver-access.js";
+import { migrateDriverPasskeys } from "./driver-passkey.js";
 import { createDriverHttp } from "./driver-http.js";
 import { handleAdminAuditExport } from "./admin-audit-export.js";
 import { handleBillingTerms, migrateBillingTerms } from "./billing-terms.js";
@@ -411,7 +412,7 @@ async function migrateWithRetry(){
       await migrateBillingMail(platformGatewayPool);
       await migrateMerchantCustomerNumbers(platformGatewayPool);
       await migrateStaffInvitations();
-      if(driverAccessEnabled) {await migrateDriverAccess(platformGatewayPool);await migrateDriverDispatch(platformGatewayPool);}
+      if(driverAccessEnabled) {await migrateDriverAccess(platformGatewayPool);await migrateDriverDispatch(platformGatewayPool);await migrateDriverPasskeys(platformGatewayPool);}
       try{await customerAccountRuntime.migrate();}catch{console.error('Shop customer accounts unavailable.');}
       try{await documentsRuntime.migrate();}catch{console.error('Private document migrations unavailable; uploads remain closed.');}
       try{await shopLegalRuntime.migrate();await shopRuntime.migrate();}catch{console.error('Shop migrations unavailable; shop routes remain closed.');}

@@ -2,8 +2,9 @@ import {readJsonObject} from './http-body.js';
 import {BoundedLoginAttempts} from './auth-attempts.js';
 import {driverLoginInput,requestDriverLoginLink,loginDriver,redeemDriverLink,driverSession,inviteDriver,revokeDriver} from './driver-access.js';
 import {collectionQR,assignCollection,dispatchOverview,assignDriver,myDriverOrders,advanceDriverOrder} from './driver-dispatch.js';
-import {driverHistory,driverLocation,saveDriverLocation} from './driver-views.js';
+import {driverHistory,driverLocation,saveDriverLocation,driverSchedules} from './driver-views.js';
 import {createMailProbe} from './ai-mail-health.js';
+import {migrateDriverPasskeys,driverPasskeyStatus,driverPasskeyRegisterOptions,driverPasskeyRegisterVerify,driverPasskeyRevoke,driverPasskeyAuthOptions,driverPasskeyLogin} from './driver-passkey.js';
 import {createHash} from 'node:crypto';
 const prefix='/api/v1/driver/',cookie='__Host-bringness-driver';
 const digest=x=>createHash('sha256').update(x).digest('hex');
@@ -23,9 +24,20 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
    if(req.method==='GET'&&action==='orders')return send(res,200,await transaction(db=>myDriverOrders(db,token)));
    if(req.method==='GET'&&action==='history')return send(res,200,{history:await transaction(db=>driverHistory(db,token))});
    if(req.method==='GET'&&action==='location')return send(res,200,{location:await transaction(db=>driverLocation(db,token))});
+   if(req.method==='GET'&&action==='schedules')return send(res,200,await transaction(db=>driverSchedules(db,token)));
+   if(req.method==='GET'&&action==='passkey-status')return send(res,200,await transaction(db=>driverPasskeyStatus(db,token)));
    if(req.method!=='POST')return send(res,405,{error:'Methode nicht erlaubt.'});
    if((req.headers.origin!==origin&&!(origin==='https://bringness.de'&&req.headers.origin==='https://bringness-pos.de'&&['collect','assign','overview','invite','revoke'].includes(action)))||!/^application\/json(?:\s*;.*)?$/i.test(req.headers['content-type']||''))return send(res,403,{error:'Anfrage nicht erlaubt.'});
    const body=await readJsonObject(req,{maxBytes:8192});
+   if(action==='passkey-register-options')return send(res,200,await transaction(db=>driverPasskeyRegisterOptions(db,{sessionToken:token,origin})));
+   if(action==='passkey-register-verify')return send(res,200,await transaction(db=>driverPasskeyRegisterVerify(db,{sessionToken:token,origin,challengeId:body.challengeId,response:body.response,deviceName:body.deviceName})));
+   if(action==='passkey-revoke')return send(res,200,await transaction(db=>driverPasskeyRevoke(db,{sessionToken:token,credentialId:body.credentialId})));
+   if(action==='passkey-auth-options')return send(res,200,await transaction(db=>driverPasskeyAuthOptions(db,{restaurantId:body.restaurantId,email:body.email,origin})));
+   if(action==='passkey-login'){
+    const login=await transaction(db=>driverPasskeyLogin(db,{origin,challengeId:body.challengeId,response:body.response}));
+    res.setHeader('Set-Cookie',cookie+'='+login.token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800');
+    return send(res,200,{signedIn:true,driverId:login.driverId,restaurantId:login.restaurantId,email:login.email});
+   }
    if(action==='location')return send(res,200,{location:await transaction(db=>saveDriverLocation(db,token,body))});
    if(action==='qr')return send(res,200,await transaction(db=>collectionQR(db,token,body.id)));
    if(action==='collect')return send(res,200,await transaction(db=>assignCollection(db,{...body,ownerToken:/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1]})));

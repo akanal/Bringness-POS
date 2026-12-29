@@ -7,7 +7,7 @@ const tones={
   gong:[{frequency:392,duration:.8,delay:0}],
   beep:[{frequency:988,duration:.12,delay:0},{frequency:1318,duration:.12,delay:.18}]
 };
-const defaults={tone:'bell',soundEnabled:true,speechEnabled:false};
+const defaults={tone:'bell',tourTone:'ring',soundEnabled:true,speechEnabled:false,navigationSpeechEnabled:true,volume:80};
 const driverPart=id=>encodeURIComponent(String(id||'device'));
 function key(kind,id){return 'bringness-driver-'+kind+'-v1:'+driverPart(id);}
 function read(key,fallback){
@@ -25,17 +25,24 @@ function write(key,value){
 }
 function readSettings(driverId){
   const saved=read(key('settings',driverId),{});
+  const volume=Number(saved?.volume);
   return{
     tone:Object.hasOwn(tones,saved?.tone)?saved.tone:defaults.tone,
+    tourTone:Object.hasOwn(tones,saved?.tourTone)?saved.tourTone:defaults.tourTone,
     soundEnabled:typeof saved?.soundEnabled==='boolean'?saved.soundEnabled:defaults.soundEnabled,
-    speechEnabled:typeof saved?.speechEnabled==='boolean'?saved.speechEnabled:defaults.speechEnabled
+    speechEnabled:typeof saved?.speechEnabled==='boolean'?saved.speechEnabled:defaults.speechEnabled,
+    navigationSpeechEnabled:typeof saved?.navigationSpeechEnabled==='boolean'?saved.navigationSpeechEnabled:defaults.navigationSpeechEnabled,
+    volume:Number.isFinite(volume)?Math.max(0,Math.min(100,volume)):defaults.volume
   };
 }
 function saveSettings(driverId,settings){
   const next={
     tone:Object.hasOwn(tones,settings?.tone)?settings.tone:defaults.tone,
+    tourTone:Object.hasOwn(tones,settings?.tourTone)?settings.tourTone:defaults.tourTone,
     soundEnabled:settings?.soundEnabled===true,
-    speechEnabled:settings?.speechEnabled===true
+    speechEnabled:settings?.speechEnabled===true,
+    navigationSpeechEnabled:typeof settings?.navigationSpeechEnabled==='boolean'?settings.navigationSpeechEnabled:defaults.navigationSpeechEnabled,
+    volume:Number.isFinite(Number(settings?.volume))?Math.max(0,Math.min(100,Number(settings?.volume))):defaults.volume
   };
   write(key('settings',driverId),next);
   return next;
@@ -79,5 +86,22 @@ function saveRating(driverId,orderId,rating){
   write(key('ratings',driverId),next);
   return rating==='good'||rating==='bad'?rating:null;
 }
-window.BringnessDriverPreferences={tones,readSettings,saveSettings,primeOrders,claimNewOrders,readRating,saveRating};
+function readRatingSummary(driverId){
+  const ratings=read(key('ratings',driverId),{});
+  let good=0,bad=0,total=0;
+  if(ratings&&typeof ratings==='object'&&!Array.isArray(ratings)){
+    for(const value of Object.values(ratings)){
+      if(value==='good'){good++;total++;}
+      if(value==='bad'){bad++;total++;}
+    }
+  }
+  return{good,bad,total};
+}
+async function claimNewOrdersShared(driverId,orders){
+  const claim=()=>claimNewOrders(driverId,orders);
+  const locks=window.navigator&&window.navigator.locks;
+  if(!locks||typeof locks.request!=='function')return claim();
+  return await locks.request('bringness-driver-orders:'+driverPart(driverId),claim);
+}
+window.BringnessDriverPreferences={tones,readSettings,saveSettings,primeOrders,claimNewOrders,claimNewOrdersShared,readRating,saveRating,readRatingSummary};
 })();

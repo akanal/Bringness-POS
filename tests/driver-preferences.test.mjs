@@ -23,8 +23,8 @@ test('Fahrer-Einstellungen bleiben je Fahrer nach Neuladen getrennt',()=>{
   first.saveSettings('driver-a',{tone:'gong',soundEnabled:false,speechEnabled:true});
   first.saveSettings('driver-b',{tone:'beep',soundEnabled:true,speechEnabled:false});
   const reloaded=createPreferences(storage);
-  assert.deepEqual({...reloaded.readSettings('driver-a')},{tone:'gong',soundEnabled:false,speechEnabled:true});
-  assert.deepEqual({...reloaded.readSettings('driver-b')},{tone:'beep',soundEnabled:true,speechEnabled:false});
+  assert.deepEqual({...reloaded.readSettings('driver-a')},{tone:'gong',tourTone:'ring',soundEnabled:false,speechEnabled:true,navigationSpeechEnabled:true,volume:80});
+  assert.deepEqual({...reloaded.readSettings('driver-b')},{tone:'beep',tourTone:'ring',soundEnabled:true,speechEnabled:false,navigationSpeechEnabled:true,volume:80});
   assert.equal(reloaded.readSettings('driver-c').tone,'bell');
 });
 
@@ -53,4 +53,27 @@ test('vier auswählbare Auftragstöne besitzen unterscheidbare Muster',()=>{
   const {tones}=createPreferences(new MemoryStorage());
   assert.deepEqual(Object.keys(tones).sort(),['beep','bell','gong','ring']);
   assert.equal(new Set(Object.values(tones).map(pattern=>JSON.stringify(pattern))).size,4);
+});
+
+test('Tour-Ton und Lautstärke bleiben je Fahrer erhalten und werden begrenzt',()=>{
+  const storage=new MemoryStorage(),preferences=createPreferences(storage);
+  preferences.saveSettings('driver-a',{tone:'bell',tourTone:'gong',soundEnabled:true,speechEnabled:true,volume:135});
+  assert.equal(createPreferences(storage).readSettings('driver-a').tourTone,'gong');
+  assert.equal(createPreferences(storage).readSettings('driver-a').volume,100);
+  preferences.saveSettings('driver-a',{tone:'ring',tourTone:'beep',soundEnabled:true,speechEnabled:false,volume:-5});
+  assert.equal(createPreferences(storage).readSettings('driver-a').tourTone,'beep');
+  assert.equal(createPreferences(storage).readSettings('driver-a').volume,0);
+});
+
+test('gemeinsamer Auftrags-Claim verwendet Web Locks oder den lokalen Fallback',async()=>{
+  const storage=new MemoryStorage();
+  let locked=false;
+  const navigator={locks:{request:async(name,fn)=>{locked=Boolean(name);return await fn();}}};
+  const window={localStorage:storage,navigator};
+  runInNewContext(source,{window});
+  const preferences=window.BringnessDriverPreferences;
+  preferences.primeOrders('driver-a',[{id:'old'}]);
+  const fresh=await preferences.claimNewOrdersShared('driver-a',[{id:'old'},{id:'new'}]);
+  assert.equal(locked,true);
+  assert.deepEqual(Array.from(fresh,order=>order.id),['new']);
 });

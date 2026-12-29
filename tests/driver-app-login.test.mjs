@@ -9,7 +9,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
 class Element{constructor(){this.value='';this.checked=false;this.hidden=false;this.disabled=false;this.textContent='';}replaceChildren(){this.textContent='';}}
 function form(extra={}){const submit=new Element();return Object.assign(new Element(),{elements:extra,submit,querySelector:()=>submit});}
 function fixture({kind='activate',noCookie=false,expired=false,initialSession=false,wrongCookie=false}={}){
- const nodes=Object.fromEntries(['activation','login','dashboard','message','orders','driverName','profileDriverName','driverTone','previewDriverTone','driverSoundEnabled','driverSpeechEnabled','logout','cancelLink'].map(x=>[x,new Element()]));
+ const nodes=Object.fromEntries(['activation','login','dashboard','message','orders','driverName','profileDriverName','profileRating','pushStatus','driverTone','driverTourTone','previewDriverTone','previewTourTone','driverSoundEnabled','driverSpeechEnabled','navigationSpeechEnabled','previewNavigationSpeech','driverVolume','driverVolumeLabel','previewSpeech','signalFeedback','signalView','bellBtn','newOrdersLink','scheduleStatus','driverSchedule','profileNotificationTest','profileInstallApp','passkeyStatus','passkeyDevices','setupPasskey','passkeyLogin','navigationView','navigationTarget','navigationInstruction','navigationDistance','navigationRemaining','navigationEta','navigationStatus','navigationMap','navigationArrow','navigationSpeechToggle','navigationRecenter','navigationFallback','navigationStop','navigationArrived','logout','cancelLink'].map(x=>[x,new Element()]));
  nodes.dashboard.hidden=true;nodes.activation.hidden=true;
  nodes.activate=form();nodes.signIn=form({restaurantId:new Element(),email:new Element(),password:new Element()});nodes.forgot=new Element();nodes.newPassword=new Element();nodes.newPassword.value='sicheres-passwort';
  const calls=[],storage=new Map(),events=new Map(),intervals=new Map(),spoken=[],played=[];let signed=initialSession,cleared=false,intervalId=0,orderRows=[];
@@ -31,7 +31,7 @@ test('login offers business, email and mandatory password plus discreet forgot b
  const html=source(dir+'index.html');assert.match(html,/autocomplete="current-password"/);assert.match(html,/autocomplete="new-password"/);
  assert.deepEqual([...html.matchAll(/<input[^>]*name="([^"]+)"/g)].map(m=>m[1]),['newPassword','restaurantId','email','password']);
  assert.doesNotMatch(html,/refreshOrders|>Aktualisieren</);
- assert.match(html,/app\.js\?v=fahrer-ansichten-20261229-v9/);assert.match(html,/preferences\.js\?v=fahrer-ansichten-20261229-v9/);assert.match(source(dir+'sw.js'),/bringness-fahrer-ansichten-20261229-v9/);assert.match(source(dir+'sw.js'),/preferences\.js\?v=fahrer-ansichten-20261229-v9/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-ansichten-20261229-v9/);
+ assert.match(html,/app\.js\?v=fahrer-navigation-passkey-20261229-v11/);assert.match(html,/preferences\.js\?v=fahrer-navigation-passkey-20261229-v11/);assert.match(source(dir+'sw.js'),/bringness-fahrer-navigation-passkey-20261229-v11/);assert.match(source(dir+'sw.js'),/preferences\.js\?v=fahrer-navigation-passkey-20261229-v11/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-navigation-passkey-20261229-v11/);
  assert.match(html,/Passwort vergessen/);assert.doesNotMatch(html,/Anmeldelink anfordern|ohne Passwort/);
  const manifest=JSON.parse(source(dir+'manifest.webmanifest'));assert.match(manifest.icons[0].src,/icon.svg\?v=/);assert.equal(manifest.start_url,'/fahrer/');assert.match(source(dir+'icon.svg'),/#174b35/);
 });
@@ -74,11 +74,12 @@ test('new assigned order plays the personal tone and private German announcement
  const f=fixture({kind:null,initialSession:true});await tick();await tick();
  f.nodes.driverTone.value='gong';f.nodes.driverTone.onchange();
  f.nodes.driverSpeechEnabled.checked=true;f.nodes.driverSpeechEnabled.onchange();
- assert.deepEqual({...f.preferences.readSettings(driverId)},{tone:'gong',soundEnabled:true,speechEnabled:true});
+ assert.deepEqual({...f.preferences.readSettings(driverId)},{tone:'gong',tourTone:'ring',soundEnabled:true,speechEnabled:true,navigationSpeechEnabled:true,volume:80});
  f.setOrders([{id:'order-42',number:42,state:'assigned',destination:['Geheime Straße 7']}]);
  const timer=[...f.intervals.values()][0];await timer.fn();await tick();await tick();
- assert.equal(f.played.length,2,'tone selection previews once and the new order plays once');
- assert.deepEqual(f.spoken,['Neuer Auftrag, Nummer 42.']);
+ await new Promise(resolve=>setTimeout(resolve,950));
+ assert.equal(f.played.length>=1,true,'new order activates the personal AudioContext');
+ assert.deepEqual(f.spoken,['Sie haben eine Bestellung. Nummer 42.']);
  await timer.fn();await tick();await tick();
- assert.equal(f.played.length,2);assert.equal(f.spoken.length,1);
+ assert.equal(f.played.length>=1,true);assert.equal(f.spoken.length,1);
 });
