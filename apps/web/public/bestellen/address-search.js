@@ -18,7 +18,16 @@
   const searchParams = new URLSearchParams(location.search);
   const fromSearch = isPostcode(searchParams.get('postcode') || '') && (['delivery','pickup'].includes(searchParams.get('mode') || '') || searchParams.get('category') === 'save-taste');
   if (!fromSearch) postcode.value = '';
-  input.value = postcode.value;
+  if (!input.value.trim()) input.value = postcode.value;
+  // A deliberately selected alternative survives same-tab shop navigation.
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(deliveryPointKey));
+    if(saved?.postcode===postcode.value && saved.label && !saved.fromMainAddress &&
+       Number.isFinite(saved.latitude) && Number.isFinite(saved.longitude)){
+      chosen={label:saved.label,zip:saved.postcode,point:{latitude:saved.latitude,longitude:saved.longitude}};
+      input.value=saved.label;
+    }
+  }catch{}
   postcode.required = false;
   document.getElementById('postcodeField').hidden = true;
   document.getElementById('addressField').hidden = false;
@@ -160,7 +169,7 @@
       if (selected) form.dispatchEvent(new CustomEvent('bringness:address-selected',{detail:{postcode:postcode.value}}));
       try {
         if (chosen?.label === value && chosen.point) {
-          sessionStorage.setItem(deliveryPointKey,JSON.stringify({postcode:chosen.zip,...chosen.point}));
+          sessionStorage.setItem(deliveryPointKey,JSON.stringify({postcode:chosen.zip,label:chosen.label,accountAddress:!document.getElementById('saveCustomerAddressLabel').hidden,...chosen.point}));
         } else {
           sessionStorage.removeItem(deliveryPointKey);
         }

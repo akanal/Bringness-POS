@@ -1,4 +1,4 @@
-/* Selected shop only. Landing and discovery pages never load these styles. */
+/* Selected-shop styles, loaded with the document to avoid an unstyled shop during navigation. */
 .storefront-page main>section[aria-labelledby="results-heading"]{max-width:1500px;padding:24px 28px 64px;background:#fff}
 .storefront-page .shop-layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:30px;align-items:start}
 .storefront-page .shop-content{min-width:0}
@@ -385,3 +385,7 @@
 .storefront-page #basketItems .shop-quantity button{border-color:#cddacf;background:#f4f8f3}
 .storefront-page #basketTotal{padding:12px 10px;border:0;border-radius:11px;background:#e8f1e7;color:#173c26}
 .storefront-page #finishDemo{border-radius:12px;min-height:46px}
+
+.storefront-page #shopBasketAddress:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:10px 12px;border:1px solid #dfe7df;border-radius:8px;background:#f4f7f3;color:#234833;font-size:.8rem;overflow-wrap:anywhere}
+.storefront-page #shopBasketAddress button{background:transparent;color:#234833;padding:6px;border:0;text-decoration:underline;font-size:.8rem;flex-shrink:0}
+.storefront-page .shop-basket-mode>small[hidden],.storefront-page #shopBasketAddress[hidden]{display:none!important}
