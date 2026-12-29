@@ -6,31 +6,32 @@ const source=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const dir='apps/web/public/fahrer/';
 const rid='12345678-1234-1234-1234-123456789abc',email='driver@example.test',token='a'.repeat(64),driverId='test-driver';
 const tick=()=>new Promise(r=>setImmediate(r));
-class Element{constructor(){this.value='';this.hidden=false;this.disabled=false;this.textContent='';}replaceChildren(){this.textContent='';}}
+class Element{constructor(){this.value='';this.checked=false;this.hidden=false;this.disabled=false;this.textContent='';}replaceChildren(){this.textContent='';}}
 function form(extra={}){const submit=new Element();return Object.assign(new Element(),{elements:extra,submit,querySelector:()=>submit});}
 function fixture({kind='activate',noCookie=false,expired=false,initialSession=false,wrongCookie=false}={}){
- const nodes=Object.fromEntries(['activation','login','dashboard','message','orders','driverName','logout','cancelLink'].map(x=>[x,new Element()]));
+ const nodes=Object.fromEntries(['activation','login','dashboard','message','orders','driverName','profileDriverName','driverTone','previewDriverTone','driverSoundEnabled','driverSpeechEnabled','logout','cancelLink'].map(x=>[x,new Element()]));
  nodes.dashboard.hidden=true;nodes.activation.hidden=true;
  nodes.activate=form();nodes.signIn=form({restaurantId:new Element(),email:new Element(),password:new Element()});nodes.forgot=new Element();nodes.newPassword=new Element();nodes.newPassword.value='sicheres-passwort';
- const calls=[],storage=new Map(),events=new Map(),intervals=new Map();let signed=initialSession,cleared=false,intervalId=0;
+ const calls=[],storage=new Map(),events=new Map(),intervals=new Map(),spoken=[],played=[];let signed=initialSession,cleared=false,intervalId=0,orderRows=[];
  const fetch=async(path,opt)=>{
   const a=path.split('/').pop(),b=opt.body?JSON.parse(opt.body):null;calls.push({a,b});let status=200,data={};
   if(a==='redeem-link'){assert.deepEqual(b,{kind,token,password:'sicheres-passwort'});if(expired){status=400;data={error:'Link abgelaufen',code:'DRIVER_LINK_EXPIRED'};}else{signed=true;data={driverId,restaurantId:rid,email};}}
   if(a==='login'){signed=true;data={driverId,restaurantId:rid,email};}if(a==='password-reset')data={message:'Anfrage angenommen. Bitte E-Mail prüfen.'};
   if(a==='session'){if(!signed||noCookie)status=401;else data={id:wrongCookie?'other':driverId,restaurant_id:rid,display_name:'Testfahrer'};}
-  if(a==='orders')data={orders:[],collections:[]};if(a==='logout')signed=false;
+  if(a==='orders')data={orders:orderRows,collections:[]};if(a==='logout')signed=false;
   return {ok:status===200,status,json:async()=>data};
  };
  const document={hidden:false,getElementById:id=>nodes[id],querySelectorAll:()=>[],addEventListener(){}};
- const context={document,window:{addEventListener:(name,fn)=>events.set(name,fn)},location:{search:'',hash:kind?'#'+kind+'='+token:'',pathname:'/fahrer/'},history:{replaceState(){cleared=true;context.location.hash='';}},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},URLSearchParams,FormData:class{constructor(f){this.f=f;}*[Symbol.iterator](){for(const [k,v] of Object.entries(this.f.elements))yield[k,v.value];}},setInterval:(fn,ms)=>{intervals.set(++intervalId,{fn,ms});return intervalId;},clearInterval:id=>intervals.delete(id),fetch};
- vm.runInNewContext(source(dir+'app.js'),context);return {nodes,calls,storage,intervals,document,cleared:()=>cleared};
+ const window={addEventListener:(name,fn)=>events.set(name,fn),localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},SpeechSynthesisUtterance:class{constructor(text){this.text=text;}},speechSynthesis:{speak:utterance=>spoken.push(utterance.text)},AudioContext:class{constructor(){played.push(true);this.currentTime=0;this.destination={};this.state='running';}createOscillator(){return{frequency:{setValueAtTime(){}},connect(){},start(){},stop(){}};}createGain(){return{gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}};}resume(){return Promise.resolve();}close(){this.state='closed';return Promise.resolve();}}};
+ const context={document,window,location:{search:'',hash:kind?'#'+kind+'='+token:'',pathname:'/fahrer/'},history:{replaceState(){cleared=true;context.location.hash='';}},localStorage:window.localStorage,URLSearchParams,FormData:class{constructor(f){this.f=f;}*[Symbol.iterator](){for(const [k,v] of Object.entries(this.f.elements))yield[k,v.value];}},setTimeout,clearTimeout,setInterval:(fn,ms)=>{intervals.set(++intervalId,{fn,ms});return intervalId;},clearInterval:id=>intervals.delete(id),fetch};
+ vm.runInNewContext(source(dir+'preferences.js'),context);vm.runInNewContext(source(dir+'app.js'),context);return {nodes,calls,storage,intervals,document,spoken,played,preferences:window.BringnessDriverPreferences,setOrders:orders=>{orderRows=orders;},cleared:()=>cleared};
 }
 async function submit(form){form.onsubmit({preventDefault(){},currentTarget:form});await tick();await tick();}
 test('login offers business, email and mandatory password plus discreet forgot button, and retains the PWA icon',()=>{
  const html=source(dir+'index.html');assert.match(html,/autocomplete="current-password"/);assert.match(html,/autocomplete="new-password"/);
  assert.deepEqual([...html.matchAll(/<input[^>]*name="([^"]+)"/g)].map(m=>m[1]),['newPassword','restaurantId','email','password']);
  assert.doesNotMatch(html,/refreshOrders|>Aktualisieren</);
- assert.match(html,/app\.js\?v=fahrer-ansichten-20261229-v8/);assert.match(source(dir+'sw.js'),/bringness-fahrer-ansichten-20261229-v8/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-ansichten-20261229-v8/);
+ assert.match(html,/app\.js\?v=fahrer-ansichten-20261229-v9/);assert.match(html,/preferences\.js\?v=fahrer-ansichten-20261229-v9/);assert.match(source(dir+'sw.js'),/bringness-fahrer-ansichten-20261229-v9/);assert.match(source(dir+'sw.js'),/preferences\.js\?v=fahrer-ansichten-20261229-v9/);assert.match(source(dir+'sw.js'),/app\.js\?v=fahrer-ansichten-20261229-v9/);
  assert.match(html,/Passwort vergessen/);assert.doesNotMatch(html,/Anmeldelink anfordern|ohne Passwort/);
  const manifest=JSON.parse(source(dir+'manifest.webmanifest'));assert.match(manifest.icons[0].src,/icon.svg\?v=/);assert.equal(manifest.start_url,'/fahrer/');assert.match(source(dir+'icon.svg'),/#174b35/);
 });
@@ -68,4 +69,16 @@ test('driver orders refresh every ten seconds only while signed in and visible, 
  f.nodes.signIn.elements.restaurantId.value=rid;f.nodes.signIn.elements.email.value=email;f.nodes.signIn.elements.password.value='sicheres-passwort';
  await submit(f.nodes.signIn);assert.equal(f.intervals.size,1);assert.equal(f.intervals.has(timerId),true);
  await f.nodes.logout.onclick();assert.equal(f.intervals.size,0);assert.equal(f.nodes.login.hidden,false);
+});
+test('new assigned order plays the personal tone and private German announcement only once',async()=>{
+ const f=fixture({kind:null,initialSession:true});await tick();await tick();
+ f.nodes.driverTone.value='gong';f.nodes.driverTone.onchange();
+ f.nodes.driverSpeechEnabled.checked=true;f.nodes.driverSpeechEnabled.onchange();
+ assert.deepEqual({...f.preferences.readSettings(driverId)},{tone:'gong',soundEnabled:true,speechEnabled:true});
+ f.setOrders([{id:'order-42',number:42,state:'assigned',destination:['Geheime Straße 7']}]);
+ const timer=[...f.intervals.values()][0];await timer.fn();await tick();await tick();
+ assert.equal(f.played.length,2,'tone selection previews once and the new order plays once');
+ assert.deepEqual(f.spoken,['Neuer Auftrag, Nummer 42.']);
+ await timer.fn();await tick();await tick();
+ assert.equal(f.played.length,2);assert.equal(f.spoken.length,1);
 });
