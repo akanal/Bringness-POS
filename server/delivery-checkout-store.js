@@ -47,7 +47,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
    if(pending)throw Object.assign(deliveryError(409,'Für diesen Shop besteht bereits eine offene Zahlung. Bitte diese Bestellung zuerst abgleichen.'),{resumeIntentId:pending.id});
    const count=(await db.query("SELECT count(*)::int AS n FROM delivery_checkout_intents WHERE customer_email=$1 AND created_at>clock_timestamp()-interval '15 minutes'",[email])).rows[0].n;
    if(count>=10)throw deliveryError(429,'Zu viele Bestellversuche. Bitte später erneut versuchen.');
-   if(!(await db.query('SELECT 1 FROM delivery_online_release WHERE restaurant_id=$1 AND active',[input.restaurantId])).rows.length)throw deliveryError(409,'Onlinebestellung für diesen Shop derzeit nicht verfügbar.');
+   if(!(await db.query('SELECT 1 FROM delivery_online_release WHERE restaurant_id=$1 AND active',[input.restaurantId])).rows.length)throw Object.assign(deliveryError(409,'Online-Zahlung für diesen Betrieb noch nicht eingerichtet.'),{code:'ONLINE_CHECKOUT_NOT_RELEASED'});
    let checked=input;
    if(input.mode==='delivery'){
     if(typeof verifyAddress!=='function')throw deliveryError(503,'Adressprüfung nicht verfügbar.');
@@ -74,7 +74,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
   }
   return {id:row.id,intentId:row.id,companyId:row.company_id,restaurantId:row.restaurant_id,
    connectionId:q.connectionId,merchantId:q.merchantId,profileId:q.profileId,mode:paymentMode(q),liveApproved:true,
-   state:row.state,providerPaymentId:row.provider_payment_id,amountCents:q.totalCents,currency:'EUR',postcode:q.postcode,fulfilment:q.mode};
+   state:row.state,providerPaymentId:row.provider_payment_id,amountCents:q.totalCents,currency:'EUR',postcode:q.postcode,fulfilment:q.mode,category:q.category};
  }
  async function uncertain(id){await pool.query("UPDATE delivery_checkout_intents SET state='uncertain',next_check_at=clock_timestamp()+interval '30 seconds' WHERE id=$1 AND state='creating' AND provider_payment_id IS NULL",[id]);}
  async function applyProof(id,proof){

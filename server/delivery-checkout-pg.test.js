@@ -491,3 +491,19 @@ test('provider diagnostic retains a single checkout intent and never returns raw
   const retry=await f.call(path,{body:f.input});assert.equal(retry.data.status,'uncertain');assert.equal(f.creates(),1);
  }finally{await f.cleanup();}
 });
+
+test('checkout rejects a changed payment mode before any Mollie request and keeps original category',async()=>{
+ const f=await fixture();try{
+  const path='/api/v1/delivery-portal/checkout';
+  const unavailable=await f.call(path,{body:{...f.input,expectedPaymentMode:'test'}});
+  assert.equal(unavailable.status,409);assert.equal(unavailable.data.errorCode,'BRG-PAY-01');
+  assert.equal((await f.enable('test')).status,200);
+  const mismatch=await f.call(path,{body:{...f.input,expectedPaymentMode:'live'}});
+  assert.equal(mismatch.status,409);assert.equal(mismatch.data.errorCode,'BRG-PAY-03');
+  assert.equal(f.creates(),0);
+  await f.pool.query("UPDATE pos_delivery_catalog SET settings=jsonb_set(settings,'{category}','\"mode\"') WHERE restaurant_id=$1",[f.restaurant]);
+  const created=await f.call(path,{body:{...f.input,expectedPaymentMode:'test'}});
+  assert.equal(created.status,200);assert.equal(created.data.paymentMode,'test');assert.equal(f.creates(),1);
+  assert.equal((await f.runtime.store.loadApprovedOrder(created.data.intentId,'read')).category,'mode');
+ }finally{await f.cleanup();}
+});

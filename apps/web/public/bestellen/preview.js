@@ -107,7 +107,7 @@ async function renderStorefront(restaurant, mode, postcode) {
     const testOrder = !demo && foodShop && restaurant.id === orderingTestShopId;
     const needsAddress = delivery && restaurant.requiresDeliveryAddress === true;
     const online = !demo && restaurant.onlineCheckout === true;
-    const checkout = {onlinePickup:online,mollieTestCheckout:online, basketPreview: (!demo && !testOrder && !online)};
+    const checkout = {onlinePickup:online,mollieTestCheckout:online && restaurant.onlinePaymentMode==='test', basketPreview: (!demo && !testOrder && !online)};
     const offer = document.getElementById('shopOffer');
     if (offer) {
       offer.hidden = !restaurant.offer;
@@ -429,6 +429,7 @@ let customerFavorites = new Set();
 let customerGeneration = 0;
 const favoriteViews = new EventTarget();
 let customerMainAddress;
+let customerCheckoutDetails;
 
 function applyCustomerFavorites(ids) {
   customerFavorites = new Set(ids);
@@ -450,6 +451,7 @@ async function fetchCustomerProfile(generation) {
   if (!Array.isArray(profile.favorites)) throw Error('Kundenkonto derzeit nicht verfügbar.');
   setCustomerSignedIn(true);
   customerMainAddress = formatMainAddress(profile.details);
+  customerCheckoutDetails=profile.details;
   renderSavedLocations(profile);
   applyCustomerFavorites(profile.favorites);
   return profile;
@@ -522,6 +524,8 @@ function setCustomerSignedIn(signedIn) {
   document.getElementById('saveCustomerAddressLabel').hidden = !signedIn;
   if (!signedIn) {
     customerMainAddress = undefined;
+    customerCheckoutDetails=undefined;
+    if(!pendingOrder) for(const field of Object.values(addressInputs))field.value='';
     document.getElementById("savedLocationChoices").replaceChildren();
     document.getElementById("savedLocationChoices").hidden = true;
     try {
@@ -1036,6 +1040,15 @@ if (paymentReturn) {
 const quantities = new Map();
 let mobileBasketButton;
 
+function checkoutPicture(dish,cls='checkout-item-image') {
+  const box=document.createElement('span');box.className=cls;
+  const fallback=document.createElement('span');fallback.className='checkout-image-fallback';fallback.textContent=(dish.name||'').trim().slice(0,2).toLocaleUpperCase('de');fallback.setAttribute('aria-hidden','true');box.append(fallback);
+  if(typeof dish.image==='string' && /^(https:\/\/|\/(?!\/)|data:image\/(?:jpeg|png|webp);base64,)/.test(dish.image)){
+    const image=document.createElement('img');image.alt='';image.src=dish.image;image.loading='lazy';image.onerror=()=>image.remove();box.append(image);
+  }
+  return box;
+}
+
 function renderBasket() {
   const empty = !selection || quantities.size === 0;
   basket.hidden = restaurantKey ? false : empty;
@@ -1051,7 +1064,8 @@ function renderBasket() {
   if (basket.hidden) return;
   const {restaurant, delivery} = selection;
   addressFields.hidden = !delivery || !(selection.mollieTestCheckout || selection.onlinePickup);
-  addressFields.disabled = addressFields.hidden || Boolean(pendingOrder);
+  addressFields.disabled = addressFields.hidden || Boolean(pendingOrder) || sending;
+  document.getElementById('deliveryAddressHint').textContent=selection.mollieTestCheckout?'Testzahlung – keine echte Abbuchung. Bitte vollständige Lieferadresse eingeben.':'Bitte Name, Straße mit Hausnummer und Ort eingeben.';
   document.getElementById('basketRestaurant').textContent = restaurant.name + (delivery ? ' · Lieferung' : ' · Abholung');
   let subtotal = 0;
   let deposit = 0;
@@ -1066,7 +1080,7 @@ function renderBasket() {
       const unit = document.createElement('small');
       unit.textContent = money.format(dish.cents / 100) + ' je Stück';
       label.append(document.createElement('br'),unit);
-      row.append(label,amount);
+      row.append(checkoutPicture(dish,'shop-basket-thumb'),label,amount);
     }
     remove.type = 'button';
     remove.textContent = '1 entfernen';
@@ -1132,7 +1146,7 @@ function renderBasket() {
   finish.classList.toggle('address-needs-login', addressNeedsLogin);
   document.getElementById('basketAddressLoginNotice').hidden = !addressNeedsLogin;
   const testDelivery = foodShop && restaurant.id === orderingTestShopId;
-  finish.textContent = selection.onlinePickup ? 'Online zahlen' : needsAddress ? (testDelivery ? 'Testbestellung abschließen' : 'Lieferadresse auswählen') : 'Zur Bestellübersicht';
+  finish.textContent = pendingOrder ? 'Zahlungsstatus abgleichen' : selection.onlinePickup ? 'Online zahlen' : needsAddress ? (testDelivery ? 'Testbestellung abschließen' : 'Lieferadresse auswählen') : 'Zur Bestellübersicht';
   finish.hidden = basket.contains(form);
   finish.disabled = sending || (Boolean(missing) && !needsAddress) || (Boolean(restaurantKey) && orderingBlocked);
   if (restaurantKey) saveShopBasket();
@@ -1142,12 +1156,53 @@ function renderBasket() {
 const reviewPage = document.getElementById('orderReview');
 const reviewHash = '#bestelluebersicht';
 let reviewedSelection;
+let basketAddressParent;
+const reviewFeedback=document.getElementById('orderReviewFeedback');
+const reviewAddressSlot=document.getElementById('orderReviewAddressFields');
+function checkoutFeedback(message,link){
+  basketMessage.replaceChildren(document.createTextNode(message));
+  if(link)basketMessage.append(link);
+  reviewFeedback.hidden=!message;
+  reviewFeedback.replaceChildren(document.createTextNode(message));
+  if(link){const copy=link.cloneNode(true);copy.onclick=link.onclick;reviewFeedback.append(copy);}
+}
+function syncReviewControls(){
+  const locked=sending||Boolean(pendingOrder);
+  for(const id of ['orderReviewBack','orderReviewAddressEdit','orderReviewPaymentEdit'])document.getElementById(id).disabled=locked;
+  document.querySelector('#orderReviewPaymentOptions input').disabled=locked;
+  document.getElementById('orderReviewConfirm').disabled=sending||!selection||(!pendingOrder&&(selection.basketPreview||orderingBlocked));
+  if(!reviewPage.hidden&&selection){
+    document.getElementById('orderReviewConfirm').textContent=sending?'Bitte warten …':pendingOrder?'Zahlungsstatus abgleichen':selection.basketPreview?'Bestellung derzeit nicht verfügbar':selection.onlinePickup?(selection.mollieTestCheckout?'Weiter zur Mollie-Testzahlung':'Jetzt zahlungspflichtig bestellen – weiter zu Mollie'):'Testbestellung bestätigen';
+  }
+}
+function resetReviewAddress(){
+  if(basketAddressParent){basketAddressParent.append(addressFields);basketAddressParent=null;}
+  reviewAddressSlot.hidden=true;
+}
+function prefillReviewAddress(postcode){
+  const d=customerCheckoutDetails;
+  if(!d)return;
+  if(!addressInputs.recipient.value.trim())addressInputs.recipient.value=[d.firstName,d.lastName].filter(Boolean).join(' ');
+  const entered=document.getElementById('addressSearch').value.trim();
+  if(d.postcode===postcode&&(!entered||/^\d{5}$/.test(entered)||entered===formatMainAddress(d))){
+    if(!addressInputs.street.value.trim())addressInputs.street.value=d.street||'';
+    if(!addressInputs.city.value.trim())addressInputs.city.value=d.city||'';
+  }
+}
+function updateReviewAddress(){
+  if(!selection?.delivery||!selection.onlinePickup)return;
+  const address=Object.values(addressInputs).map(input=>input.value.trim()).filter(Boolean).join(', ');
+  document.getElementById('orderReviewAddress').textContent=address?address+', '+selection.postcode:'PLZ '+selection.postcode+' · Bitte Lieferadresse ergänzen.';
+}
+for(const input of Object.values(addressInputs))input.addEventListener('input',updateReviewAddress);
+
 function reviewFingerprint() {
   if (!selection) return '';
-  return JSON.stringify([selection.restaurant.id,selection.delivery,selection.postcode,selection.restaurant.feeCents,selection.basketPreview,selection.onlinePickup,selection.mollieTestCheckout,
+  return JSON.stringify([selection.restaurant.id,selection.delivery,selection.postcode,selection.restaurant.feeCents,selection.basketPreview,selection.onlinePickup,selection.mollieTestCheckout,selection.restaurant.onlinePaymentMode,
     ...[...quantities].map(([dish,quantity])=>[dish.id,dish.cents,dish.depositCents,dish.taxRate,quantity])]);
 }
 function closeOrderReview({navigate=true,focus=true}={}) {
+  resetReviewAddress();
   reviewPage.hidden=true;
   document.body.classList.remove('order-review-active');
   if(navigate && location.hash===reviewHash) history.replaceState(null,'',location.pathname+location.search);
@@ -1161,17 +1216,14 @@ function openOrderReview({navigate=true}={}) {
   const el=(tag,content,cls)=>{const n=document.createElement(tag);if(content!=null)n.textContent=content;if(cls)n.className=cls;return n};
   set('orderReviewShop',restaurant.name);
   set('orderReviewShopFacts',(delivery?'Liefer-PLZ ':'Abhol-PLZ ')+postcode+(restaurant.minutes?' · '+(delivery?'Lieferung':'Abholung')+' ca. '+restaurant.minutes+' Min.':''));
-  const list=document.getElementById('orderReviewItems'),totals=document.getElementById('orderReviewTotals'),summary=document.getElementById('orderReviewSummary');
-  list.replaceChildren();totals.replaceChildren();summary.replaceChildren();
+  const list=document.getElementById('orderReviewItems'),summary=document.getElementById('orderReviewSummary');
+  list.replaceChildren();summary.replaceChildren();
   let subtotal=0,deposit=0,unknownTax=false;
   const taxes=new Map();
   const line=(target,label,cents,cls)=>{const row=el('div',null,cls),dt=el('dt',label),dd=el('dd',money.format(cents/100));row.append(dt,dd);target.append(row)};
   for(const [dish,quantity] of quantities){
     const gross=dish.cents*quantity,row=el('li');
-    const picture=el('span',null,'checkout-item-image');
-    if(typeof dish.image==='string' && /^(https:\/\/|\/(?!\/)|data:image\/(?:jpeg|png|webp);base64,)/.test(dish.image)){
-      const image=el('img');image.alt='';image.src=dish.image;image.onerror=()=>image.remove();picture.append(image);
-    }
+    const picture=checkoutPicture(dish);
     const name=el('div',null,'checkout-item-name');name.append(el('strong',dish.name));
     if(dish.modeVariant?.label && !dish.name.includes(dish.modeVariant.label))name.append(el('small',dish.modeVariant.label));
     row.append(picture,name,el('span',quantity+' ×','checkout-item-quantity'),el('span',money.format(dish.cents/100),'checkout-unit-price'),el('strong',money.format(gross/100),'checkout-line-price'));list.append(row);
@@ -1181,7 +1233,7 @@ function openOrderReview({navigate=true}={}) {
     else taxes.set(rate,(taxes.get(rate)??0)+gross-Math.round(gross/(1+rate/100)));
   }
   const fee=delivery?restaurant.feeCents:0;
-  for(const target of [totals,summary]){
+  for(const target of [summary]){
     line(target,'Zwischensumme',subtotal);
     if(delivery)line(target,'Lieferung',fee);
     if(deposit)line(target,'Pfand',deposit);
@@ -1190,44 +1242,62 @@ function openOrderReview({navigate=true}={}) {
   }
   const notes=[];
   if(unknownTax||fee||deposit)notes.push('Steueraufschlüsselung auf Artikel mit bekannten Steuersätzen; Gebühren und Pfand sind im Gesamtbetrag enthalten.');
-  if(selection.basketPreview)notes.push('Bestellung und Zahlung sind für diesen Shop derzeit nicht verfügbar.');
+  if(selection.basketPreview)notes.push('BRG-PAY-01 – Online-Zahlung für diesen Betrieb noch nicht eingerichtet. Der Shop muss die Zahlungsart freigeben.');
+  else if(selection.mollieTestCheckout)notes.push('Mollie-Testzahlung – keine echte Abbuchung.');
   else if(!selection.onlinePickup)notes.push('Testbestellung – keine echte Abbuchung.');
   set('orderReviewNote',notes.join(' '));
   set('orderReviewAddressLabel',delivery?'Lieferadresse':'Abholadresse');
+  if(delivery&&selection.onlinePickup)prefillReviewAddress(postcode);
   const testAddress=Object.values(addressInputs).map(n=>n.value.trim()).filter(Boolean).join(', ');
   const addressText=document.getElementById('addressSearch').value.trim();
   set('orderReviewAddress',delivery? ((selection.mollieTestCheckout||selection.onlinePickup)&&testAddress?testAddress+', '+postcode:savedDeliveryPoint(postcode)&&addressText&&!/^\d{0,5}$/.test(addressText)?addressText:'PLZ '+postcode+' · vollständige Adresse nicht angezeigt'):(restaurant.shopProfile?.address||'Abhol-PLZ '+postcode));
   document.getElementById('orderReviewAddressEdit').hidden=!delivery;
   set('orderReviewModeLabel',delivery?'Lieferung':'Abholung');set('orderReviewMode',restaurant.minutes?'ca. '+restaurant.minutes+' Min.':'Zeit nicht hinterlegt');
-  set('orderReviewPayment',selection.basketPreview?'Nicht verfügbar':selection.onlinePickup?'Online-Zahlung beim Zahlungsanbieter':selection.mollieTestCheckout?'Mollie-Testzahlung':'Keine Zahlung (Testbetrieb)');
-  const confirm=document.getElementById('orderReviewConfirm');
-  confirm.textContent=selection.basketPreview?'Bestellung derzeit nicht verfügbar':selection.onlinePickup?'Jetzt zahlungspflichtig bestellen':'Testbestellung bestätigen';
-  confirm.disabled=selection.basketPreview;
+  set('orderReviewPayment',selection.basketPreview?'Nicht verfügbar':selection.mollieTestCheckout?'Mollie-Testzahlung':selection.onlinePickup?'Online-Zahlung beim Zahlungsanbieter':'Keine Zahlung (Testbetrieb)');
+  const paymentEdit=document.getElementById('orderReviewPaymentEdit');
+  paymentEdit.hidden=!selection.onlinePickup||selection.basketPreview;
+  paymentEdit.setAttribute('aria-expanded','false');
+  document.getElementById('orderReviewPaymentOptions').hidden=true;
+  set('orderReviewPaymentOption',selection.mollieTestCheckout?'Mollie-Testzahlung':'Online-Zahlung (Mollie)');
+  set('orderReviewPaymentHelp',selection.mollieTestCheckout?'Testmodus: Wähle die Test-Zahlungsart bei Mollie. Es wird kein Geld abgebucht.':'Wähle oder ändere deine verfügbare Zahlungsart bei Mollie vor der endgültigen Zahlung.');
+  if(delivery&&selection.onlinePickup){
+    basketAddressParent??=addressFields.parentElement;
+    reviewAddressSlot.append(addressFields);reviewAddressSlot.hidden=false;addressFields.hidden=false;addressFields.disabled=false;
+    updateReviewAddress();
+  }else resetReviewAddress();
+  checkoutFeedback('');
   reviewPage.hidden=false;document.body.classList.add('order-review-active');
+  syncReviewControls();
   if(navigate&&location.hash!==reviewHash)history.pushState(null,'',location.pathname+location.search+reviewHash);
   reviewPage.focus({preventScroll:true});reviewPage.scrollIntoView?.({block:'start'});
 }
 document.getElementById('orderReviewBack').addEventListener('click',()=>closeOrderReview());
 document.getElementById('orderReviewAddressEdit').addEventListener('click',()=>{
+  if(pendingOrder||sending)return;
+  if(selection?.delivery&&selection.onlinePickup){reviewAddressSlot.hidden=false;addressInputs.recipient.focus();return;}
   closeOrderReview();
-  if(selection?.mollieTestCheckout){addressInputs.recipient.focus();return;}
   if(restaurantKey)openDeliveryAddress();
+});
+document.getElementById('orderReviewPaymentEdit').addEventListener('click',()=>{
+  if(pendingOrder||sending||!selection?.onlinePickup)return;
+  const panel=document.getElementById('orderReviewPaymentOptions');
+  panel.hidden=!panel.hidden;
+  document.getElementById('orderReviewPaymentEdit').setAttribute('aria-expanded',String(!panel.hidden));
 });
 window.addEventListener('popstate',()=>{
   if(location.hash===reviewHash&&selection&&quantities.size&&!pendingOrder)openOrderReview({navigate:false});
   else closeOrderReview({navigate:false,focus:false});
 });
 document.getElementById('orderReviewConfirm').addEventListener('click',event=>{
-  if(!selection||selection.basketPreview||sending||pendingOrder||!quantities.size)return;
-  if(reviewedSelection!==reviewFingerprint()){openOrderReview();return;}
-  closeOrderReview({focus:false});
+  if(!selection||(!pendingOrder&&selection.basketPreview)||sending||!quantities.size)return;
+  if(!pendingOrder&&reviewedSelection!==reviewFingerprint()){openOrderReview();return;}
   void finishOrder(event,true);
 });
 finish.addEventListener('click', event => void finishOrder(event));
 async function finishOrder(event, reviewed = false) {
-  if (basket.hidden || finish.hidden || finish.disabled || sending || (restaurantKey && orderingBlocked)) return;
-  if (!customerSignedIn) { event.stopPropagation(); openCustomerLogin(); return; }
-  if (selection.delivery && selection.restaurant.requiresDeliveryAddress) {
+  if (!selection || !quantities.size || sending || (!pendingOrder && restaurantKey && orderingBlocked) || (!reviewed && (basket.hidden || finish.hidden || finish.disabled))) return;
+  if (!customerSignedIn) { event.stopPropagation(); if(!reviewPage.hidden)closeOrderReview({focus:false}); openCustomerLogin(); return; }
+  if (!pendingOrder && selection.delivery && selection.restaurant.requiresDeliveryAddress && !(reviewed&&selection.onlinePickup)) {
     event.stopPropagation();
     const current = selection;
     sending = true;
@@ -1246,6 +1316,7 @@ async function finishOrder(event, reviewed = false) {
       current.restaurant = verified;
       current.basketPreview = !demo && !testOrder && !verified.onlineCheckout;
       current.onlinePickup = verified.onlineCheckout === true;
+      current.mollieTestCheckout = current.onlinePickup && verified.onlinePaymentMode==='test';
       updateStorefrontAvailability(verified.openingStatus,verified.openingHoursToday);
       basketMessage.textContent = 'Lieferadresse bestätigt.';
       renderBasket();
@@ -1269,13 +1340,13 @@ async function finishOrder(event, reviewed = false) {
       return;
     }
   }
-  if (selection.basketPreview) { if (!reviewed) openOrderReview(); return; }
+  if (selection.basketPreview && !pendingOrder) { if (!reviewed) openOrderReview(); return; }
   if (!pendingOrder && (!reviewed || reviewedSelection !== reviewFingerprint())) { openOrderReview(); return; }
   if (demo) {
     const order = {number:'DEMO',shop:selection.restaurant.name,mode:selection.delivery?'delivery':'pickup',simulation:true,
       totalCents:[...quantities].reduce((sum,[dish,qty])=>sum+(dish.cents+(dish.depositCents??0))*qty,0)+(selection.delivery?selection.restaurant.feeCents:0),
       items:[...quantities].map(([dish,qty])=>({name:dish.name,image:dish.image,cents:dish.cents,qty}))};
-    showTestConfirmation(order);
+    closeOrderReview({focus:false});showTestConfirmation(order);
     selection=null; quantities.clear(); renderBasket();
     return;
   }
@@ -1294,21 +1365,25 @@ async function finishOrder(event, reviewed = false) {
     }
   }
   const {restaurant, delivery, postcode, onlinePickup} = selection;
+  if(onlinePickup&&!pendingOrder&&!['test','live'].includes(restaurant.onlinePaymentMode)){checkoutFeedback('Zahlungsmodus nicht bestätigt. Bitte den Shop neu laden und erneut prüfen.');return;}
   let address;
   if (delivery && (selection.mollieTestCheckout || onlinePickup) && !pendingOrder) {
     for (const field of Object.values(addressInputs)) {
       if (!field.value.trim()) {
-        basketMessage.textContent = 'Bitte die Lieferadresse vollständig eingeben.';
+        checkoutFeedback('Bitte die Lieferadresse vollständig eingeben.');
         field.focus();
         return;
       }
     }
     address = Object.fromEntries(Object.entries(addressInputs).map(([key,field])=>[key,field.value.trim()]));
+    if(!/\d/.test(address.street)){checkoutFeedback('Bitte Straße und Hausnummer eingeben.');addressInputs.street.focus();return;}
   }
+  const retrying=Boolean(pendingOrder);
   pendingOrder ??= {
     requestId:crypto.randomUUID(), restaurantId:restaurant.id, postcode,
     mode:delivery ? 'delivery' : 'pickup',
     address,
+    ...(onlinePickup&&['test','live'].includes(restaurant.onlinePaymentMode)?{expectedPaymentMode:restaurant.onlinePaymentMode}:{}),
     deliveryPoint: delivery ? savedDeliveryPoint(postcode) : undefined,
     items:[...quantities].map(([dish,qty])=>({id:dish.id,qty})),
     expectedTotalCents:[...quantities].reduce((sum,[dish,qty])=>sum+(dish.cents+(dish.depositCents ?? 0))*qty,0) +
@@ -1316,33 +1391,45 @@ async function finishOrder(event, reviewed = false) {
   };
   sending = true;
   renderBasket();
-  basketMessage.textContent = onlinePickup ? 'Weiterleitung zu Mollie wird vorbereitet …' : 'Testbestellung wird übertragen …';
+  syncReviewControls();
+  checkoutFeedback(onlinePickup ? 'Weiterleitung zu Mollie wird vorbereitet …' : 'Testbestellung wird übertragen …');
   try {
     const endpoint = onlinePickup ? 'checkout' : selection.mollieTestCheckout ? 'test-checkout' : 'test-order';
     const response = await fetch('/api/v1/delivery-portal/'+endpoint,{
       method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(pendingOrder)
     });
-    const result = await response.json();
+    let result;try{result=await response.json();}catch{throw Error('BRG-PAY-03 – Antwort des Zahlungsservers fehlt oder ist unvollständig.');}
     if (!response.ok) {
       if (onlinePickup && result.resumeIntentId) {
         const link=document.createElement('a');link.textContent='Offene Zahlung anzeigen';link.href=location.pathname+location.search+'#onlinezahlung='+encodeURIComponent(result.resumeIntentId);
         link.onclick=event=>{event.preventDefault();location.assign(link.href);location.reload();};
-        basketMessage.replaceChildren(document.createTextNode(result.error+' '),link);return;
+        checkoutFeedback((result.error||'Eine offene Zahlung besteht bereits.')+' ',link);return;
       }
-      if ([400,401,403,404,409,415,429].includes(response.status)) pendingOrder = null;
+      if (!retrying && [400,401,403,404,409,415,429].includes(response.status)) pendingOrder = null;
       if (response.status === 401 && (onlinePickup || selection.mollieTestCheckout)) {
         setCustomerSignedIn(false);
-        openCustomerLogin();
+        if(!reviewPage.hidden)closeOrderReview({focus:false});openCustomerLogin();
         return;
       }
-      throw Error(result.error || 'Übertragung fehlgeschlagen.');
+      throw Error((result.errorCode&&!String(result.error||'').includes(result.errorCode)?result.errorCode+' – ':'')+(result.error || 'Übertragung fehlgeschlagen.'));
     }
     if (onlinePickup || selection.mollieTestCheckout) {
-      if (result.checkoutUrl) location.assign(result.checkoutUrl);
+      if(onlinePickup&&pendingOrder.expectedPaymentMode&&result.paymentMode!==pendingOrder.expectedPaymentMode){
+        checkoutFeedback('BRG-PAY-03 – Der bestätigte Zahlungsmodus passt nicht zur Bestellung. Bitte denselben Vorgang prüfen; keine Weiterleitung.');
+      }
+      else if (result.checkoutUrl) {
+        const url=new URL(result.checkoutUrl);
+        if(url.protocol!=='https:'||!['checkout.mollie.com','www.mollie.com'].includes(url.hostname)||url.username||url.password||url.port||url.hash)throw Error('BRG-PAY-03 – Ungültige Zahlungsweiterleitung.');
+        location.assign(url.href);
+      }
+      else if (onlinePickup && ['failed','expired','canceled'].includes(result.status)) {
+        pendingOrder=null;
+        checkoutFeedback(({failed:'BRG-PAY-07 – Zahlung fehlgeschlagen.',expired:'BRG-PAY-08 – Zahlung abgelaufen.',canceled:'BRG-PAY-09 – Zahlung abgebrochen.'})[result.status]+' Du kannst einen neuen Versuch starten.');
+      }
       else if (onlinePickup && result.intentId) {
         const link=document.createElement('a');link.textContent='Zahlungsstatus öffnen';link.href=location.pathname+location.search+'#onlinezahlung='+encodeURIComponent(result.intentId);link.onclick=event=>{event.preventDefault();location.assign(link.href);location.reload();};
-        basketMessage.replaceChildren(document.createTextNode('Diesen Bestellvorgang weiter prüfen: '),link);
-      } else basketMessage.textContent = 'Mollie hat den Start noch nicht bestätigt. Erneut klicken, um denselben Vorgang abzurufen.';
+        checkoutFeedback('Diesen Bestellvorgang weiter prüfen: ',link);
+      } else checkoutFeedback('BRG-PAY-03 – Mollie hat den Start noch nicht bestätigt. Bitte denselben Vorgang abgleichen.');
       return;
     }
     if (typeof result.number !== 'string' || !result.number.trim()) throw Error();
@@ -1351,18 +1438,19 @@ async function finishOrder(event, reviewed = false) {
     const completedOrder = {id:result.orderId,number:result.number,shop:restaurant.name,
       mode:pendingOrder.mode,totalCents:pendingOrder.expectedTotalCents,placedAt:Date.now(),
       items:[...quantities].map(([dish,qty])=>({name:dish.name,image:dish.image,cents:dish.cents,qty}))};
-    showTestConfirmation(completedOrder);
+    closeOrderReview({focus:false});showTestConfirmation(completedOrder);
     pendingOrder = null;
     selection = null;
     quantities.clear();
     status.textContent = '';
   } catch (error) {
-    basketMessage.textContent = pendingOrder
-      ? (error.message?error.message+' Erneut klicken, um denselben Vorgang abzugleichen.':'BRG-PAY-03 Antwort fehlt. Erneut klicken, um denselben Vorgang abzugleichen.')
-      : error.message;
+    checkoutFeedback(pendingOrder
+      ? ((error instanceof TypeError||!error.message?'BRG-PAY-03 – Antwort fehlt.':error.message)+' Bitte denselben Vorgang abgleichen.')
+      : error.message);
   } finally {
     sending = false;
     renderBasket();
+    syncReviewControls();
   }
 }
 
@@ -2053,7 +2141,7 @@ function openDeliveryAddress(prefill) {
 }
 
 function setupStorefrontUI() {
-  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=shop-cards-green-20261217';
+  const stylesheet = document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/bestellen/storefront.css?v=20261229-checkout';
   if (unifiedStorefront || category === 'mode') document.body.classList.add('unified-storefront');
   if (category === 'mode') document.body.classList.add('fashion-storefront'); document.head.append(stylesheet);
   const layout = document.createElement('div'); layout.className='shop-layout';

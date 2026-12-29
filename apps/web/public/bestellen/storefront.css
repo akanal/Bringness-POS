@@ -376,3 +376,12 @@
 .fashion-details>button:not(.fashion-add){background:#fff;color:#31574b;border:1px solid #cdd7cf;border-radius:10px;padding:10px 14px;min-height:44px}
 .fashion-details>button:not(.fashion-add):hover{background:#edf3ed;border-color:#31574b}
 .fashion-storefront #storefrontMenu li>.fashion-product-photo:hover{background:#edf3ed;color:#31574b}
+
+/* Improved item presentation in the actual ordering basket. */
+.storefront-page #basketItems li{grid-template-columns:48px minmax(0,1fr) auto;gap:5px 9px;padding:11px 0;border-color:#e6ebe6}
+.storefront-page .shop-basket-thumb{position:relative;grid-row:span 2;width:48px;height:48px;display:grid;place-items:center;border-radius:10px;background:#e8f0e9;overflow:hidden;color:#64806b}
+.storefront-page .shop-basket-thumb .checkout-image-fallback{font-size:.85rem}
+.storefront-page #basketItems .shop-quantity{grid-column:2/-1;justify-content:flex-start;align-items:center}
+.storefront-page #basketItems .shop-quantity button{border-color:#cddacf;background:#f4f8f3}
+.storefront-page #basketTotal{padding:12px 10px;border:0;border-radius:11px;background:#e8f1e7;color:#173c26}
+.storefront-page #finishDemo{border-radius:12px;min-height:46px}

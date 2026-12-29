@@ -47,6 +47,7 @@ export function createDeliveryCheckoutRuntime(pool,{connections,publicOrigin='ht
     }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
    }
    // The durable intent remains recoverable. No second creation POST.
+   if(fresh&&error.message==='LIVE_PROVIDER_NOT_READY')throw Object.assign(deliveryError(409,'Mollie hat den Zahlungsempfang des Betriebs noch nicht bestätigt.'),{code:'LIVE_PROFILE_CANNOT_RECEIVE_PAYMENTS'});
    if(fresh&&providerStatus)throw Object.assign(deliveryError(503,'BRG-PAY-03 Mollie: HTTP '+providerStatus+' ('+diagnostic+').'),{code:'LIVE_PROVIDER_UNCERTAIN'});
   }
  }

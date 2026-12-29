@@ -13,7 +13,7 @@
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
   <link rel="stylesheet" href="/bestellen/style.css?v=shop-cards-green-20261217">
-  <link rel="stylesheet" href="/bestellen/checkout-review.css?v=20261212">
+  <link rel="stylesheet" href="/bestellen/checkout-review.css?v=20261229-checkout">
 
 </head>
 <body>
@@ -197,8 +197,8 @@
         <p id="basketTotal"></p>
         <p id="basketMinimum"></p>
         <fieldset id="deliveryAddress" hidden>
-          <legend>Lieferadresse für den Test</legend>
-          <p>Bitte Beispieldaten verwenden.</p>
+          <legend>Lieferadresse</legend>
+          <p id="deliveryAddressHint">Bitte Name, Straße mit Hausnummer und Ort eingeben.</p>
           <label>Name <input id="deliveryRecipient" maxlength="100" required></label>
           <label>Straße und Hausnummer <input id="deliveryStreet" maxlength="140" required></label>
           <label>Ort <input id="deliveryCity" maxlength="100" required></label>
@@ -277,19 +277,18 @@
         <div class="checkout-shop"><span class="checkout-symbol" aria-hidden="true">▣</span><div><h2 id="orderReviewShop"></h2><p id="orderReviewShopFacts"></p></div></div>
         <div class="checkout-articles-heading"><h2>Deine Artikel</h2><button type="button" id="orderReviewBack" class="checkout-link">Warenkorb bearbeiten</button></div>
         <ul id="orderReviewItems" class="checkout-items"></ul>
-        <dl id="orderReviewTotals" class="checkout-totals"></dl>
       </article>
       <section class="checkout-details">
-        <div class="checkout-card checkout-detail"><span class="checkout-symbol" aria-hidden="true">⌖</span><strong id="orderReviewAddressLabel">Lieferadresse</strong><p id="orderReviewAddress"></p><button type="button" id="orderReviewAddressEdit" class="checkout-link">Ändern</button></div>
+        <div class="checkout-card checkout-detail"><span class="checkout-symbol" aria-hidden="true">⌖</span><strong id="orderReviewAddressLabel">Lieferadresse</strong><p id="orderReviewAddress"></p><button type="button" id="orderReviewAddressEdit" class="checkout-link">Ändern</button><div id="orderReviewAddressFields" class="checkout-address-fields" hidden></div></div>
         <div class="checkout-card checkout-detail"><span class="checkout-symbol" aria-hidden="true">◷</span><strong id="orderReviewModeLabel">Lieferung</strong><p id="orderReviewMode"></p></div>
-        <div class="checkout-card checkout-detail"><span class="checkout-symbol" aria-hidden="true">▤</span><strong>Zahlungsart</strong><p id="orderReviewPayment"></p></div>
+        <div class="checkout-card checkout-detail"><span class="checkout-symbol" aria-hidden="true">▤</span><strong>Zahlungsart</strong><p id="orderReviewPayment"></p><button type="button" id="orderReviewPaymentEdit" class="checkout-link" aria-expanded="false" aria-controls="orderReviewPaymentOptions">Ändern</button><div id="orderReviewPaymentOptions" class="checkout-payment-options" hidden><label class="checkout-payment-option"><input type="radio" name="reviewPaymentMethod" value="online" checked><span><strong id="orderReviewPaymentOption">Online-Zahlung (Mollie)</strong><small id="orderReviewPaymentHelp"></small></span></label></div></div>
       </section>
     </div>
-    <aside class="checkout-card checkout-summary" aria-labelledby="orderReviewSummaryHeading"><h2 id="orderReviewSummaryHeading">Bestellübersicht</h2><dl id="orderReviewSummary" class="checkout-totals"></dl><button type="button" id="orderReviewConfirm" class="checkout-confirm">Bestätigen</button><p id="orderReviewNote" role="status"></p></aside>
+    <aside class="checkout-card checkout-summary" aria-labelledby="orderReviewSummaryHeading"><h2 id="orderReviewSummaryHeading">Bestellübersicht</h2><dl id="orderReviewSummary" class="checkout-totals"></dl><button type="button" id="orderReviewConfirm" class="checkout-confirm">Bestätigen</button><p id="orderReviewFeedback" class="checkout-feedback" role="status" aria-live="polite" hidden></p><p id="orderReviewNote"></p></aside>
   </div>
 </section>
   </main>
-<script src="/bestellen/preview.js?v=20261226-pay5" defer></script>
+<script src="/bestellen/preview.js?v=20261229-checkout" defer></script>
 <script src="/bestellen/address-search.js?v=explicit-address-20261215" defer></script>
 <script src="/bestellen/language.js?v=pages-1-5-i18n-20261215" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">
