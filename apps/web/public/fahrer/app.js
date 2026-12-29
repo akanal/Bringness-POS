@@ -11,14 +11,14 @@ const rememberBusiness=value=>{try{if(validBusiness(value))localStorage.setItem(
 let link=null,authVersion=0,ordersLoad=null,refreshTimer=null,activeQR=null,qrVersion=0,ordersSnapshot=null,currentOrders=[],currentCollections=[],currentHistory=[],currentDriverId='',notificationBaselineDriver='',signedIn=false,signalContext=null;
 const preferences=window.BringnessDriverPreferences;
 const views=['dashboard','toursView','historyView','locationView','detailView','profileView','signalView','navigationView'];
-let speechQueue=Promise.resolve(),navigationState=null,detailOrderId=null;
+let speechQueue=Promise.resolve(),navigationState=null,detailOrderId=null,scheduleLoadVersion=0;
 function stopNavigationResources(){
  if(navigationState?.watchId!=null&&navigator.geolocation)navigator.geolocation.clearWatch(navigationState.watchId);
  if(navigationState?.wake?.release)navigationState.wake.release().catch(()=>{});
  navigationState=null;
 }
-function showView(id,historyMode='push'){if(id!=='navigationView'&&navigationState)stopNavigationResources();for(const v of views)setHidden(v,v!==id);setHidden('login',true);setHidden('activation',true);setHidden('bottomBar',!signedIn);setHidden('bellBtn',!signedIn);document.querySelectorAll('.bottom-bar button').forEach(b=>{const selected=b.dataset.view===id||(id==='detailView'&&b.dataset.view==='toursView')||(id==='navigationView'&&b.dataset.view==='locationView');if(b.classList)b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});const hash={dashboard:'#start',toursView:'#touren',historyView:'#verlauf',locationView:'#standort',detailView:'#detail',profileView:'#profil',signalView:'#signale',navigationView:'#navigation'}[id];if(hash&&location.hash!==hash&&typeof history!=='undefined'){if(historyMode==='push'&&history.pushState)history.pushState(null,'',hash);else if(historyMode==='replace'&&history.replaceState)history.replaceState(null,'',hash);}if(window.scrollTo)window.scrollTo(0,0);}
-function showLogin(){detailOrderId=null;signedIn=false;pushRegistered=false;currentOrders=[];currentCollections=[];currentHistory=[];ordersSnapshot=null;currentDriverId='';notificationBaselineDriver='';stopRefresh();closeQR();stopNavigationResources();for(const v of views)setHidden(v,true);setHidden('activation',true);setHidden('login',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
+function showView(id,historyMode='push'){if(id!=='navigationView'&&navigationState)stopNavigationResources();for(const v of views)setHidden(v,v!==id);setHidden('login',true);setHidden('activation',true);setHidden('bottomBar',!signedIn);setHidden('bellBtn',!signedIn);document.querySelectorAll('.bottom-bar button').forEach(b=>{const selected=b.dataset.view===id||(id==='detailView'&&b.dataset.view==='toursView')||(id==='navigationView'&&b.dataset.view==='locationView');if(b.classList)b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});const hash={dashboard:'#start',toursView:'#touren',historyView:'#verlauf',locationView:'#standort',detailView:'#detail',profileView:'#profil',signalView:'#signale',navigationView:'#navigation'}[id];if(hash&&location.hash!==hash&&typeof history!=='undefined'){if(historyMode==='push'&&history.pushState)history.pushState(null,'',hash);else if(historyMode==='replace'&&history.replaceState)history.replaceState(null,'',hash);}if(window.scrollTo)window.scrollTo(0,0);if(signedIn&&id==='profileView'){void loadSchedules();void loadPasskeyStatus();}}
+function showLogin(){authVersion++;setText('profileDriverName','');setText('profileEmail','–');setText('profileBusiness','–');setText('profileActionStatus','');$('driverSchedule')?.replaceChildren();$('driverAttendance')?.replaceChildren();$('passkeyDevices')?.replaceChildren();detailOrderId=null;signedIn=false;pushRegistered=false;currentOrders=[];currentCollections=[];currentHistory=[];ordersSnapshot=null;currentDriverId='';notificationBaselineDriver='';stopRefresh();closeQR();stopNavigationResources();for(const v of views)setHidden(v,true);setHidden('activation',true);setHidden('login',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
 function showActivation(){signedIn=false;stopRefresh();stopNavigationResources();for(const v of views)setHidden(v,true);setHidden('login',true);setHidden('activation',false);setHidden('bottomBar',true);setHidden('bellBtn',true);}
 async function request(action,body){const response=await fetch('/api/v1/driver/'+action,{method:body===undefined?'GET':'POST',credentials:'same-origin',headers:body===undefined?{}:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await response.json().catch(()=>({}));if(!response.ok)throw Object.assign(Error(data.error||'Fahrerzugang nicht verfügbar.'),{status:response.status,code:data.code});return data;}
 function base64UrlToBuffer(value){
@@ -343,6 +343,15 @@ async function watchNewOrders(orders){
 function loadProfileSettings(driver){
   currentDriverId=String(driver.id||'');
   setText('profileDriverName',driver.display_name||'');
+  setText('profileEmail',driver.email||'–');
+  setText('profileBusiness',driver.restaurant_id||'–');
+  setText('profileActionStatus','');
+  if($('driverReportMonth')&&!$('driverReportMonth').value)$('driverReportMonth').value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit'}).format(new Date());
+  const health=$('driverHealthStatus');
+  if(health){
+    health.value='gesund';
+    try{const saved=localStorage.getItem('bringness-driver-health:'+currentDriverId);if(['gesund','krankschreibung','urlaub'].includes(saved))health.value=saved;}catch{}
+  }
   const summary=preferences?.readRatingSummary?.(currentDriverId);
   if(summary)setText('profileRating',summary.total?summary.good+' positive / '+summary.bad+' negative Rückmeldungen':'Noch keine Rückmeldungen.');
   refreshPushStatus();
@@ -391,12 +400,15 @@ async function enableDriverPush(ask=false){
 async function loadPasskeyStatus(){
  const status=$('passkeyStatus'),host=$('passkeyDevices');
  if(!signedIn||!status||!host)return;
+ const identity=authVersion,driverId=currentDriverId,stillCurrent=()=>signedIn&&identity===authVersion&&driverId===currentDriverId;
  if(!window.PublicKeyCredential){status.textContent='Fingerabdruck/Gesicht wird von diesem Browser nicht unterstützt. Passwort-Anmeldung bleibt verfügbar.';$('setupPasskey').disabled=true;host.replaceChildren();return;}
  try{
   const available=typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable==='function'?await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable():false;
+  if(!stillCurrent())return;
   if(!available){status.textContent='Dieses Gerät bietet keinen verifizierbaren Fingerabdruck/Gesichts-Anmeldung. Passwort-Anmeldung bleibt verfügbar.';$('setupPasskey').disabled=true;}
   else status.textContent='Fingerabdruck/Gesicht kann als sichere Geräteanmeldung eingerichtet werden.';
   const data=await request('passkey-status');
+  if(!stillCurrent())return;
   host.replaceChildren();
   for(const device of data.devices||[]){
    const row=el('div',null,'passkey-device');
@@ -406,7 +418,7 @@ async function loadPasskeyStatus(){
    row.append(revoke);host.append(row);
   }
   if(!(data.devices||[]).length)host.append(el('p','Noch kein Geräte-Passkey eingerichtet.','muted'));
- }catch(error){status.textContent='Passkey-Status konnte nicht geladen werden: '+error.message;$('setupPasskey').disabled=false;}
+ }catch(error){if(stillCurrent()){status.textContent='Passkey-Status konnte nicht geladen werden: '+error.message;$('setupPasskey').disabled=false;}}
 }
 async function setupPasskey(){
  const status=$('passkeyStatus');
@@ -437,27 +449,48 @@ async function loginWithPasskey(){
  }catch(error){setText('message',error.name==='NotAllowedError'?'Passkey-Anmeldung wurde abgebrochen oder nicht bestätigt.':error.message||'Passkey-Anmeldung fehlgeschlagen.');}
  finally{if(btn)btn.disabled=false;}
 }
+function renderAttendance(data){
+ const host=$('driverAttendance');if(!host)return;host.replaceChildren();
+ if(!data.personnelLinked||!data.attendance){setText('driverReportStatus','Kein eindeutiges Mitarbeiterprofil im Betrieb verknüpft. Es werden keine Arbeitszeiten angezeigt.');return;}
+ const totals=data.attendance.totals?.[0],rows=data.attendance.shifts||[];
+ if(!totals||!rows.length){setText('driverReportStatus','Keine erfassten Dienste in diesem Monat.');return;}
+ const duration=minutes=>{const m=Math.round(Number(minutes)||0);return Math.floor(m/60)+' Std. '+String(m%60).padStart(2,'0')+' Min.';};
+ setText('driverReportStatus','Arbeitszeit: '+duration(totals.workMinutes)+' · Pausen: '+duration(totals.pauseMinutes)+(totals.openShifts?' · '+totals.openShifts+' nicht abgeschlossene Dienste':''));
+ const when=value=>new Date(value).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'});
+ for(const shift of rows){
+  const card=el('article',null,'schedule-card');
+  card.append(el('strong',when(shift.start)),el('span',shift.end?when(shift.end):'Offen','schedule-time'),el('span',duration(shift.workMinutes)+(shift.corrected?' · korrigiert':'')+(shift.open?' · offen':''),'schedule-status'));
+  host.append(card);
+ }
+}
 async function loadSchedules(){
   const host=$('driverSchedule'),status=$('scheduleStatus');
   if(!signedIn||!host)return;
+  const identity=authVersion,driverId=currentDriverId,version=++scheduleLoadVersion;
+  const stillCurrent=()=>signedIn&&identity===authVersion&&driverId===currentDriverId&&version===scheduleLoadVersion;
   if(status)status.textContent='Dienstplan wird geladen …';
   host.replaceChildren();
+  $('driverAttendance')?.replaceChildren();setText('driverReportStatus','Arbeitszeitnachweis wird geladen …');
   try{
-    const data=await request('schedules');
+    const month=$('driverReportMonth')?.value;
+    const data=await request('schedules'+(month?'?month='+encodeURIComponent(month):''));
+    if(!stillCurrent())return;
+    renderAttendance(data);
+
     const shifts=Array.isArray(data.shifts)?data.shifts:[];
-    if(!shifts.length){if(status)status.textContent='Keine Schichten geplant';return;}
-    if(status)status.textContent='';
+    if(!shifts.length){if(status)status.textContent='Für dich sind derzeit keine Dienste hinterlegt.';return;}
+    if(status)status.textContent=shifts.length+' geplante bzw. beendete Dienste ab heute';
     for(const shift of shifts){
       const card=el('article',null,'schedule-card');
       const start=new Date(shift.starts_at),end=new Date(shift.ends_at);
-      card.append(el('strong',start.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'})));
-      card.append(el('span',start.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' – '+end.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),'schedule-time'));
+      card.append(el('strong',start.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'Europe/Berlin'})));
+      card.append(el('span',start.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Berlin'})+' – '+end.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Berlin'}),'schedule-time'));
       const state=shift.coverage_state==='open'?'Offen':shift.status==='past'?'Beendet':'Geplant';
       card.append(el('span',state,'schedule-status '+(state==='Offen'?'open':'')));
       host.append(card);
     }
   }catch(error){
-    if(status)status.textContent='Dienstplan konnte nicht geladen werden: '+error.message;
+    if(stillCurrent()){if(status)status.textContent='Dienstplan konnte nicht geladen werden: '+error.message;setText('driverReportStatus','Arbeitszeitnachweis konnte nicht geladen werden.');}
   }
 }
 function render(){
@@ -497,12 +530,12 @@ async function loadOrders(){
 async function loadLocation(){try{const data=await request('location');const loc=data.location;if(loc){setText('locationSaved','Zuletzt gespeichert: '+Number(loc.latitude).toFixed(5)+', '+Number(loc.longitude).toFixed(5)+' · '+new Date(loc.updated_at).toLocaleString('de-DE'));const map=$('locationMap');if(map)map.href='https://www.openstreetmap.org/?mlat='+loc.latitude+'&mlon='+loc.longitude+'#map=16/'+loc.latitude+'/'+loc.longitude;}}catch{}}
 function startRefresh(){if(refreshTimer!=null)return;refreshTimer=setInterval(()=>{if(signedIn&&!document.hidden&&!activeQR)void loadOrders();},5000);}
 function stopRefresh(){if(refreshTimer!=null){clearInterval(refreshTimer);refreshTimer=null;}}
-function showDriver(data){authVersion++;signedIn=true;currentDriverId=String(data.id||'');loadProfileSettings(data);if(validBusiness(data.restaurant_id)){$('signIn').elements.restaurantId.value=data.restaurant_id;rememberBusiness(data.restaurant_id);}if(data.email)$('signIn').elements.email.value=data.email;setText('driverName',data.display_name||'');const fromHash={'#touren':'toursView','#verlauf':'historyView','#standort':'locationView','#profil':'profileView','#signale':'signalView'}[location.hash];showView(fromHash||'dashboard');startRefresh();void loadOrders();void loadLocation();void enableDriverPush();if(fromHash==='profileView'){void loadSchedules();void loadPasskeyStatus();}}
+function showDriver(data){authVersion++;signedIn=true;currentDriverId=String(data.id||'');loadProfileSettings(data);if(validBusiness(data.restaurant_id)){$('signIn').elements.restaurantId.value=data.restaurant_id;rememberBusiness(data.restaurant_id);}if(data.email)$('signIn').elements.email.value=data.email;setText('driverName',data.display_name||'');const fromHash={'#touren':'toursView','#verlauf':'historyView','#standort':'locationView','#profil':'profileView','#signale':'signalView'}[location.hash];showView(fromHash||'dashboard');startRefresh();void loadOrders();void loadLocation();void enableDriverPush();}
 async function submitForm(form,run){const button=form.querySelector('button[type=submit]');if(button?.disabled)return;const version=++authVersion;if(button)button.disabled=true;setText('message','Wird geprüft …');await unlockSignalAudio();try{await run(version);}catch(e){if(version===authVersion)setText('message',e.code?e.code+' '+e.message:e.message);}finally{if(button)button.disabled=false;}}
 document.querySelectorAll('.toggle-password').forEach(btn=>btn.addEventListener('click',()=>{const input=$(btn.dataset.target);if(!input)return;const show=input.type==='password';input.type=show?'text':'password';btn.textContent=show?'🙈':'👁';if(btn.setAttribute){btn.setAttribute('aria-pressed',String(show));btn.setAttribute('aria-label',show?'Passwort verbergen':'Passwort anzeigen');}}));
 document.querySelectorAll('.bottom-bar button').forEach(btn=>{btn.onclick=()=>{showView(btn.dataset.view);if(btn.dataset.view==='historyView'||btn.dataset.view==='toursView')void loadOrders();if(btn.dataset.view==='locationView')void loadLocation();};});
-document.querySelectorAll('.bottom-bar button').forEach(btn=>{const original=btn.onclick;btn.onclick=async()=>{await unlockSignalAudio();if(original)await original();if(btn.dataset.view==='profileView'){void loadSchedules();void loadPasskeyStatus();}};});
-on('bellBtn',async()=>{await unlockSignalAudio();await enableDriverPush(true);showView('signalView');void loadOrders();});
+document.querySelectorAll('.bottom-bar button').forEach(btn=>{const original=btn.onclick;btn.onclick=async()=>{await unlockSignalAudio();if(original)await original();};});
+on('bellBtn',async()=>{await unlockSignalAudio();showView('signalView');refreshPushStatus();void loadOrders();});
 on('newOrdersLink',()=>{showView('toursView');void loadOrders();});
 on('detailBack',()=>showView('toursView'));
 if($('driverTone'))$('driverTone').onchange=saveProfileSettings;
@@ -522,6 +555,39 @@ on('navigationFallback',()=>{if(!navigationState)return;const urls=navigationFal
 on('navigationSpeechToggle',()=>{const settings=saveProfileSettings();const enabled=settings?settings.navigationSpeechEnabled:false;preferences.saveSettings(currentDriverId,{...settings,navigationSpeechEnabled:!enabled});const next=preferences.readSettings(currentDriverId).navigationSpeechEnabled;$('navigationSpeechToggle').textContent=next?'Sprachansage an':'Sprachansage aus';$('navigationSpeechToggle').setAttribute('aria-pressed',String(next));});
 on('navigationArrived',async()=>{if(!navigationState?.order)return;try{await request('advance',{orderId:navigationState.order.id,state:'delivered',revision:navigationState.order.revision});setText('message','Ziel bestätigt – Lieferung im Verlauf.');stopNavigation();await loadOrders();}catch(error){setText('navigationStatus','Ziel konnte nicht bestätigt werden: '+error.message);}});
 on('profileNotificationTest',()=>enableDriverPush(true));
+if($('driverReportMonth'))$('driverReportMonth').onchange=()=>void loadSchedules();
+if($('driverHealthStatus'))$('driverHealthStatus').onchange=()=>{
+ if(!signedIn||!currentDriverId)return;
+ try{localStorage.setItem('bringness-driver-health:'+currentDriverId,$('driverHealthStatus').value);setText('driverHealthStatusHint','Auf diesem Gerät gespeichert. Keine Meldung an den Betrieb.');}
+ catch{setText('driverHealthStatusHint','Lokaler Status konnte nicht gespeichert werden.');}
+};
+on('profileResetPassword',async()=>{
+ if(!signedIn)return;
+ const btn=$('profileResetPassword'),identity=authVersion,driverId=currentDriverId;
+ if(btn.disabled)return;btn.disabled=true;setText('profileActionStatus','Anfrage wird gesendet …');
+ try{
+  const driver=await request('session');
+  if(!signedIn||identity!==authVersion||driverId!==currentDriverId||String(driver.id)!==driverId)return;
+  if(!driver.email||!validBusiness(driver.restaurant_id))throw Error('E-Mail oder Betriebskennung nicht verfügbar.');
+  const result=await request('password-reset',{restaurantId:driver.restaurant_id,email:driver.email});
+  if(signedIn&&identity===authVersion&&driverId===currentDriverId)setText('profileActionStatus',result.message||'Anfrage angenommen. Bitte E-Mail prüfen.');
+ }catch(error){if(signedIn&&identity===authVersion&&driverId===currentDriverId)setText('profileActionStatus',error.message);}
+ finally{btn.disabled=false;}
+});
+on('profileRefresh',async()=>{
+ if(!signedIn)return;
+ const identity=authVersion,driverId=currentDriverId,btn=$('profileRefresh');
+ if(btn.disabled)return;btn.disabled=true;setText('profileActionStatus','Profil wird aktualisiert …');
+ try{
+  const driver=await request('session');
+  if(!signedIn||identity!==authVersion||driverId!==currentDriverId)return;
+  if(String(driver.id)!==driverId){showLogin();setText('message','Bitte erneut anmelden.');return;}
+  loadProfileSettings(driver);await Promise.all([loadSchedules(),loadPasskeyStatus()]);
+  if(signedIn&&identity===authVersion&&driverId===currentDriverId)setText('profileActionStatus','Profil aktualisiert. Status der Dienste und Geräte siehe oben.');
+ }catch(error){if(signedIn&&identity===authVersion&&driverId===currentDriverId){if(error.status===401){showLogin();setText('message','Bitte erneut anmelden.');}else setText('profileActionStatus',error.message);}}
+ finally{btn.disabled=false;}
+});
+on('profileLogout',()=> $('logout')?.onclick());
 on('profileInstallApp',()=>{if($('installApp'))$('installApp').click();else setText('message','In deinem Browser-Menü kannst du „Zum Startbildschirm hinzufügen“ wählen.');});
 on('passkeyLogin',()=>{void loginWithPasskey();});
 on('setupPasskey',()=>{void setupPasskey();});

@@ -132,7 +132,7 @@ async function renderStorefront(restaurant, mode, postcode) {
       offer.textContent = restaurant.offer ?? '';
     }
     const profile = restaurant.shopProfile ?? {};
-    updateStorefrontAvailability(restaurant.openingStatus,restaurant.openingHoursToday);
+    updateStorefrontAvailability(restaurant);
     form.dataset.requireDeliveryAddress = String(needsAddress);
     if (needsAddress) form.querySelector('.search-row > button').textContent = 'Lieferadresse prüfen';
     document.querySelector('.shop-checkout-note').textContent = needsAddress && checkout.onlinePickup ? 'Gib deine vollständige Lieferadresse ein. Der Lieferbereich wird vor der Zahlung geprüft.' : needsAddress ? (category === 'mode' ? 'Du kannst Artikel sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.' : 'Du kannst Speisen sammeln. Wähle eine Lieferadresse, um das Liefergebiet zu prüfen.') : checkout.onlinePickup ? 'Online-Bestellung: Zahlung direkt über den Anbieter des Shops.' : checkout.basketPreview ? 'Online zahlen: BRG-PAY-01 – Online-Zahlung für diesen Betrieb noch nicht eingerichtet. Warenkorb-Vorschau; Zahlung vor Ort ist erst möglich, wenn der Betrieb Bestellungen annimmt.' : testOrder ? 'Testbestellung. Sie erscheint in der Küche. Es wird keine Zahlung ausgelöst.' : 'Testbetrieb: Der Bestellabschluss wird simuliert. Es wird keine Zahlung ausgelöst.';
@@ -353,13 +353,11 @@ async function renderStorefront(restaurant, mode, postcode) {
       const first = menu.find(item=>item.id===requestedProduct) ?? (menu.length === 1 ? menu[0] : null);
       if(first) showFashionProduct(first,menu,restaurant,delivery,postcode,checkout);
     }
-    if (orderingBlocked) basket.hidden = true;
-    else {
-      basket.hidden = false;
-      restoreShopBasket(restaurant, delivery, postcode, menu, checkout);
-      renderBasket();
-      if(location.hash===reviewHash){if(selection&&quantities.size&&!finish.disabled)openOrderReview({navigate:false});else closeOrderReview({focus:false});}
-    }
+    // Opening hours prevent submission, not viewing a saved basket.
+    basket.hidden = false;
+    restoreShopBasket(restaurant, delivery, postcode, menu, checkout);
+    renderBasket();
+    if(location.hash===reviewHash){if(selection&&quantities.size&&!finish.disabled)openOrderReview({navigate:false});else closeOrderReview({focus:false});}
     if (restaurant.deliveryAddressOutsideArea && customerSignedIn) {
       basketMessage.textContent = 'Diese Adresse liegt außerhalb des Liefergebiets.';
     }
@@ -1450,7 +1448,7 @@ async function finishOrder(event, reviewed = false) {
       current.basketPreview = !demo && !testOrder && !verified.onlineCheckout;
       current.onlinePickup = verified.onlineCheckout === true;
       current.mollieTestCheckout = current.onlinePickup && verified.onlinePaymentMode==='test';
-      updateStorefrontAvailability(verified.openingStatus,verified.openingHoursToday);
+      updateStorefrontAvailability(verified);
       basketMessage.textContent = 'Lieferadresse bestätigt.';
       renderBasket();
       if (finish.disabled) return;
@@ -2410,7 +2408,8 @@ function setupStorefrontUI() {
   basketContent.className = 'shop-basket-content';
   const basketCheckout = document.createElement('div');
   basketCheckout.className = 'shop-basket-checkout';
-  basketContent.append(mode,empty,document.getElementById('basketRestaurant'),basketItems,summary,addressFields,disclaimer);
+  const availability=document.createElement('p');availability.id='basketAvailability';availability.className='shop-opening';availability.hidden=true;availability.setAttribute('role','status');
+  basketContent.append(mode,availability,empty,document.getElementById('basketRestaurant'),basketItems,summary,addressFields,disclaimer);
   basketCheckout.append(basketTotal,progress,document.getElementById('basketMinimum'),finish,
     document.getElementById('basketPreviewNotice'),basketMessage);
   basket.append(basketContent,basketCheckout);
@@ -2428,10 +2427,20 @@ function renderShopFacts(restaurant, delivery, postcode) {
   if (/^\d{5}$/.test(postcode)) facts.append(shopFact('pin',(delivery?'Liefer-PLZ ':'Abhol-PLZ ')+postcode));
   if (delivery) facts.append(shopFact('truck','Liefergebühr '+money.format(restaurant.feeCents/100)),shopFact('basket','Mindestbestellwert '+money.format(restaurant.minimumCents/100)));
 }
-function updateStorefrontAvailability(opening, todayHours) {
+function updateStorefrontAvailability(restaurant) {
+  const {openingStatus:opening,openingHoursToday:todayHours}=restaurant;
   const notice=document.getElementById('shopOpeningNotice');
   const storeClosed = opening?.isOpen === false;
-  orderingBlocked = storeClosed && category !== 'mode';
+  const afterHoursTest = !demo && foodShop && restaurant.id === orderingTestShopId &&
+    restaurant.afterHoursTestCheckout === true && restaurant.onlineCheckout === true && restaurant.onlinePaymentMode === 'test';
+  orderingBlocked = storeClosed && category !== 'mode' && !afterHoursTest;
+  const availability=document.getElementById('basketAvailability');
+  if(availability){
+    availability.hidden=!storeClosed || category==='mode';
+    availability.classList.toggle('closed',orderingBlocked);
+    availability.textContent=orderingBlocked?'Der Shop ist geschlossen. Dein Warenkorb bleibt erhalten. Bestellen ist erst wieder zur Öffnungszeit möglich.':
+      afterHoursTest?'Testbetrieb: Mollie-Testbestellung auch außerhalb der Öffnungszeiten möglich. Keine echte Abbuchung.':'';
+  }
   notice.className=orderingBlocked?'shop-opening closed':'shop-opening';
   if (storeClosed) {
     notice.textContent='Dieser Shop ist derzeit geschlossen.';
@@ -2444,7 +2453,7 @@ function updateStorefrontAvailability(opening, todayHours) {
       : (opening?.isOpen === true ? 'Geöffnet' : storeClosed ? 'Geschlossen' : 'Öffnungszeiten noch nicht hinterlegt');
     const text = category === 'mode'
       ? (opening ? 'Laden · '+label+' · ' : '')+'Online rund um die Uhr bestellen'
-      : label;
+      : label+(storeClosed&&afterHoursTest?' · Testbestellungen möglich':'');
     notice.replaceChildren(shopFact('clock',text));
   }
 }

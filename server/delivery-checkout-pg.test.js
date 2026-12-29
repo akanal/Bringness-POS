@@ -16,7 +16,7 @@ import {createDeliveryOnlineRelease} from './delivery-online-release.js';
 import {quoteDeliveryCheckout,deliveryCheckoutInput} from './delivery-checkout-quote.js';
 import {createMarketplaceConnections,migrateMarketplaceConnections} from './shop-mollie-marketplace-connection.js';
 
-async function fixture(){
+async function fixture({restaurantId}={}){
  let pool,cleanup,exec;
  if(process.env.DELIVERY_COMMISSION_TEST_DATABASE_URL){
   const root=new pg.Pool({connectionString:process.env.DELIVERY_COMMISSION_TEST_DATABASE_URL}),schema='delivery_checkout_'+randomUUID().replaceAll('-','');
@@ -42,7 +42,8 @@ async function fixture(){
  CREATE SEQUENCE receipt_number_seq;
  `);
  await migratePosDeliveryCatalog(pool);await migrateDeliveryCommission(pool);await migrateDeliveryCommissionLedger(pool);await migrateDeliveryCheckout(pool);await migrateDeliveryCheckout(pool);
- const [company,restaurant,group,product,second,owner,connection]=Array.from({length:7},randomUUID);
+ const [company,randomRestaurant,group,product,second,owner,connection]=Array.from({length:7},randomUUID);
+ const restaurant=restaurantId||randomRestaurant;
  await pool.query("INSERT INTO companies VALUES($1,'Betrieb')",[company]);
  await pool.query("INSERT INTO restaurants VALUES($1,$2,'Restaurant')",[restaurant,company]);
  await pool.query("INSERT INTO categories VALUES($1,$2,'Speisen',true,1)",[group,restaurant]);
@@ -410,15 +411,25 @@ test('only fashion accepts checkout outside store hours and still requires relea
  }finally{await f.cleanup();}
 });
 
-test('Mollie test delivery at 2 EUR: open redirect, idempotency, webhook and test-only POS payment state',async()=>{
- const f=await fixture();try{
+test('after-hours exception is limited to the designated test shop, never to live checkout',async()=>{
+ for(const [restaurantId,mode] of [[undefined,'test'],['8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8','live']]){
+  const f=await fixture({restaurantId});try{
+   await f.pool.query('UPDATE pos_delivery_catalog SET settings=$2 WHERE restaurant_id=$1',[f.restaurant,{...f.settings,hours:Array(7).fill('')}]);
+   assert.equal((await f.enable(mode)).status,200);
+   const response=await f.call('/api/v1/delivery-portal/checkout',{body:{...f.input,expectedPaymentMode:mode}});
+   assert.equal(response.status,409);assert.match(response.data.error,/derzeit nicht verfügbar/);assert.equal(f.creates(),0);
+  }finally{await f.cleanup();}
+ }
+});
+test('Mollie test delivery at 2 EUR after closing: open redirect, idempotency, webhook and test-only POS payment state',async()=>{
+ const f=await fixture({restaurantId:'8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8'});try{
   f.changes({ready:false});
   assert.equal((await f.enable('live')).status,409);
   assert.equal((await f.enable('test')).data.mode,'test');
   await f.pool.query('UPDATE products SET price_cents=100 WHERE id=$1',[f.product]);
   await f.pool.query('DELETE FROM pos_deposit_rules WHERE product_id=$1',[f.product]);
-  await f.pool.query('UPDATE pos_delivery_catalog SET settings=$2 WHERE restaurant_id=$1',[f.restaurant,{...f.settings,minimumCents:100}]);
-  const input={...f.input,items:[{id:f.product,qty:1}],expectedTotalCents:200};
+  await f.pool.query('UPDATE pos_delivery_catalog SET settings=$2 WHERE restaurant_id=$1',[f.restaurant,{...f.settings,minimumCents:100,hours:Array(7).fill('')}]);
+  const input={...f.input,items:[{id:f.product,qty:1}],expectedTotalCents:200,expectedPaymentMode:'test'};
   const checkout='/api/v1/delivery-portal/checkout';
   const open=await f.call(checkout,{body:input});
   assert.equal(open.status,200,JSON.stringify(open.data));assert.equal(open.data.status,'open');

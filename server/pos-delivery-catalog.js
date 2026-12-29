@@ -15,6 +15,7 @@ const validPoint = point => Number.isFinite(point?.latitude) && Number.isFinite(
   Math.abs(point.latitude) <= 90 && Math.abs(point.longitude) <= 180;
 
 const modes = ['pickup','delivery'];
+const orderingTestShopId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
 const defaults = {
   enabled:false, pickup:false, delivery:false, postcode:'', zones:[],
   category:'essen', minutes:30, feeCents:0, minimumCents:0, items:{}, groups:{}
@@ -54,10 +55,17 @@ export function deliveryOpeningStatus(hours, now = new Date()) {
     previousStart && previousEnd < previousStart && time < previousEnd)};
 }
 
+// The designated demonstration shop may accept sandbox-only Mollie checkouts
+// outside business hours. The caller must supply the server's active release
+// mode, never a request parameter. All real orders keep the existing hours rule.
+export function allowsAfterHoursTestCheckout(restaurantId, paymentMode) {
+  return restaurantId === orderingTestShopId && paymentMode === 'test';
+}
 // The physical store's schedule is informational for fashion orders.
-export function acceptsDeliveryOrders(settings) {
+export function acceptsDeliveryOrders(settings, {restaurantId, paymentMode} = {}) {
   return settings?.enabled && (settings.category === 'mode' ||
-    (settings.category === 'essen' && deliveryOpeningStatus(settings.hours)?.isOpen !== false));
+    (settings.category === 'essen' && (deliveryOpeningStatus(settings.hours)?.isOpen !== false ||
+      allowsAfterHoursTestCheckout(restaurantId, paymentMode))));
 }
 
 export function validateDeliveryCatalog(input) {
@@ -143,7 +151,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     const customer = await storefrontCustomer(db,req);
     if (!customer) return json(res,401,{error:'Bitte als Kunde anmelden, um zu bestellen.'});
     const input = await readJsonObject(req,{maxBytes:16000});
-    const restaurantId = '8acc9c2b-3bfe-4d8d-94c2-c2cc6c8f1da8';
+    const restaurantId = orderingTestShopId;
     const items = input.items;
     if (input.restaurantId !== restaurantId || !modes.includes(input.mode) || typeof input.postcode !== 'string' || !postcode.test(input.postcode) ||
         typeof input.requestId !== 'string' || !id.test(input.requestId) || !Array.isArray(items) || !items.length || items.length > 20 ||
@@ -387,6 +395,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     return {...row, ...(deliveryEnabled && !row.delivery && (browse || (addressPreview && deliveryArea)) ? {
       requiresDeliveryAddress:true, deliveryAddressOutsideArea:validPoint(point)
     } : {}),
+      afterHoursTestCheckout:allowsAfterHoursTestCheckout(row.id,row.onlinePaymentMode) && row.onlineCheckout === true,
       openingStatus:deliveryOpeningStatus(hours,now), ...(restaurantId && Array.isArray(hours) && hours.length === 7 && hours.every(range => typeof range === 'string' && (range === '' || hoursPattern.test(range))) ? {openingHoursToday:hours[weekdays.indexOf(berlinClock.formatToParts(now).find(part=>part.type === 'weekday')?.value)]} : {})};
   }).filter(row => browse || mode !== 'delivery' || row.delivery || row.requiresDeliveryAddress)});
 }
