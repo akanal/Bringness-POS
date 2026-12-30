@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const dir=path.join(path.dirname(fileURLToPath(import.meta.url)),'..','apps/web/public/fahrer');
 const read=f=>fs.readFileSync(path.join(dir,f),'utf8');
-test('Fahrer-PWA installierbar und Cache-Version aktualisiert',()=>{const m=JSON.parse(read('manifest.webmanifest'));assert.equal(m.id,'/fahrer/');assert.equal(m.scope,'/fahrer/');assert.equal(m.display,'standalone');assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='192x192'));assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='512x512'));assert.match(read('sw.js'),/fetch/);assert.match(read('index.html'),/installApp/);const js=read('install.js');assert.match(js,/beforeinstallprompt/);assert.match(js,/serviceWorker/);assert.match(js,/activate\|login/);assert.match(read('sw.js'),/bringness-fahrer-tourplan-20261230-v17/);assert.match(read('sw.js'),/app\.js\?v=fahrer-tourplan-20261230-v17/);assert.match(read('sw.js'),/preferences\.js\?v=fahrer-tourplan-20261230-v17/);assert.match(read('sw.js'),/navigation\.js\?v=fahrer-tourplan-20261230-v17/);assert.match(read('index.html'),/Glocke &amp; Signale/);assert.match(read('index.html'),/Neue Aufträge ansehen/);assert.match(read('index.html'),/Tourenplan/);assert.match(read('index.html'),/Fingerabdruck\/Gesicht/);assert.doesNotMatch(read('index.html'),/<section[^>]*>[\s\S]*?Auftragssignale/)});
+test('Fahrer-PWA installierbar und Cache-Version aktualisiert',()=>{const m=JSON.parse(read('manifest.webmanifest'));assert.equal(m.id,'/fahrer/');assert.equal(m.scope,'/fahrer/');assert.equal(m.display,'standalone');assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='192x192'));assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='512x512'));assert.match(read('sw.js'),/fetch/);assert.match(read('index.html'),/installApp/);const js=read('install.js');assert.match(js,/beforeinstallprompt/);assert.match(js,/serviceWorker/);assert.match(js,/activate\|login/);assert.match(read('sw.js'),/bringness-fahrer-start-push-20261230-v18/);assert.match(read('sw.js'),/app\.js\?v=fahrer-start-push-20261230-v18/);assert.match(read('sw.js'),/preferences\.js\?v=fahrer-start-push-20261230-v18/);assert.match(read('sw.js'),/navigation\.js\?v=fahrer-start-push-20261230-v18/);assert.match(read('index.html'),/Glocke &amp; Signale/);assert.match(read('index.html'),/Neue Aufträge ansehen/);assert.match(read('index.html'),/Tourenplan/);assert.match(read('index.html'),/Fingerabdruck\/Gesicht/);assert.doesNotMatch(read('index.html'),/<section[^>]*>[\s\S]*?Auftragssignale/)});
 
 test('Fahrerprofil trennt Signale von Profil und bindet eigenen Dienstplan ein',()=>{
  const html=read('index.html'),app=read('app.js'),http=fs.readFileSync(path.join(dir,'../../../../server/driver-http.js'),'utf8');
@@ -54,3 +54,21 @@ test('Fahrer-Design hält Glocke, fünf feste Navigationstabs und kompakte Rück
 });
 
 test('Tourenplan hat Original-Logo, Karte und keine Werbegrafik oder große Pfeilanzeige',()=>{const html=read('index.html'),app=read('app.js');assert.doesNotMatch(html,/<section class="hero"/);assert.doesNotMatch(html,/id="navigationArrow"/);assert.match(html,/id="navigationStops"/);assert.match(app,/route-marker-label/);assert.match(app,/Kunde nicht angetroffen/);assert.match(app,/request\('tour'/);});
+
+test('Startseite zeigt echte Aufträge, erste Push-Freigabe und unveränderte Touren-Ansichten',()=>{
+ const html=read('index.html'),app=read('app.js'),css=read('style.css');
+ for(const id of ['driverPushSetup','homePushEnable','homeGreeting','homeOnline','homeAssignedCount','homeDrivingCount','startOrders','homeCurrentOrders','pushLockTest','pushLockStatus'])assert.match(html,new RegExp('id="'+id+'"'));
+ assert.match(app,/Notification\.requestPermission\(\)/);assert.match(app,/request\('push-test'/);assert.match(app,/request\('push-test-status'/);assert.match(app,/request\('home'/);assert.match(app,/renderHome\(orders\)/);
+ assert.match(css,/#dashboard\.driver-home\{/);assert.doesNotMatch(html,/Burger House Essen|4,80 €|Alex!/);
+});
+test('Web Push zeigt nur das Systemlogo und quittiert einen Hintergrundtest erst nach Anzeige',async()=>{
+ const vm=await import('node:vm');const events={},notifications=[],receipts=[];let task,displayed=false;
+ const sandbox={self:{addEventListener:(name,fn)=>events[name]=fn,registration:{showNotification:async(...args)=>{notifications.push(args);displayed=true;}},clients:{}},fetch:async(url,opt)=>{assert.equal(displayed,true);receipts.push({url,opt});return{ok:true};}};
+ vm.runInNewContext(read('sw.js'),sandbox);
+ const emit=data=>{task=null;events.push({data:{json:()=>data},waitUntil:p=>{task=p;}});return task;};
+ const id='12345678-1234-1234-1234-123456789abc';
+ await emit({orderId:id,event:'new',test:true});assert.equal(notifications.length,1);assert.equal(notifications[0][1].icon,undefined);assert.equal(notifications[0][1].badge,undefined);
+ displayed=false;await emit({event:'test',testId:id});assert.equal(notifications.length,2);assert.equal(notifications[1][1].icon,undefined);assert.equal(receipts[0].url,'/api/v1/driver/push-test-receipt');assert.equal(JSON.parse(receipts[0].opt.body).id,id);
+ assert.equal(emit({event:'test',testId:'invalid'}),null);
+ assert.ok(events.pushsubscriptionchange);
+});
