@@ -35,9 +35,61 @@ try {
   assert.equal(await page.locator('#customerLogin').evaluate(e=>e.open),false);
   assert(catalogueRequests.some(params=>params.get('browse')==='1'&&!params.get('postcode')));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  // All seven category links share a single, horizontally scrollable row on phones.
+  // Resize the same page to verify the desktop layout returns without a reload.
+  for(const mobileWidth of [320,390,600,700]) {
+   await page.setViewportSize({width:mobileWidth,height:900});
+   await page.waitForFunction(()=>getComputedStyle(document.querySelector('.shop-categories')).display==='flex' &&
+     document.querySelector('#restaurantHighlights').compareDocumentPosition(document.querySelector('#restaurantToolbar')) & Node.DOCUMENT_POSITION_FOLLOWING);
+   const rail=await page.locator('.shop-categories').evaluate(nav=>{
+    const links=[...nav.querySelectorAll('a')], rects=links.map(link=>link.getBoundingClientRect());
+    nav.scrollLeft=0;
+    return {overflow:nav.scrollWidth-nav.clientWidth,topSpread:Math.max(...rects.map(r=>r.top))-Math.min(...rects.map(r=>r.top)),names:links.map(link=>link.textContent.trim()),overflowsPage:document.documentElement.scrollWidth>innerWidth+2};
+   });
+   assert.equal(rail.names.length,7);
+   assert.deepEqual(rail.names.slice(0,3),['Essen','Save & Taste','Lebensmittel']);
+   assert(rail.topSpread<2,'All categories are on the same row at '+mobileWidth+'px');
+   assert(!rail.overflowsPage,'The category rail does not widen the page');
+   if(mobileWidth<=600) assert(rail.overflow>0,'Category rail is scrollable at '+mobileWidth+'px');
+   if(rail.overflow>2) {
+    await page.locator('.shop-categories [data-category=mode]').evaluate(el=>el.scrollIntoView({block:'nearest',inline:'end'}));
+    await page.waitForFunction(()=>{const n=document.querySelector('.shop-categories'),r=n.getBoundingClientRect(),last=n.lastElementChild.getBoundingClientRect();return last.right<=r.right+2&&n.scrollLeft>0});
+    await page.locator('.shop-categories [data-category=essen]').evaluate(el=>el.scrollIntoView({block:'nearest',inline:'start'}));
+    await page.waitForFunction(()=>{const n=document.querySelector('.shop-categories');return n.scrollLeft<=2});
+   }
+   const layout=await page.evaluate(()=>{
+    const rect=id=>document.getElementById(id).getBoundingClientRect();
+    return {nav:document.querySelector('.shop-categories').getBoundingClientRect().bottom,hero:rect('restaurantHighlights').top,shops:rect('restaurants').top,toolbar:rect('restaurantToolbar').top,controls:rect('restaurantControls').top};
+   });
+   assert(layout.hero>=layout.nav&&layout.hero-layout.nav<40,'Main image follows the categories');
+   assert(layout.shops>layout.hero&&layout.toolbar>=layout.shops&&layout.controls>=layout.toolbar,'Shop results precede search and filters on mobile');
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.shop-categories')).display==='grid' &&
+    document.querySelector('#restaurantToolbar').compareDocumentPosition(document.querySelector('#restaurantHighlights')) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const desktop=await page.evaluate(()=>{
+   const rect=id=>document.getElementById(id).getBoundingClientRect();
+   return {controls:rect('restaurantControls').left,hero:rect('restaurantHighlights').left,toolbar:rect('restaurantToolbar').top,heroTop:rect('restaurantHighlights').top,names:[...document.querySelectorAll('.shop-categories a')].map(link=>link.textContent.trim())};
+  });
+  assert(desktop.controls<desktop.hero&&desktop.toolbar<desktop.heroTop,'Desktop sidebar and search remain in their original positions');
+  assert.deepEqual(desktop.names.slice(0,3),['Essen','Lebensmittel','Save & Taste']);
+  await page.setViewportSize({width,height:900});
   await page.goto(origin+'/bestellen/?category=mode&mode=pickup');
   await page.locator('.restaurant-card').first().waitFor();
   assert.equal(await page.locator('.restaurant-card').count(),2);
+  if(width===390) {
+   const layout=await page.evaluate(()=>{
+    const r=id=>document.getElementById(id).getBoundingClientRect();
+    return {hero:r('restaurantHighlights').bottom,card:document.querySelector('.restaurant-card').getBoundingClientRect().top,toolbar:r('restaurantToolbar').top};
+   });
+   assert(layout.card>=layout.hero&&layout.toolbar>layout.card,'Actual shops appear directly after the main banner');
+   await page.locator('#restaurantQuery').fill('Mode-Testshop');
+   assert.equal(await page.locator('.restaurant-card:not([hidden])').count(),1);
+   await page.locator('#clearRestaurantFilters').click();
+   assert.equal(await page.locator('.restaurant-card:not([hidden])').count(),2);
+   if(process.env.DISCOVERY_MOBILE_SCREENSHOT)await page.screenshot({path:process.env.DISCOVERY_MOBILE_SCREENSHOT,fullPage:true});
+  }
+
   const cards=await page.locator('.restaurant-card').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {width:r.width,height:r.height}}));
   assert(Math.abs(cards[0].width-cards[1].width)<2,'Shop tiles have the same width');
   assert(Math.abs(cards[0].height-cards[1].height)<2,'Shop tile without photo matches Bringness-Testbetrieb height');
