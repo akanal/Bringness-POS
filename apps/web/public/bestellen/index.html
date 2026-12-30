@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=shop-cards-green-20261217">
+  <link rel="stylesheet" href="/bestellen/style.css?v=mobile-discovery-20261230">
   <link rel="stylesheet" href="/bestellen/checkout-review.css?v=20261229-checkout">
   <link rel="stylesheet" href="/bestellen/storefront.css?v=20261229-address-once">
 
@@ -289,6 +289,40 @@
   </div>
 </section>
   </main>
+<script>
+  // Keep the visual, reading and keyboard order aligned on the mobile directory.
+  // Move the existing elements, preserving all listeners, filter values and desktop layout.
+  (() => {
+    if (new URLSearchParams(location.search).get('restaurant')) return;
+    if (typeof matchMedia !== 'function') return;
+    const narrow = matchMedia('(max-width: 700px)');
+    const categories = document.querySelector('.shop-categories');
+    const groceries = categories.querySelector('[data-category="lebensmittel"]');
+    const saveTaste = categories.querySelector('[data-save-taste]');
+    const layout = document.querySelector('.result-layout');
+    const list = layout.querySelector('.restaurant-list');
+    const controls = document.getElementById('restaurantControls');
+    const toolbar = document.getElementById('restaurantToolbar');
+    const shortcuts = document.getElementById('restaurantDiscovery');
+    const status = document.getElementById('status');
+    const storefront = document.getElementById('storefront');
+    function arrange() {
+      if (narrow.matches) {
+        categories.insertBefore(saveTaste, groceries);
+        layout.insertBefore(list, controls);
+        list.append(status, shortcuts, toolbar);
+      } else {
+        categories.insertBefore(groceries, saveTaste);
+        layout.insertBefore(controls, list);
+        storefront.before(status);
+        layout.before(shortcuts);
+        list.prepend(toolbar);
+      }
+    }
+    arrange();
+    narrow.addEventListener('change', arrange);
+  })();
+</script>
 <script src="/bestellen/preview.js?v=20261230-driver-tracking" defer></script>
 <script src="/bestellen/address-search.js?v=20261229-address-once" defer></script>
 <script src="/bestellen/language.js?v=pages-1-5-i18n-20261215" defer></script>
