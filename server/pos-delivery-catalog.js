@@ -1,3 +1,4 @@
+import {deliveryImprint,validateImprintSupplement} from './delivery-imprint.js';
 import {migrateDeliveryOnlineRelease} from './delivery-online-release.js';
 import {redeemReward} from './storefront-rewards.js';
 import {distanceKm} from './ai-planning-core.js';
@@ -22,6 +23,11 @@ const defaults = {
 };
 const visible = `p.active AND p.ai_stock_available AND (p.category_id IS NULL OR c.active)`;
 const products = `FROM products p LEFT JOIN categories c ON c.id=p.category_id AND c.restaurant_id=p.restaurant_id`;
+// The selected restaurant's own company, not its customer, login, platform or marketplace.
+const imprintSource = `jsonb_build_object('businessName',b.company_name,'street',b.street,'postalCode',b.postal_code,
+  'city',b.city,'country',to_jsonb(b)->>'country','vatId',b.vat_id,
+  'documentDetails',jsonb_build_object('email',to_jsonb(b)->'document_details'->>'email','phone',to_jsonb(b)->'document_details'->>'phone'))`;
+
 
 export async function migratePosDeliveryCatalog(db) {
   await migrateStorefrontCustomers(db);
@@ -88,6 +94,7 @@ export function validateDeliveryCatalog(input) {
       latitude:area.latitude, longitude:area.longitude, radiusKm:area.radiusKm, address:area.address.trim()
     };
   }
+  if(input.imprintSupplement!==undefined){const supplement=validateImprintSupplement(input.imprintSupplement);if(!supplement)return null;settings.imprintSupplement=supplement;}
   if(input.businessAddress!==undefined){if(typeof input.businessAddress!=='string'||input.businessAddress.length>160||/[\p{Cc}\p{Cf}]/u.test(input.businessAddress))return null;settings.businessAddress=input.businessAddress.trim();}
   if (!categories.includes(input.category)) return null;
   for (const [key,min,max] of [['minutes',1,1440],['feeCents',0,100000],['minimumCents',0,1000000]]) {
@@ -274,14 +281,16 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
     const restaurantId = url.searchParams.get('restaurantId');
     if (!id.test(restaurantId ?? '')) return json(res,400,{error:'Bitte einen Betrieb auswählen.'});
     if (req.method === 'GET') {
-      const row = (await db.query(`SELECT s.settings, s.version,
+      const row = (await db.query(`SELECT s.settings, s.version, ${imprintSource} AS "imprintSource",
         (SELECT coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'active',c.active) ORDER BY c.sort_order,c.name,c.id),'[]') FROM categories c WHERE c.restaurant_id=r.id) AS groups,
         (SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'categoryId',p.category_id,'cents',p.price_cents,'active',(${visible})) ORDER BY c.sort_order,p.name,p.id),'[]') ${products} WHERE p.restaurant_id=r.id) AS items
         FROM restaurants r LEFT JOIN pos_delivery_catalog s ON s.restaurant_id=r.id
+        LEFT JOIN company_billing_profiles b ON b.company_id=r.company_id
         WHERE r.id=$1 AND r.company_id=$2`,[restaurantId,actor.company_id])).rows[0];
       if (!row) return json(res,404,{error:'Betrieb nicht gefunden.'});
       const {rows:offerCategories} = await db.query('SELECT shop_type AS "shopType",name FROM delivery_offer_categories ORDER BY name');
-      return json(res,200,{...row,offerCategories,settings:row.settings ?? defaults,version:row.version ?? 0});
+      const {imprintSource:source,...safeRow}=row;
+      return json(res,200,{...safeRow,imprint:deliveryImprint(source,row.settings?.imprintSupplement),offerCategories,settings:row.settings ?? defaults,version:row.version ?? 0});
     }
     if (req.method !== 'PUT') return json(res,405,{error:'Methode nicht erlaubt.'});
     const input = await readJsonObject(req,{maxBytes:800000});
@@ -297,6 +306,20 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       const match = await db.query('SELECT 1 FROM delivery_offer_categories WHERE shop_type=$1 AND name=$2',
         [settings.category,settings.offerCategory]);
       if (!match.rows.length) return json(res,400,{error:'Bitte eine freigegebene Angebotsrubrik auswählen.'});
+    }
+    // New publication must have at least the core legal identity/contact fields.
+    // Existing shops remain editable so missing data can be remedied; do not silently
+    // change their settings or claim they meet all legal requirements.
+    if(settings.enabled){
+      const current=(await db.query(`SELECT s.settings, ${imprintSource} AS "imprintSource"
+        FROM restaurants r LEFT JOIN pos_delivery_catalog s ON s.restaurant_id=r.id
+        LEFT JOIN company_billing_profiles b ON b.company_id=r.company_id
+        WHERE r.id=$1 AND r.company_id=$2`,[restaurantId,actor.company_id])).rows[0];
+      if(!current)return json(res,404,{error:'Betrieb nicht gefunden.'});
+      if(!current.settings?.enabled){
+        const imprint=deliveryImprint(current.imprintSource,settings.imprintSupplement??current.settings?.imprintSupplement);
+        if(!imprint.coreComplete)return json(res,422,{error:'Vor der Veröffentlichung bitte die fehlenden Anbieterangaben im Händlerimpressum und in den POS-Firmen-/Verkäuferangaben ergänzen.',imprintMissing:imprint.missing});
+      }
     }
     const result = await db.query(`
       WITH allowed AS (
@@ -341,8 +364,11 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
       s.settings->>'postcode' AS "shopPostcode",
       s.settings->'hours' AS hours, s.settings->>'offer' AS offer, (SELECT a.name FROM delivery_offer_categories a WHERE a.shop_type=s.settings->>'category'
         AND a.name=s.settings->>'offerCategory') AS "offerCategory" ,
+      CASE WHEN $4::uuid IS NOT NULL THEN ${imprintSource} END AS "imprintSource",
+      CASE WHEN $4::uuid IS NOT NULL THEN s.settings->'imprintSupplement' END AS "imprintSupplement",
       CASE WHEN $4::uuid IS NOT NULL THEN jsonb_build_object('cover',s.settings->'cover','logo',s.settings->'logo') END AS "shopProfile", CASE WHEN $4::uuid IS NOT NULL THEN menu.items END AS menu
     FROM pos_delivery_catalog s JOIN restaurants r ON r.id=s.restaurant_id
+    LEFT JOIN company_billing_profiles b ON b.company_id=r.company_id AND $4::uuid IS NOT NULL
     JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,
         'cents',p.price_cents,'taxRate',p.tax_rate,'category',c.name,'image',p.image_url,
@@ -382,7 +408,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
   const normalizedAddress = address => String(address ?? '').toLocaleLowerCase('de')
     .replace(/straße|strasse|str\./g,'str').replace(/[^\p{L}\p{N}]/gu,'');
   const now = new Date();
-  return json(res,200,{restaurants:rows.map(({hours,deliveryArea,deliveryEnabled,...row}) => {
+  return json(res,200,{restaurants:rows.map(({hours,deliveryArea,deliveryEnabled,imprintSource,imprintSupplement,...row}) => {
     const mainAddressPoint = mainAddress && validPoint(deliveryArea) &&
       normalizedAddress(mainAddress) === normalizedAddress(deliveryArea.address)
       ? {latitude:deliveryArea.latitude,longitude:deliveryArea.longitude} : undefined;
@@ -392,7 +418,7 @@ export async function handlePosDeliveryCatalog(req,res,url,db,{owner,json}) {
         distanceKm(deliveryArea,deliveryPoint) <= deliveryArea.radiusKm);
     }
     if (row.delivery && mainAddressPoint) row.mainAddressPoint = mainAddressPoint;
-    return {...row, ...(deliveryEnabled && !row.delivery && (browse || (addressPreview && deliveryArea)) ? {
+    return {...row, ...(restaurantId ? {imprint:deliveryImprint(imprintSource,imprintSupplement)} : {}), ...(deliveryEnabled && !row.delivery && (browse || (addressPreview && deliveryArea)) ? {
       requiresDeliveryAddress:true, deliveryAddressOutsideArea:validPoint(point)
     } : {}),
       afterHoursTestCheckout:allowsAfterHoursTestCheckout(row.id,row.onlinePaymentMode) && row.onlineCheckout === true,

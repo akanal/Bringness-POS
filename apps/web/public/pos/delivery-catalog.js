@@ -55,6 +55,7 @@
       <nav class="pos-delivery-sections" aria-label="Lieferdienst-Einstellungen">
         <button type="button" data-section="location">Standort</button>
         <button type="button" data-section="fee">Lieferkosten</button>
+        <button type="button" data-section="imprint">Händlerimpressum</button>
         <button type="button" data-section="images">Titelbild und Logo</button>
         <button type="button" data-section="hours">Öffnungszeiten</button>
         <button type="button" data-section="groups">Kategorien</button>
@@ -76,6 +77,18 @@
         <label>Steuersatz der Liefergebühr <select name="deliveryTaxRate"><option value="">Bitte auswählen</option><option value="0">0 %</option><option value="7">7 %</option><option value="19">19 %</option></select></label>
         <section data-online-payment-settings></section>
         <label>Mindestbestellwert für Lieferung (€) <input name="minimumCents" type="number" min="0" max="10000" step="0.01" required></label>
+        <details data-target="imprint"><summary>Händlerimpressum</summary>
+          <p>Firmenname, Anschrift, USt-IdNr. sowie die geschäftliche E-Mail und Telefonnummer werden aus deinen POS-Firmen- und Verkäuferangaben übernommen. Diese Angaben erscheinen öffentlich nur im eigenen Liefershop. Bankverbindung und interne Steuernummer erscheinen nicht.</p>
+          <p data-imprint-preview role="status"></p>
+          <label>Rechtlicher Anbieter / Inhaber (vollständiger Name) <input name="imprintOperatorName" maxlength="160" autocomplete="off"></label>
+          <label>Rechtsform <input name="imprintLegalForm" maxlength="100" placeholder="z. B. Einzelunternehmen" autocomplete="off"></label>
+          <label>Vertretungsberechtigte Person(en), falls erforderlich <input name="imprintRepresentative" maxlength="160" autocomplete="off"></label>
+          <label>Registergericht, falls vorhanden <input name="imprintRegisterCourt" maxlength="160" autocomplete="off"></label>
+          <label>Registernummer, falls vorhanden <input name="imprintRegisterNumber" maxlength="80" autocomplete="off"></label>
+          <label>Aufsichtsbehörde, falls erforderlich <input name="imprintSupervisoryAuthority" maxlength="240" autocomplete="off"></label>
+          <label>Wirtschafts-Identifikationsnummer, falls vorhanden <input name="imprintEconomicId" maxlength="80" autocomplete="off"></label>
+          <p>Bitte prüfe die veröffentlichten Angaben und ergänze die für deine Rechtsform erforderlichen Daten. Der Betreiber des Bringness-Lieferdienstes hat ein getrenntes Impressum.</p>
+        </details>
         <details data-target="images"><summary>Titelbild und Logo</summary><div data-shop-images></div></details>
         <details data-target="hours"><summary>Öffnungszeiten</summary>
           <p>Berliner Ortszeit. Ein leeres Feld bedeutet Ruhetag. Ohne Einträge wird kein Öffnungsstatus angezeigt.</p>
@@ -124,7 +137,15 @@
       return data;
     }
     try {
-      const {settings,items,groups,version,offerCategories=[]} = await request();
+      const {settings,items,groups,version,offerCategories=[],imprint} = await request();
+      const imprintKeys=['operatorName','legalForm','representative','registerCourt','registerNumber','supervisoryAuthority','economicId'];
+      const imprintField=key=>fields['imprint'+key[0].toUpperCase()+key.slice(1)];
+      for(const key of imprintKeys)imprintField(key).value=settings.imprintSupplement?.[key]??'';
+      const source=imprint?.details??{};
+      const preview=dialog.querySelector('[data-imprint-preview]');
+      const automatic=[source.businessName,source.street,[source.postalCode,source.city].filter(Boolean).join(' '),source.country,source.email,source.phone,source.vatId].filter(Boolean);
+      preview.textContent=(automatic.length?'Aus POS übernommen: '+automatic.join(' · ')+'. ':'Keine Firmen-/Verkäuferangaben vorhanden. ')+(imprint?.coreComplete?'Basisangaben vorhanden. Rechtliche Vollständigkeit bitte prüfen.':'Angaben noch unvollständig. Fehlende Firmen-/Kontaktdaten in Lizenz & Abo und den Verkäuferangaben ergänzen.');
+
       let revision = version;
       for (const key of ['enabled','delivery','pickup']) fields[key].checked = settings[key];
       for (const key of ['category','postcode','minutes']) fields[key].value = settings[key];
@@ -374,7 +395,7 @@
         }
         validationStarted = false;
         const loyalty = null;
-        const draft = {version:revision,offer:offer.value.trim(),offerCategory:offerCategory.value.trim(),loyalty,...images};
+        const draft = {version:revision,offer:offer.value.trim(),offerCategory:offerCategory.value.trim(),loyalty,...images,imprintSupplement:Object.fromEntries(imprintKeys.map(key=>[key,imprintField(key).value.trim()]))};
         for (const key of ['enabled','delivery','pickup']) draft[key] = fields[key].checked;
         for (const key of ['category','postcode']) draft[key] = fields[key].value;
         draft.zones = [];
@@ -411,8 +432,9 @@
           draft.deliveryArea = await deliveryArea();
           revision = (await request(draft)).version;
           savedArea = draft.deliveryArea;
-          status.textContent = 'Einstellungen gespeichert.';
+          status.textContent = 'Einstellungen gespeichert. Das Händlerimpressum wird aus den aktuellen POS-Angaben erzeugt.';
         } catch (error) {
+          if(error.status===422)dialog.querySelector('[data-target=imprint]').open=true;
           status.textContent = error.status === 409
             ? 'Die Einstellungen wurden inzwischen geändert. Deine Eingaben stehen noch im Dialog. Öffne den Lieferdienst erneut, um den gespeicherten Stand zu laden.'
             : error.message;

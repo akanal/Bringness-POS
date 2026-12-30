@@ -5,10 +5,26 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {inflateRawSync} from 'node:zlib';
 import {join,dirname} from 'node:path';
 export const artifacts=[['validator.jar','https://repo1.maven.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar','799e64befca97d4080e03608c80b85dd5a5ecc5f4ae4f35d1116ec2855b9a7c9',20*1024*1024],['configuration.zip','https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/v2026-08-31/xrechnung-3.0.2-validator-configuration-2026-08-31.zip','2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8',2*1024*1024]];
-export async function fetchPinned(url,sha,limit,fetcher=fetch){
- const r=await fetcher(url,{signal:AbortSignal.timeout(30000)});if(!r.ok||Number(r.headers.get('content-length'))>limit)throw Error('Cannot download pinned runtime artifact');
- const chunks=[];let size=0;for await(const chunk of r.body){size+=chunk.length;if(size>limit)throw Error('Runtime artifact too large');chunks.push(Buffer.from(chunk));}
+const downloadFailure=(message,cause)=>Object.assign(Error(message,{cause}),{downloadFailure:true});
+async function fetchPinnedOnce(url,sha,limit,fetcher){
+ let r;try{r=await fetcher(url,{signal:AbortSignal.timeout(30000)});}catch(e){throw downloadFailure('Public runtime download failed: '+new URL(url).hostname,e);}
+ if(!r.ok)throw downloadFailure('Public runtime download HTTP '+r.status+' from '+new URL(url).hostname);
+ if(Number(r.headers.get('content-length'))>limit)throw Error('Runtime artifact too large');
+ const chunks=[];let size=0;
+ try{for await(const chunk of r.body){size+=chunk.length;if(size>limit)throw Error('Runtime artifact too large');chunks.push(Buffer.from(chunk));}}
+ catch(e){if(e.message==='Runtime artifact too large')throw e;throw downloadFailure('Public runtime download interrupted: '+new URL(url).hostname,e);}
  const bytes=Buffer.concat(chunks);if(createHash('sha256').update(bytes).digest('hex')!==sha)throw Error('Runtime artifact integrity mismatch');return bytes;
+}
+export async function fetchPinned(url,sha,limit,fetcher=fetch){
+ // The two official Maven Central endpoints serve the same artifact. Never fall back
+ // on hash/size/ZIP failures, and retry only bounded public transport failures.
+ const parsed=new URL(url),sources=parsed.hostname==='repo1.maven.org'?[url,url.replace('https://repo1.maven.org/','https://repo.maven.apache.org/')]:[url];
+ let last;
+ for(let attempt=0;attempt<3;attempt++){
+  for(const source of sources){try{return await fetchPinnedOnce(source,sha,limit,fetcher);}catch(e){if(!e.downloadFailure)throw e;last=e;}}
+  if(attempt<2)await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));
+ }
+ throw last;
 }
 export async function extractConfiguration(bytes,destination){
  let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65558);i--)if(bytes.readUInt32LE(i)===0x06054b50){end=i;break;}if(end<0)throw Error('Invalid configuration ZIP');

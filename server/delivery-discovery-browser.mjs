@@ -22,7 +22,7 @@ try {
     }
     if(url.pathname==='/api/v1/delivery-catalog')catalogueRequests.push(url.searchParams);
     const fashion=url.pathname==='/api/v1/delivery-catalog'&&url.searchParams.get('category')==='mode';
-    return route.fulfill({json:fashion?{restaurants:[{id:'11111111-1111-4111-8111-111111111111',name:'Mode-Testshop',pickup:true,delivery:!checkoutTest,requiresDeliveryAddress:checkoutTest,minutes:'30',feeCents:0,minimumCents:0,onlineCheckout:true,onlinePaymentMode:'test',openingStatus:{isOpen:true},menu:[{id:'22222222-2222-4222-8222-222222222222',name:'Testpullover',category:'Pullover',cents:2999,image:'/bestellen/categories/alpakasocken.webp'},{id:'33333333-3333-4333-8333-333333333333',name:'Zweiter Pullover',category:'Pullover',cents:1999}]},{id:'44444444-4444-4444-8444-444444444444',name:'Bringness-Testbetrieb',pickup:true,minutes:'30',feeCents:0,minimumCents:0,openingStatus:{isOpen:true},menu:[]}]}:url.pathname==='/api/v1/delivery-legal'?{state:'approved',details:{legalName:'Synthetic Handel',city:'München',email:'synthetic@example.test'}}:{restaurants:[]}});
+    return route.fulfill({json:fashion?{restaurants:[{id:'11111111-1111-4111-8111-111111111111',name:'Mode-Testshop',pickup:true,delivery:!checkoutTest,requiresDeliveryAddress:checkoutTest,minutes:'30',feeCents:0,minimumCents:0,onlineCheckout:true,onlinePaymentMode:'test',openingStatus:{isOpen:true},imprint:{coreComplete:true,details:{businessName:'Mode Testfirma <b>nur Text</b>',operatorName:'Test Inhaber',legalForm:'Einzelunternehmen',street:'Musterweg 1',postalCode:'10115',city:'Berlin',country:'Deutschland',phone:'030 1234567',email:'mode@example.test',vatId:'DE123456789'}},menu:[{id:'22222222-2222-4222-8222-222222222222',name:'Testpullover',category:'Pullover',cents:2999,image:'/bestellen/categories/alpakasocken.webp'},{id:'33333333-3333-4333-8333-333333333333',name:'Zweiter Pullover',category:'Pullover',cents:1999}]},{id:'44444444-4444-4444-8444-444444444444',name:'Bringness-Testbetrieb',pickup:true,minutes:'30',feeCents:0,minimumCents:0,openingStatus:{isOpen:true},menu:[]}]}:url.pathname==='/api/v1/delivery-legal'?{state:'approved',details:{legalName:'Synthetic Handel',city:'München',email:'synthetic@example.test'}}:{restaurants:[]}});
    }
    let file=url.pathname.slice(1);if(file.endsWith('/'))file+='index.html';
    try{return route.fulfill({body:await readFile(new URL(file,root)),contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'application/octet-stream'});}catch{return route.abort();}
@@ -35,9 +35,63 @@ try {
   assert.equal(await page.locator('#customerLogin').evaluate(e=>e.open),false);
   assert(catalogueRequests.some(params=>params.get('browse')==='1'&&!params.get('postcode')));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  // All seven category links share a single, horizontally scrollable row on phones.
+  // Resize the same page to verify the desktop layout returns without a reload.
+  for(const mobileWidth of [320,390,600,700]) {
+   await page.setViewportSize({width:mobileWidth,height:900});
+   await page.waitForFunction(()=>getComputedStyle(document.querySelector('.shop-categories')).display==='flex' &&
+     document.querySelector('#restaurantHighlights').compareDocumentPosition(document.querySelector('#restaurantToolbar')) & Node.DOCUMENT_POSITION_FOLLOWING);
+   const rail=await page.locator('.shop-categories').evaluate(nav=>{
+    const links=[...nav.querySelectorAll('a')], rects=links.map(link=>link.getBoundingClientRect());
+    nav.scrollLeft=0;
+    return {overflow:nav.scrollWidth-nav.clientWidth,topSpread:Math.max(...rects.map(r=>r.top))-Math.min(...rects.map(r=>r.top)),names:links.map(link=>link.textContent.trim()),overflowsPage:document.documentElement.scrollWidth>innerWidth+2};
+   });
+   assert.equal(rail.names.length,7);
+   assert.deepEqual(rail.names.slice(0,3),['Essen','Save & Taste','Lebensmittel']);
+   assert(rail.topSpread<2,'All categories are on the same row at '+mobileWidth+'px');
+   if(rail.overflowsPage)console.error('Overflow at '+mobileWidth+'px',await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth,boxes:[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+2&&!e.closest('.shop-categories,#restaurants');}).slice(0,20).map(e=>({tag:e.tagName,id:e.id,cls:String(e.className),right:Math.round(e.getBoundingClientRect().right)}))})));
+   assert(!rail.overflowsPage,'The category rail does not widen the page at '+mobileWidth+'px');
+   assert(await page.locator('#restaurantControls .detail-filter-group legend').evaluateAll(nodes=>nodes.filter(e=>e.getBoundingClientRect().width).every(e=>{const r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return r.left>=p.left-2&&r.right<=p.right+2;})),'Filter legends stay inside their fieldsets at '+mobileWidth+'px');
+   if(mobileWidth<=600) assert(rail.overflow>0,'Category rail is scrollable at '+mobileWidth+'px');
+   if(rail.overflow>2) {
+    await page.locator('.shop-categories [data-category=mode]').evaluate(el=>el.scrollIntoView({block:'nearest',inline:'end'}));
+    await page.waitForFunction(()=>{const n=document.querySelector('.shop-categories'),r=n.getBoundingClientRect(),last=n.lastElementChild.getBoundingClientRect();return last.right<=r.right+2&&n.scrollLeft>0});
+    await page.locator('.shop-categories [data-category=essen]').evaluate(el=>el.scrollIntoView({block:'nearest',inline:'start'}));
+    await page.waitForFunction(()=>{const n=document.querySelector('.shop-categories');return n.scrollLeft<=2});
+   }
+   const layout=await page.evaluate(()=>{
+    const rect=id=>document.getElementById(id).getBoundingClientRect();
+    return {nav:document.querySelector('.shop-categories').getBoundingClientRect().bottom,hero:rect('restaurantHighlights').top,shops:rect('restaurants').top,toolbar:rect('restaurantToolbar').top,controls:rect('restaurantControls').top};
+   });
+   assert(layout.hero>=layout.nav&&layout.hero-layout.nav<40,'Main image follows the categories');
+   assert(layout.shops>layout.hero&&layout.toolbar>=layout.shops&&layout.controls>=layout.toolbar,'Shop results precede search and filters on mobile');
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.shop-categories')).display==='grid' &&
+    document.querySelector('#restaurantToolbar').compareDocumentPosition(document.querySelector('#restaurantHighlights')) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const desktop=await page.evaluate(()=>{
+   const rect=id=>document.getElementById(id).getBoundingClientRect();
+   return {controls:rect('restaurantControls').left,hero:rect('restaurantHighlights').left,toolbar:rect('restaurantToolbar').top,heroTop:rect('restaurantHighlights').top,names:[...document.querySelectorAll('.shop-categories a')].map(link=>link.textContent.trim())};
+  });
+  assert(desktop.controls<desktop.hero&&desktop.toolbar<desktop.heroTop,'Desktop sidebar and search remain in their original positions');
+  assert.deepEqual(desktop.names.slice(0,3),['Essen','Lebensmittel','Save & Taste']);
+  await page.setViewportSize({width,height:900});
   await page.goto(origin+'/bestellen/?category=mode&mode=pickup');
   await page.locator('.restaurant-card').first().waitFor();
   assert.equal(await page.locator('.restaurant-card').count(),2);
+  if(width===390) {
+   const layout=await page.evaluate(()=>{
+    const r=id=>document.getElementById(id).getBoundingClientRect();
+    return {hero:r('restaurantHighlights').bottom,card:document.querySelector('.restaurant-card').getBoundingClientRect().top,toolbar:r('restaurantToolbar').top};
+   });
+   assert(layout.card>=layout.hero&&layout.toolbar>layout.card,'Actual shops appear directly after the main banner');
+   await page.locator('#restaurantQuery').fill('Mode-Testshop');
+   assert.equal(await page.locator('.restaurant-card:not([hidden])').count(),1);
+   await page.locator('#clearRestaurantFilters').click();
+   assert.equal(await page.locator('.restaurant-card:not([hidden])').count(),2);
+   if(process.env.DISCOVERY_MOBILE_SCREENSHOT)await page.screenshot({path:process.env.DISCOVERY_MOBILE_SCREENSHOT,fullPage:true});
+  }
+
   const cards=await page.locator('.restaurant-card').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {width:r.width,height:r.height}}));
   assert(Math.abs(cards[0].width-cards[1].width)<2,'Shop tiles have the same width');
   assert(Math.abs(cards[0].height-cards[1].height)<2,'Shop tile without photo matches Bringness-Testbetrieb height');
@@ -52,6 +106,15 @@ try {
    console.log('Fashion page',await page.locator('body').innerText());throw error;
   }
   assert.equal(await page.locator('#storefrontMenu').getAttribute('data-layout'),'grid');
+  assert(await page.locator('#storefrontOperator').isVisible());
+  assert.match(await page.locator('#storefrontOperator').innerText(),/Impressum des Händlers/);
+  assert.match(await page.locator('#storefrontContact').innerText(),/Mode Testfirma <b>nur Text<\/b>/);
+  assert.equal(await page.locator('#storefrontContact b').count(),0,'merchant data is rendered as text');
+  assert.match(await page.locator('#storefrontContact').innerText(),/mode@example.test/);
+  assert.equal(await page.locator('#storefrontImprintMissing').isVisible(),false);
+  assert.equal(await page.locator('.delivery-legal-footer a').first().getAttribute('href'),'/bestellen/impressum.html');
+  assert(await page.evaluate(()=>document.getElementById('storefrontOperator').getBoundingClientRect().top>=document.querySelector('.shop-layout').getBoundingClientRect().bottom-2));
+
   for(const entry of ['.fashion-product-photo','.fashion-product-name','.fashion-product-open']) {
    await page.locator(entry).first().click();await page.locator('#fashionProduct').waitFor();
    assert(await page.getByRole('heading',{name:'Testpullover',exact:true}).isVisible());
