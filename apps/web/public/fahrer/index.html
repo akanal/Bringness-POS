@@ -9,11 +9,11 @@
 <title>Bringness – Fahrer</title>
 <link rel="manifest" href="/fahrer/manifest.webmanifest">
 <link rel="icon" href="/fahrer/icon.svg?v=fahrer-design-20261229" type="image/svg+xml">
-<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-design-20261230-v16">
+<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-tourplan-20261230-v17">
 <style>[hidden]{display:none!important}.order-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}.detail-list{display:grid;gap:.5rem}.detail-list div{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid #eee;padding:.4rem 0}.detail-list dt{color:#666}.detail-list dd{margin:0;font-weight:600;text-align:right}.brand-logo{width:40px;height:40px;border-radius:10px;object-fit:cover;display:block}.profile-dropdown>summary{cursor:pointer;font-weight:800;font-size:1.05rem;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:1rem}.profile-dropdown>summary::-webkit-details-marker{display:none}.profile-dropdown>summary::after{content:"▾";transition:transform .2s}.profile-dropdown[open]>summary::after{content:"–"}#driverHealthStatus{width:100%;padding:.7rem;border-radius:10px;margin-top:.35rem;font:inherit} </style>
 </head>
 <body>
-<header><img class="brand-mark brand-logo" src="/fahrer/icon.svg?v=fahrer-design-20261229" alt="Bringness Logo" width="40" height="40"><strong>Bringness</strong><span>Fahrer</span><button class="bell" id="bellBtn" type="button" aria-label="Signale und neue Lieferungen" hidden>🔔<span class="badge" id="bellCount">0</span></button></header>
+<header><img class="brand-wordmark" src="/assets/bringness-logo.png" alt="Bringness" width="160"><span>Fahrer</span><button class="bell" id="bellBtn" type="button" aria-label="Signale und neue Lieferungen" hidden>🔔<span class="badge" id="bellCount">0</span></button></header>
 <main id="main">
 <p id="message" role="status" aria-live="polite"></p>
 <section class="auth-card view" id="activation" hidden>
@@ -40,7 +40,7 @@
 <p class="muted auth-note">Erste Anmeldung? Öffne den Link aus deiner Einladungs-E-Mail und setze dort dein Passwort. Keine Registrierung in der App.</p>
 </section>
 <section class="view" id="dashboard" hidden>
-<section class="hero" aria-label="Fahrer-Funktionen"><p class="eyebrow">Deine Tour auf einen Blick</p><h2>Schnell zur Tür. Sicher zurück.</h2><div class="feature-grid"><article><span>🗺</span><strong>Karte</strong><small>Ziel direkt öffnen</small></article><article><span>🧭</span><strong>Route</strong><small>Navigation starten</small></article><article><span>📍</span><strong>Standort</strong><small>Position prüfen</small></article></div><div class="stats-row"><span>🛵 Touren <strong id="activeCount">0</strong></span><span>✅ Bezahlt <strong id="paidCount">0</strong></span><span>🕘 Verlauf <strong id="historyCount">0</strong></span></div></section>
+
 <h1>Meine Lieferungen</h1><p id="driverName"></p>
 <p>Bei bereits bezahlten Lieferungen kein Geld kassieren. Adresse, Bezahlt-Status, Karte und Route findest du bei jeder Lieferung.</p>
 <div id="startOrders"></div>
@@ -48,21 +48,23 @@
  
 <button class="secondary" id="logout" type="button">Abmelden</button>
 </section>
-<section class="view" id="toursView" hidden><h1>Touren</h1><div class="card"><p id="tourSortStatus" role="status">Reihenfolge wird ermittelt.</p><div class="order-actions"><button type="button" class="secondary" id="tourLocate">Standort aktualisieren</button><button type="button" class="secondary" id="tourAuto">Automatisch sortieren</button></div></div><div id="orders"></div></section>
+<section class="view" id="toursView" hidden><h1>Touren</h1><div class="card"><p id="tourSortStatus" role="status">Reihenfolge wird ermittelt.</p><div class="order-actions"><button type="button" class="primary" id="tourPlan">Tourenplan öffnen</button><button type="button" class="secondary" id="tourLocate">Standort aktualisieren</button><button type="button" class="secondary" id="tourAuto">Automatisch sortieren</button></div></div><div id="orders"></div></section>
 <section class="view" id="detailView" hidden><button class="secondary" id="detailBack" type="button">← Zurück zu Touren</button><div id="orderDetail"></div></section>
 <section class="view" id="navigationView" hidden>
 <section class="card navigation-card" aria-labelledby="navigationTitle">
 <button class="secondary" id="navigationBack" type="button">← Zurück zur Tour</button>
-<h1 id="navigationTitle">Navigation zum Ziel</h1>
+<h1 id="navigationTitle">Tourenplan</h1>
 <p class="muted" id="navigationTarget"></p>
-<div class="maneuver-panel"><span id="navigationArrow" aria-hidden="true">↑</span><div><strong id="navigationInstruction">Route wird berechnet …</strong><p id="navigationDistance" class="muted"></p></div></div>
-<div class="navigation-meta"><div><span>Reststrecke</span><strong id="navigationRemaining">–</strong></div><div><span>Ankunft</span><strong id="navigationEta">–</strong></div></div>
-<div id="navigationMap" class="navigation-map" role="img" aria-label="Karte mit berechneter Fahrstrecke"></div>
+<div id="navigationMap" class="navigation-map" role="img" aria-label="Karte mit nummerierten Lieferzielen und Betriebsstandort"></div>
+<div class="tour-instruction"><strong id="navigationInstruction">Route wird berechnet …</strong><p id="navigationDistance" class="muted"></p></div>
+<div class="navigation-meta"><div><span>Bis zum nächsten Ziel</span><strong id="navigationRemaining">–</strong></div><div><span>Ankunft ca.</span><strong id="navigationEta">–</strong></div></div>
+<div id="navigationStops" class="tour-stops"></div><button class="secondary" id="navigationAuto" type="button">Nächstes Ziel automatisch wählen</button>
+<div id="navigationFeedback"></div>
 <p id="navigationStatus" class="muted" role="status" aria-live="polite">GPS wird vorbereitet …</p>
 <div class="navigation-actions">
 <button class="secondary" id="navigationSpeechToggle" type="button" aria-pressed="true">Sprachansage an</button>
 <button class="secondary" id="navigationRecenter" type="button">Neu zentrieren</button>
-<button class="secondary" id="navigationFallback" type="button">In Karten-App öffnen</button>
+
 <button class="secondary" id="navigationStop" type="button">Navigation beenden</button>
 <button class="primary" id="navigationArrived" type="button" hidden>Ziel erreicht bestätigen</button>
 </div>
@@ -126,7 +128,7 @@
 <p class="muted" id="signalFeedback" role="status" aria-live="polite">Bei neuen Aufträgen wird nur die Auftragsnummer angesagt – keine Adresse oder Kundendaten.</p>
 </section>
 </section>
-<section class="view" id="locationView" hidden><section class="card location-card" aria-labelledby="locationTitle"><h2 id="locationTitle">📍 Mein Standort &amp; Route</h2><p id="locationStatus" class="muted">Standort noch nicht geprüft. Tippe auf den Button – dann zeigen wir deine Position, speichern sie für den Betrieb und öffnen auf Wunsch die Karte.</p><div class="location-actions"><button class="primary" id="locateBtn" type="button">Standort ermitteln</button><a class="secondary map-link" id="locationMap" href="https://www.openstreetmap.org/" target="_blank" rel="noopener noreferrer">Karte öffnen</a></div><p class="muted" id="locationSaved"></p></section></section>
+<section class="view" id="locationView" hidden><section class="card location-card" aria-labelledby="locationTitle"><h2 id="locationTitle">📍 Mein Standort &amp; Route</h2><p id="locationStatus" class="muted">Standort noch nicht geprüft. Tippe auf den Button – dann zeigen wir deine Position, teilen sie mit deinem Betrieb und während der Lieferung mit dem berechtigten Kunden. Die Ankunftszeit wird in der Bestellverfolgung angezeigt.</p><div class="location-actions"><button class="primary" id="locateBtn" type="button">Standort ermitteln</button><button class="secondary" id="locationMap" type="button">Tourenplan öffnen</button></div><p class="muted" id="locationSaved"></p></section></section>
 </main>
 <nav class="bottom-bar" id="bottomBar" aria-label="Fahrer-Navigation" hidden>
 <button type="button" data-view="dashboard" class="active"><span>🏠</span>Start</button>
@@ -135,9 +137,9 @@
 <button type="button" data-view="locationView"><span>📍</span>Standort</button>
 <button type="button" data-view="profileView"><span>👤</span>Profil</button>
 </nav>
-<script src="/fahrer/install.js?v=fahrer-design-20261230-v16" defer></script>
-<script src="/fahrer/preferences.js?v=fahrer-design-20261230-v16" defer></script>
-<script src="/fahrer/navigation.js?v=fahrer-design-20261230-v16" defer></script>
-<script src="/fahrer/app.js?v=fahrer-design-20261230-v16" defer></script>
+<script src="/fahrer/install.js?v=fahrer-tourplan-20261230-v17" defer></script>
+<script src="/fahrer/preferences.js?v=fahrer-tourplan-20261230-v17" defer></script>
+<script src="/fahrer/navigation.js?v=fahrer-tourplan-20261230-v17" defer></script>
+<script src="/fahrer/app.js?v=fahrer-tourplan-20261230-v17" defer></script>
 <script>(function(){var c=document.getElementById('profileConnectionStatus');function conn(){if(c)c.textContent=navigator.onLine?'Verbunden (online)':'Keine Verbindung (offline)';}window.addEventListener('online',conn);window.addEventListener('offline',conn);conn();})();</script> </body>
 </html>

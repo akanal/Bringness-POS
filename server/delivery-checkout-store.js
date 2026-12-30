@@ -1,3 +1,4 @@
+import {customerDriverTracking} from './driver-tour.js';
 import {requiresStockWorkflow} from './direct-sale-availability.js';
 import {migrateAdjustments,recordAdjustments} from './mollie-adjustments.js';
 import {randomUUID,createHash} from 'node:crypto';
@@ -150,6 +151,7 @@ export function createDeliveryCheckoutStore(pool,{verifyAddress}={}){
   const out=view(row);
   if(row.pos_order_id){const order=(await pool.query("SELECT id,pickup_number,qr_ready_at,pickup_collected_at,to_jsonb(o)->>'driver_dispatched_at' AS dispatched FROM orders o WHERE id=$1 AND restaurant_id=$2",[row.pos_order_id,row.restaurant_id])).rows[0];
    out.orderNumber=orderNumber(order??{id:row.pos_order_id});out.fulfillmentStatus=order?.pickup_collected_at?(row.quote.mode==='delivery'?'delivered':'collected'):order?.dispatched?'dispatched':order?.qr_ready_at?'ready':'received';}
+  if(row.state==='paid'&&row.quote.mode==='delivery'&&out.fulfillmentStatus==='dispatched')out.driverTracking=await customerDriverTracking(pool,row.restaurant_id,row.pos_order_id);
   return out;
  }
  return {load,view,reserve,loadApprovedOrder,uncertain,applyProof,commission,status};

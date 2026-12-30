@@ -119,3 +119,19 @@ header>span{background:#fff0e5;color:#90482f;padding:4px 9px;border-radius:999px
 @media(max-width:360px){.bottom-bar button{font-size:10px}.bottom-bar button span{font-size:18px}}
 body:has(.bottom-bar:not([hidden])){padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))}
 @media(max-width:420px){main{padding-bottom:16px}}
+
+/* Tourenplan: preserve the existing five-tab navigation and signal button. */
+header .brand-wordmark{display:block;width:clamp(115px,37vw,168px);height:auto;max-height:42px;object-fit:contain;object-position:left center;flex:0 1 auto}
+.navigation-card .navigation-map{min-height:320px;height:min(54vh,460px);margin-top:8px}
+.tour-instruction{padding:10px 0 2px;font-size:1rem}
+.tour-instruction p{margin:4px 0}
+.tour-stops{display:grid;gap:8px;margin:12px 0}
+.tour-stop{display:grid;gap:4px;border:1px solid #dedbd5;border-radius:12px;padding:10px 12px;background:#fff;color:#202936}
+.tour-stop small{color:#626b71;font-size:.86rem}
+.tour-stop button{justify-self:end;width:auto;min-height:40px;padding:8px 14px}
+.home-stop{border-color:#b5c5b9;background:#f3f8f3}
+.route-marker-label{fill:white;text-anchor:middle;dominant-baseline:central;font:700 12px system-ui}
+.route-home{fill:#315f49;stroke:white;stroke-width:2}
+.delivery-feedback label{display:grid;gap:5px;margin:8px 0;font-size:.9rem}
+.delivery-feedback select{width:100%;min-height:44px;font:inherit;border:1px solid #ccd0cd;background:white;color:#24302a;border-radius:9px;padding:8px}
+.delivery-feedback p{margin:4px 0}
