@@ -10,7 +10,7 @@ import {createDriverOrderPush,migrateDriverOrderPush} from '../driver-order-push
 import {driverHistory,driverSchedules,saveDriverLocation,driverLocation} from '../driver-views.js';
 import {driverRoute} from '../driver-navigation.js';
 import {driverTour,customerDriverTracking,orderTour} from '../driver-tour.js';
-import {saveDriverFeedback,dispatchOverview} from '../driver-dispatch.js';
+import {saveDriverFeedback,dispatchOverview,driverHome} from '../driver-dispatch.js';
 import {Readable} from 'node:stream';
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const sub=tag=>({endpoint:'https://fcm.googleapis.com/fcm/send/'+tag,keys:{auth:'A'.repeat(22),p256dh:'B'.repeat(87)}});
@@ -59,6 +59,25 @@ test('verified test delivery reaches POS and drivers, single claimant, ready gat
  await db.query("UPDATE orders SET created_at=now()-interval '2 hours' WHERE id=$1",[order]);
  await push.tick();assert.equal(driverSent.filter(x=>x.orderId===order).length,2);assert.ok(driverSent.every(x=>![pickup,pending,review].includes(x.orderId)));await push.tick();assert.equal(driverSent.length,3);
  await db.query("UPDATE driver_sessions SET expires_at=now()+interval '1 hour' WHERE token_hash=$1",[hash(tokens[2])]);
+ // One actual server-scheduled diagnostic, not a local browser timer. The caller
+ // can neither select another driver's device nor acknowledge their signal.
+ assert.equal((await db.transaction(tx=>driverHome(tx,tokens[1]))).name,'A');
+ assert.equal((await db.transaction(tx=>driverHome(tx,tokens[3]))).name,'B');
+ await assert.rejects(db.transaction(tx=>driverHome(tx,'f'.repeat(64))),{status:401});
+ await assert.rejects(db.transaction(tx=>push.scheduleTest(tx,tokens[1],sub('d2').endpoint)),{status:409});
+ const diagnostic=await db.transaction(tx=>push.scheduleTest(tx,tokens[1],sub('d1').endpoint));
+ await assert.rejects(db.transaction(tx=>push.scheduleTest(tx,tokens[1],sub('d1').endpoint)),{status:429});
+ await assert.rejects(db.transaction(tx=>push.testReceipt(tx,tokens[1],diagnostic.id)),{status:404});
+ await assert.rejects(db.transaction(tx=>push.testStatus(tx,tokens[2],diagnostic.id)),{status:404});
+ await push.tick();assert.equal(driverSent.filter(x=>x.event==='test').length,0);
+ await db.query("UPDATE driver_push_tests SET due_at=now()-interval '1 second' WHERE id=$1",[diagnostic.id]);
+ await push.tick();const sent=driverSent.filter(x=>x.event==='test');assert.equal(sent.length,1);assert.equal(sent[0].endpoint,sub('d1').endpoint);assert.equal(sent[0].testId,diagnostic.id);
+ const status=await db.transaction(tx=>push.testStatus(tx,tokens[1],diagnostic.id));assert.equal(status.state,'sent');assert.ok(status.sent_at);assert.equal(status.received_at,null);
+ await assert.rejects(db.transaction(tx=>push.testReceipt(tx,tokens[2],diagnostic.id)),{status:404});
+ assert.equal((await db.transaction(tx=>push.testReceipt(tx,tokens[1],diagnostic.id))).received,true);
+ assert.ok((await db.transaction(tx=>push.testStatus(tx,tokens[1],diagnostic.id))).received_at);
+ await push.tick();assert.equal(driverSent.filter(x=>x.event==='test').length,1);
+
  const claim=i=>db.transaction(tx=>claimDriverOrder(tx,{sessionToken:tokens[i],orderId:order}));
  await assert.rejects(claim(3),{status:404});const accepted=await claim(1);assert.equal(accepted.state,'accepted');assert.deepEqual(await claim(1),accepted);await assert.rejects(claim(2),{status:409});
  assert.deepEqual((await mine(2)).orders,[]);assert.equal((await mine(1)).orders[0].destination[1],'Teststraße 1');

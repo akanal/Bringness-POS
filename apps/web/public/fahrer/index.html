@@ -9,7 +9,7 @@
 <title>Bringness – Fahrer</title>
 <link rel="manifest" href="/fahrer/manifest.webmanifest">
 <link rel="icon" href="/fahrer/icon.svg?v=fahrer-design-20261229" type="image/svg+xml">
-<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-tourplan-20261230-v17">
+<link rel="stylesheet" href="/fahrer/style.css?v=fahrer-start-push-20261230-v18">
 <style>[hidden]{display:none!important}.order-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}.detail-list{display:grid;gap:.5rem}.detail-list div{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid #eee;padding:.4rem 0}.detail-list dt{color:#666}.detail-list dd{margin:0;font-weight:600;text-align:right}.brand-logo{width:40px;height:40px;border-radius:10px;object-fit:cover;display:block}.profile-dropdown>summary{cursor:pointer;font-weight:800;font-size:1.05rem;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:1rem}.profile-dropdown>summary::-webkit-details-marker{display:none}.profile-dropdown>summary::after{content:"▾";transition:transform .2s}.profile-dropdown[open]>summary::after{content:"–"}#driverHealthStatus{width:100%;padding:.7rem;border-radius:10px;margin-top:.35rem;font:inherit} </style>
 </head>
 <body>
@@ -39,14 +39,22 @@
 </form>
 <p class="muted auth-note">Erste Anmeldung? Öffne den Link aus deiner Einladungs-E-Mail und setze dort dein Passwort. Keine Registrierung in der App.</p>
 </section>
-<section class="view" id="dashboard" hidden>
-
-<h1>Meine Lieferungen</h1><p id="driverName"></p>
-<p>Bei bereits bezahlten Lieferungen kein Geld kassieren. Adresse, Bezahlt-Status, Karte und Route findest du bei jeder Lieferung.</p>
-<div id="startOrders"></div>
-<section class="card" id="installBox"><h2>Fahrer-App installieren</h2><p id="installHint" class="muted"></p><button class="primary" id="installApp" type="button">App installieren</button></section>
- 
-<button class="secondary" id="logout" type="button">Abmelden</button>
+<section class="driver-push-setup" id="driverPushSetup" hidden aria-labelledby="driverPushTitle">
+ <div><h2 id="driverPushTitle">Liefermeldungen aktivieren</h2><p id="homePushStatus" role="status">Erlaube Benachrichtigungen, damit du auch bei ausgeschaltetem Display neue Aufträge erhältst.</p></div>
+ <button type="button" class="primary" id="homePushEnable">Benachrichtigungen erlauben</button>
+ <div class="push-setup-links"><button type="button" class="home-link" id="homePushHelp">Hilfe und Sperrbildschirm-Test</button><button type="button" class="home-link" id="homePushLater">Später</button></div>
+</section>
+<section class="view driver-home" id="dashboard" hidden>
+<div class="home-greeting"><div><p id="homeGreeting">Hallo,</p><h1 id="driverName"></h1><p id="homeBusinessName" class="home-business">Dein Betrieb</p></div><div class="home-identity"><button type="button" class="home-avatar" id="homeProfile" aria-label="Mein Profil">–</button><span class="home-online" id="homeOnline" role="status">Verbindung wird geprüft</span></div></div>
+<div class="home-summary">
+ <div class="home-summary-top"><div><p>Verfügbare Lieferungen</p><strong id="activeCount">–</strong><span>neue Aufträge</span></div><button type="button" class="home-tour-link" id="homeTours" aria-label="Alle Touren öffnen">Touren <span aria-hidden="true">›</span></button></div>
+ <div class="home-metrics"><div><strong id="homeAssignedCount">–</strong><span>Angenommen</span></div><div><strong id="homeDrivingCount">–</strong><span>Unterwegs</span></div><div><strong id="historyCount">–</strong><span>Heute zugestellt</span></div></div>
+</div>
+<div class="home-list-heading"><h2>Verfügbare Lieferungen</h2><button type="button" class="home-link" id="homeAllOrders">Alle ansehen <span aria-hidden="true">›</span></button></div>
+<div id="startOrders" class="home-order-list"><p class="muted">Lieferungen werden geladen …</p></div>
+<div id="homeCurrentSection" hidden><div class="home-list-heading"><h2>Meine Tour</h2><button type="button" class="home-link" id="homePlanLink">Tourenplan <span aria-hidden="true">›</span></button></div><div id="homeCurrentOrders" class="home-order-list"></div></div>
+<section class="card home-install" id="installBox"><h2>Fahrer-App installieren</h2><p id="installHint" class="muted"></p><button class="secondary" id="installApp" type="button">App installieren</button></section>
+<button class="secondary home-logout" id="logout" type="button">Abmelden</button>
 </section>
 <section class="view" id="toursView" hidden><h1>Touren</h1><div class="card"><p id="tourSortStatus" role="status">Reihenfolge wird ermittelt.</p><div class="order-actions"><button type="button" class="primary" id="tourPlan">Tourenplan öffnen</button><button type="button" class="secondary" id="tourLocate">Standort aktualisieren</button><button type="button" class="secondary" id="tourAuto">Automatisch sortieren</button></div></div><div id="orders"></div></section>
 <section class="view" id="detailView" hidden><button class="secondary" id="detailBack" type="button">← Zurück zu Touren</button><div id="orderDetail"></div></section>
@@ -111,7 +119,10 @@
 <h1 id="signalTitle">Glocke &amp; Signale</h1>
 <button class="primary" id="newOrdersLink" type="button">Neue Aufträge ansehen</button>
 <p id="pushStatus" class="muted" role="status">Benachrichtigungsstatus wird geprüft …</p>
-<button class="secondary" id="profileNotificationTest" type="button">Push-Benachrichtigungen aktivieren</button>
+<button class="secondary" id="profileNotificationTest" type="button">Benachrichtigungen aktivieren / erneuern</button>
+<button class="primary" id="pushLockTest" type="button">Sperrbildschirm-Test starten</button>
+<p id="pushLockStatus" class="muted" role="status">Der Server sendet das Testsignal nach 20 Sekunden. Sperre danach dein Display.</p>
+<details class="push-device-help"><summary>Wenn das Display aus ist und nichts klingelt</summary><p>Samsung: Einstellungen → Benachrichtigungen → App-Benachrichtigungen: Fahrer bzw. Chrome erlauben. Unter Akku → Grenzen der Hintergrundnutzung die Fahrer-App bzw. Chrome aus dem tiefen Standby entfernen und bei Apps, die nie im Standby sind, hinzufügen. Auch Sperrbildschirm-Benachrichtigungen und „Nicht stören“ prüfen. Menübezeichnungen können abweichen.</p><p>Eine Web-App kann diese Geräte-Einstellungen nicht selbst ändern.</p></details>
 <label for="driverTone">Auftragston
 <select id="driverTone"><option value="bell">Glocke</option><option value="ring">Klingel</option><option value="gong">Gong</option><option value="beep">Piepton</option></select></label>
 <button class="secondary" id="previewDriverTone" type="button">Auftragston anhören</button>
@@ -137,9 +148,9 @@
 <button type="button" data-view="locationView"><span>📍</span>Standort</button>
 <button type="button" data-view="profileView"><span>👤</span>Profil</button>
 </nav>
-<script src="/fahrer/install.js?v=fahrer-tourplan-20261230-v17" defer></script>
-<script src="/fahrer/preferences.js?v=fahrer-tourplan-20261230-v17" defer></script>
-<script src="/fahrer/navigation.js?v=fahrer-tourplan-20261230-v17" defer></script>
-<script src="/fahrer/app.js?v=fahrer-tourplan-20261230-v17" defer></script>
+<script src="/fahrer/install.js?v=fahrer-start-push-20261230-v18" defer></script>
+<script src="/fahrer/preferences.js?v=fahrer-start-push-20261230-v18" defer></script>
+<script src="/fahrer/navigation.js?v=fahrer-start-push-20261230-v18" defer></script>
+<script src="/fahrer/app.js?v=fahrer-start-push-20261230-v18" defer></script>
 <script>(function(){var c=document.getElementById('profileConnectionStatus');function conn(){if(c)c.textContent=navigator.onLine?'Verbunden (online)':'Keine Verbindung (offline)';}window.addEventListener('online',conn);window.addEventListener('offline',conn);conn();})();</script> </body>
 </html>

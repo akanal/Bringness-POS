@@ -135,3 +135,52 @@ header .brand-wordmark{display:block;width:clamp(115px,37vw,168px);height:auto;m
 .delivery-feedback label{display:grid;gap:5px;margin:8px 0;font-size:.9rem}
 .delivery-feedback select{width:100%;min-height:44px;font:inherit;border:1px solid #ccd0cd;background:white;color:#24302a;border-radius:9px;padding:8px}
 .delivery-feedback p{margin:4px 0}
+
+/* Startseite: kompakte Übersicht mit echten Aufträgen, eigenes Bringness-Design. */
+#dashboard.driver-home{padding:0;margin:0;background:transparent;border:0;border-radius:0;box-shadow:none}
+.home-greeting{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 2px 18px}
+.home-greeting p{margin:0;color:#626a66;font-size:14px;line-height:1.45}
+#dashboard .home-greeting h1{font-size:clamp(28px,8vw,40px);line-height:1.15;letter-spacing:-.04em;margin:3px 0 6px;color:#213b31}
+.home-greeting .home-business{font-weight:550;overflow-wrap:anywhere}
+.home-identity{display:grid;justify-items:end;gap:7px;flex-shrink:0}
+.home-avatar{width:44px!important;height:44px!important;min-height:44px;padding:0!important;margin:0!important;display:grid;place-items:center;border:1px solid #d5e0d7;background:#f0f5f0;color:#234e3a;border-radius:50%;font-weight:700;box-shadow:none}
+.home-online{border-radius:999px;padding:6px 9px;background:#eeedeb;color:#5d5e5a;font-size:11px;font-weight:650;white-space:nowrap}
+.home-online.connected{background:#e2eee5;color:#2e6240}
+.home-online.connected::before{content:'';display:inline-block;width:7px;height:7px;background:#44815a;border-radius:50%;margin-right:5px}
+.home-summary{color:#fff;background:linear-gradient(125deg,#174b35,#234f43 75%,#2f6350);border-radius:18px;padding:18px 16px 15px;box-shadow:0 6px 15px #213b311a}
+.home-summary-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.home-summary-top p{color:#c6dfd0;font-weight:600;font-size:13px;margin:0 0 4px}
+.home-summary-top strong{font-size:38px;line-height:1;color:white;font-weight:750;margin-right:8px}
+.home-summary-top div>span{font-size:15px;font-weight:600}
+.home-tour-link{background:transparent!important;color:#fff!important;border:1px solid #ffffff5c!important;min-height:42px;width:auto!important;margin:0!important;padding:8px 11px!important;box-shadow:none!important;border-radius:10px;font-size:13px;font-weight:600;white-space:nowrap}
+.home-tour-link span{font-size:20px;vertical-align:-1px;margin-left:4px}
+.home-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border-top:1px solid #ffffff36;margin-top:16px;padding-top:13px}
+.home-metrics div{display:grid;gap:4px}
+.home-metrics strong{color:#fff;font-size:22px;line-height:1.1}
+.home-metrics span{color:#c6dfd0;font-size:11px;line-height:1.3}
+.home-list-heading{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:22px 0 10px}
+.home-list-heading h2{color:#213b31;margin:0;font-size:18px;font-weight:750;letter-spacing:-.02em}
+button.home-link{width:auto;margin:0;padding:7px 0;background:none!important;color:#315d45!important;border:0!important;box-shadow:none!important;min-height:40px;font-size:12px;font-weight:700;border-radius:7px;white-space:nowrap}
+.home-order-list{display:grid;gap:9px}
+.home-order{display:grid;grid-template-columns:55px minmax(0,1fr) auto;align-items:center;gap:9px;padding:11px;background:#fff;border:1px solid #e6e9e3;border-radius:12px;box-shadow:0 2px 6px #213b3109;min-width:0}
+.home-order-mark{width:55px;min-height:65px;border-radius:9px;display:grid;align-content:center;justify-items:center;gap:4px;background:#f6eee7;color:#9a552e}
+.home-order-mark span{font-size:9px;font-weight:550}.home-order-mark strong{font-size:16px}.home-order-mark img{width:55px;height:65px;object-fit:contain;border-radius:9px}
+.home-order-details{min-width:0;display:grid;gap:4px}
+.home-order-details>strong{font-size:15px;color:#203a30;overflow-wrap:anywhere;line-height:1.2}
+.home-order-state{justify-self:start;background:#e8f1e9;color:#41644b;padding:3px 6px;border-radius:5px;font-weight:650;font-size:10px;overflow-wrap:anywhere}
+.home-order-address{font-size:12px;line-height:1.35;color:#535d58;margin:0;overflow-wrap:anywhere}
+.home-order-details small{color:#646e66;font-size:11px;line-height:1.3}
+button.home-order-action{min-height:40px;width:auto;margin:0;padding:8px 10px;border:1px solid #477451;border-radius:9px;background:#477451;color:#fff;font-size:12px;box-shadow:none;font-weight:650}
+.home-order-action:disabled{opacity:.55}
+.home-empty{padding:16px;margin:0;border:1px dashed #d9e3d8;border-radius:10px;color:#66736a;background:#fff;font-size:14px}
+#dashboard .home-install{margin-top:16px;padding:14px;box-shadow:none;border:1px solid #e3e6df;border-radius:12px}
+#dashboard .home-install h2{margin:0 0 8px}#dashboard .home-logout{margin:2px 0}
+.driver-push-setup{display:grid;gap:8px;background:#fff;border:1px solid #edd5bc;border-radius:12px;padding:13px 15px;box-shadow:none;margin:0 0 12px}
+.driver-push-setup h2{font-size:16px;color:#213b31;margin:0 0 5px}
+.driver-push-setup p{font-size:13px;color:#5b635b;margin:0;line-height:1.4}
+.driver-push-setup .primary{min-height:44px;margin:0}
+.driver-push-setup .home-link{justify-self:start}
+.push-device-help{font-size:13px;line-height:1.5;color:#56615b;padding:10px;background:#f6f7f4;border-radius:9px}.push-device-help summary{cursor:pointer;font-weight:650}
+@media(max-width:350px){.home-order{grid-template-columns:44px minmax(0,1fr);gap:8px}.home-order-mark{width:44px;min-height:55px}.home-order-mark img{width:44px;height:55px}.home-order-action{grid-column:2;justify-self:start}.home-list-heading h2{font-size:16px}.home-metrics span{font-size:10px}}
+#dashboard .home-greeting h1:not(:empty)::after{content:'!'}
+.push-setup-links{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}

@@ -1,5 +1,5 @@
 import {driverTour} from './driver-tour.js';
-import {saveDriverFeedback} from './driver-dispatch.js';
+import {saveDriverFeedback,driverHome} from './driver-dispatch.js';
 import {driverRoute} from './driver-navigation.js';
 import {driverPersonnelLink} from './driver-access.js';
 import {createDriverOrderPush} from './driver-order-push.js';
@@ -27,6 +27,7 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
    if(req.method==='GET'&&action==='availability')return send(res,200,{enabled:true});
    if(req.method==='GET'&&action==='session'){const driver=await driverSession(pool,token);return driver?send(res,200,driver):send(res,401,{error:'Bitte anmelden.'});}
    if(req.method==='GET'&&action==='push-config')return send(res,200,await transaction(db=>push.config(db,token)));
+   if(req.method==='GET'&&action==='home')return send(res,200,await transaction(db=>driverHome(db,token)));
    if(req.method==='GET'&&action==='orders')return send(res,200,await transaction(db=>myDriverOrders(db,token)));
    if(req.method==='GET'&&action==='history')return send(res,200,{history:await transaction(db=>driverHistory(db,token))});
    if(req.method==='GET'&&action==='location')return send(res,200,{location:await transaction(db=>driverLocation(db,token))});
@@ -53,6 +54,9 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
    if(action==='collect')return send(res,200,await transaction(db=>assignCollection(db,{...body,ownerToken:/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1]})));
    if(action==='assign'||action==='overview'){const ownerToken=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1];return send(res,200,await transaction(db=>action==='assign'?assignDriver(db,{...body,ownerToken}):dispatchOverview(db,{...body,ownerToken})));}
    if(action==='push-subscribe')return send(res,200,await transaction(db=>push.subscribe(db,token,body.subscription)));
+   if(action==='push-test')return send(res,200,await transaction(db=>push.scheduleTest(db,token,body.endpoint)));
+   if(action==='push-test-status')return send(res,200,await transaction(db=>push.testStatus(db,token,body.id)));
+   if(action==='push-test-receipt')return send(res,200,await transaction(db=>push.testReceipt(db,token,body.id)));
    if(action==='claim')return send(res,200,await transaction(db=>claimDriverOrder(db,{orderId:body.orderId,sessionToken:token})));
    if(action==='advance')return send(res,200,await transaction(db=>advanceDriverOrder(db,{...body,sessionToken:token})));
    if(action==='invite'||action==='revoke'){
