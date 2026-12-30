@@ -1,3 +1,5 @@
+import {driverTour} from './driver-tour.js';
+import {saveDriverFeedback} from './driver-dispatch.js';
 import {driverRoute} from './driver-navigation.js';
 import {driverPersonnelLink} from './driver-access.js';
 import {createDriverOrderPush} from './driver-order-push.js';
@@ -42,6 +44,8 @@ export function createDriverHttp(pool,{enabled=false,origin='https://bringness.d
     res.setHeader('Set-Cookie',cookie+'='+login.token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800');
     return send(res,200,{signedIn:true,driverId:login.driverId,restaurantId:login.restaurantId,email:login.email});
    }
+   if(action==='tour')return send(res,200,await driverTour(pool,token,body));
+   if(action==='feedback')return send(res,200,await transaction(db=>saveDriverFeedback(db,token,body)));
    if(action==='route')return send(res,200,await driverRoute(pool,token,body));
    if(action==='personnel-link')return send(res,200,await transaction(db=>driverPersonnelLink(db,{...body,ownerToken:/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1],unlockToken:req.headers['x-personnel-unlock']})));
    if(action==='location')return send(res,200,{location:await transaction(db=>saveDriverLocation(db,token,body))});
