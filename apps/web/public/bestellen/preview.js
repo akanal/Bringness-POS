@@ -1122,6 +1122,18 @@ if (paymentReturn) {
         const status = payment.fulfillmentStatus==='ready'&&(payment.mode??initialMode)==='delivery'?'Fertig zur Übergabe':statusLabels[payment.fulfillmentStatus];
         const paidLabel=payment.paymentMode==='test'?'Mollie-Testzahlung bezahlt – keine Abbuchung':'Online bezahlt';
         trackingText.textContent = status ? paidLabel+' · '+status : paidLabel;
+        if(payment.fulfillmentStatus==='dispatched'&&payment.driverTracking){
+          const tracking=payment.driverTracking,eta=Date.parse(tracking.etaAt),updated=Date.parse(tracking.updatedAt);
+          if(Number.isFinite(eta)&&Number.isFinite(updated)&&Date.now()-updated<300000){
+            const minutes=Math.ceil((eta-Date.now())/60000);
+            trackingText.append(document.createElement('br'),document.createTextNode(minutes>0?'Voraussichtliche Ankunft: ca. '+minutes+' Min.':'Ankunftszeit wird aktualisiert.'));
+            const p=tracking.position;
+            if(p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&Math.abs(p.latitude)<=90&&Math.abs(p.longitude)<=180){
+              const link=document.createElement('a');link.textContent='Ungefähren Fahrerstandort ansehen';link.href='https://www.openstreetmap.org/?mlat='+p.latitude+'&mlon='+p.longitude+'#map=15/'+p.latitude+'/'+p.longitude;link.target='_blank';link.rel='noopener noreferrer';trackingText.append(document.createElement('br'),link);
+            }
+          }
+        }
+
         renderOrderProgress(payment.fulfillmentStatus,payment.mode ?? initialMode);
         if (['collected','delivered','cancelled'].includes(payment.fulfillmentStatus)) return;
         trackingTimer = setTimeout(refreshPayment,5000);
