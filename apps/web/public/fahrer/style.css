@@ -35,4 +35,87 @@ header strong{color:#174b35;font:700 24px system-ui}
 #installApp{background:transparent;color:#4b5563;border:1px solid #d8dcd6;border-radius:12px;font-weight:550}
 @media(max-width:480px){main{width:calc(100% - 28px);padding:10px 0 28px}.auth-card{padding:20px}}
 
+.linklike{background:none;border:0;color:#5b6b60;text-decoration:underline;font-size:14px;padding:6px;cursor:pointer;justify-self:center}
+
+/* Fahrer-Design wie früher: warm, klar, mit Karte/Route/Standort */
+body{background:radial-gradient(circle at top left,#ffedd5,transparent 38%),linear-gradient(160deg,#fff7ed,#ecfdf5 58%,#f8fafc);color:#1f2937;min-height:100vh}
+header{background:rgba(255,255,255,.86);backdrop-filter:blur(14px);border-bottom:1px solid #fed7aa;box-shadow:0 10px 30px rgba(194,65,12,.08);justify-content:flex-start;gap:10px}
+header strong{color:#9a3412;font-size:26px;letter-spacing:-.02em}header span:last-child{background:#ffedd5;color:#9a3412;border-radius:999px;padding:5px 11px;font-weight:700}
+.brand-mark{font-size:28px;filter:drop-shadow(0 4px 8px rgba(194,65,12,.25))}
+main{max-width:560px;padding:22px 18px 44px}
+.hero{background:linear-gradient(135deg,#9a3412,#ea580c 55%,#16a34a);color:#fff;border:0;border-radius:24px;padding:24px;box-shadow:0 22px 45px rgba(154,52,18,.28);overflow:hidden}
+.hero h2{color:#fff;font-size:30px;line-height:1.08;margin:4px 0 18px;letter-spacing:-.03em}.eyebrow{text-transform:uppercase;letter-spacing:.14em;font-size:12px;font-weight:800;opacity:.86;margin:0}
+.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.feature-grid article{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:16px;padding:13px 10px;display:grid;gap:3px;text-align:center}.feature-grid span{font-size:24px}.feature-grid small{opacity:.88;line-height:1.3}
+section,.card{border-radius:22px;border:1px solid rgba(254,215,170,.9);box-shadow:0 18px 40px rgba(31,41,55,.10);padding:24px}
+.auth-card h1,#dashboard h1{font-size:28px;letter-spacing:-.03em;color:#111827}
+input{border-radius:14px;border-color:#e7e5e4;background:#fffaf5}input:focus{outline:3px solid #fed7aa;border-color:#ea580c}
+.password-field{position:relative;display:block;margin-top:6px}.password-field input{width:100%;padding-right:54px;margin:0}.toggle-password{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:42px;height:42px;min-height:42px!important;border:0;border-radius:12px;background:#ffedd5;cursor:pointer;font-size:19px;line-height:1}.toggle-password:hover{background:#fed7aa}.toggle-password:focus-visible{outline:3px solid #ea580c;outline-offset:2px}
+button.primary,button[type=submit],.auth-card button.primary{background:linear-gradient(135deg,#ea580c,#c2410c);color:#fff;border:0;border-radius:14px;box-shadow:0 12px 24px rgba(234,88,12,.28);font-weight:800}
+button.primary:hover,button[type=submit]:hover,.auth-card button.primary:hover:not(:disabled){background:linear-gradient(135deg,#c2410c,#9a3412)}
+button.secondary,.map-link{border-radius:14px;font-weight:750}.map-link{background:#16834a!important}
+.location-card{background:linear-gradient(180deg,#fff,#f0fdf4);border-color:#bbf7d0}.location-actions{display:flex;flex-wrap:wrap;gap:10px}.location-actions>*{flex:1 1 180px;text-align:center;text-decoration:none;padding:13px 16px}.empty-card{text-align:center;background:linear-gradient(180deg,#fff7ed,#fff)}.empty-card h2{font-size:21px}
+#orders{display:grid;gap:14px;margin:16px 0}#orders:empty::before{content:'🛵 Bereit für die nächste Tour – neue Lieferungen erscheinen hier mit Karte, Route und Standort.';display:block;background:#fff7ed;border:1px dashed #fdba74;border-radius:18px;padding:22px;text-align:center;color:#7c2d12;font-weight:650}
+@media(max-width:520px){main{width:calc(100% - 24px);padding:14px 0 32px}.hero{padding:20px}.hero h2{font-size:26px}.feature-grid{gap:7px}.feature-grid article{padding:10px 5px}section,.card{padding:20px}}
+
+/* Alle Fahrer-Ansichten: Essen-Logo, Glocke rechts, alte untere Leiste */
+header{position:sticky;top:0;z-index:30}.food-logo{background:linear-gradient(135deg,#ffedd5,#fed7aa);border-radius:14px;padding:5px 8px}.bell{margin-left:auto;position:relative;border:1px solid #fed7aa;background:#fff7ed;border-radius:999px;width:48px;height:48px;font-size:22px;cursor:pointer}.badge{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}.badge.inline{position:static;vertical-align:middle}
+.stats-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.stats-row span{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:7px 11px;font-size:13px}
+.bottom-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:40;width:min(560px,calc(100% - 24px));display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:rgba(255,255,255,.94);backdrop-filter:blur(16px);border:1px solid #fed7aa;border-radius:22px;box-shadow:0 18px 45px rgba(31,41,55,.22);padding:8px}.bottom-bar button{position:relative;border:0;background:transparent;border-radius:16px;padding:8px 4px;font:700 12px system-ui;color:#6b7280;display:grid;gap:2px;justify-items:center;cursor:pointer}.bottom-bar button span{font-size:21px}.bottom-bar button.active{background:#ffedd5;color:#9a3412}.bottom-bar em{position:absolute;top:2px;right:12px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#ea580c;color:#fff;font:800 11px/20px system-ui;font-style:normal}body{padding-bottom:96px}
+.driver-extra{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.paid-badge,.phone-link{border-radius:999px;padding:9px 13px;font-weight:800;text-decoration:none}.paid-badge.paid{background:#dcfce7;color:#166534}.paid-badge.open{background:#fef3c7;color:#92400e}.phone-link{background:#dbeafe;color:#1d4ed8}.history-card ul{padding-left:20px;line-height:1.7}.fingerprint{width:100%;margin-top:10px}
+.bottom-bar{grid-template-columns:repeat(5,minmax(0,1fr))}
+.bottom-bar button{min-width:0;padding:7px 2px;font-size:11px}
+.bottom-bar button:focus-visible,.feedback-choice:focus-visible,#previewDriverTone:focus-visible{outline:3px solid #9a3412;outline-offset:2px}
+#driverTone{width:100%;min-height:48px;border:1px solid #e7e5e4;border-radius:14px;background:#fffaf5;padding:12px 13px;font:inherit}
+#driverTone:focus-visible{outline:3px solid #fed7aa;border-color:#ea580c}
+#previewDriverTone{margin:4px 0 12px}
+.setting-toggle{display:flex;grid-template-columns:auto 1fr;align-items:center;gap:12px;min-height:48px;font-size:15px}
+.setting-toggle input{width:24px;height:24px;min-height:24px;margin:0;accent-color:#16834a;flex:0 0 24px}
+.delivery-feedback{display:grid;gap:9px;margin:14px 0;padding:14px;border:1px solid #e5e7eb;border-radius:15px;background:#fafaf9}
+.delivery-feedback>strong{font-size:14px}
+.feedback-buttons{display:flex;gap:10px}
+.feedback-choice{flex:1;min-height:48px;padding:10px;background:#fff;color:#374151;border:1px solid #d1d5db;border-radius:12px;font-weight:700}
+.feedback-choice.selected.good{background:#dcfce7;color:#166534;border-color:#86efac}
+.feedback-choice.selected.bad{background:#fee2e2;color:#991b1b;border-color:#fca5a5}
+.feedback-status{font-size:13px;color:#6b7280}
+@media(max-width:360px){.bottom-bar{gap:1px;padding:6px}.bottom-bar button{font-size:10px}.bottom-bar button span{font-size:19px}}
+
+/* Glocken-Signale und Dienstplan */
+.signal-panel{display:grid;gap:10px}.signal-panel h1{margin-bottom:4px}.signal-panel label{margin:8px 0 2px}.signal-panel select{width:100%;min-height:48px;border:1px solid #d1d5db;border-radius:12px;background:#fff;padding:12px;font:inherit}.signal-panel input[type=range]{width:100%;accent-color:#16834a}.signal-panel output{float:right;color:#6b7280;font-weight:700}.signal-panel .setting-toggle{display:flex}.profile-identity{display:flex;align-items:center;gap:14px}.profile-avatar{width:58px;height:58px;border-radius:18px;background:#ffedd5;display:grid;place-items:center;font-size:28px}.profile-identity p{margin:4px 0 0}.profile-identity strong{font-size:18px}#profileInstallApp,#profileNotificationTest{margin-top:8px}.schedule-list{display:grid;gap:8px}.schedule-card{display:grid!important;grid-template-columns:1fr auto;gap:4px 10px;margin:0!important;padding:12px!important;border-radius:12px!important;box-shadow:none!important}.schedule-card strong{font-size:14px}.schedule-time{grid-row:2;font-weight:800;color:#374151}.schedule-status{grid-column:2;grid-row:1/span 2;align-self:center;border-radius:999px;background:#dcfce7;color:#166534;padding:6px 9px;font-size:12px;font-weight:800}.schedule-status.open{background:#fee2e2;color:#991b1b}
+
+/* Navigation, Passkey und moderne Touch-Ansichten */
+body{background:linear-gradient(150deg,#fff7ed 0,#fff 45%,#f8fafc 100%)}header{min-height:72px;padding:12px 16px}header strong{font-size:24px}main{max-width:600px}.auth-card,.view>.card{border-radius:22px}.bottom-bar{max-width:600px}.bottom-bar button{min-height:58px;font-size:12px}.bottom-bar button.active{box-shadow:inset 0 -3px #c2410c}.bell:focus-visible,.bottom-bar button:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #fdba74;outline-offset:3px}.passkey-devices{display:grid;gap:8px;margin-top:10px}.passkey-device{display:flex!important;align-items:center;justify-content:space-between;gap:10px;padding:10px!important;border:1px solid #e5e7eb!important;box-shadow:none!important;border-radius:12px!important}.passkey-device strong{font-size:14px}.passkey-device button{width:auto!important;min-height:44px;padding:8px 10px}.navigation-card{padding:16px}.navigation-card>h1{font-size:24px;margin:10px 0 4px}.maneuver-panel{display:flex;align-items:center;gap:14px;min-height:112px;margin:14px 0;padding:16px;border-radius:18px;background:#111827;color:#fff}.maneuver-panel>span{width:76px;height:76px;border-radius:18px;background:#ea580c;color:#fff;display:grid;place-items:center;font-size:52px;line-height:1}.maneuver-panel strong{display:block;font-size:23px;line-height:1.15}.maneuver-panel p{color:#d1d5db;margin:7px 0 0}.navigation-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.navigation-meta div{padding:12px;border:1px solid #fed7aa;border-radius:14px;background:#fff7ed}.navigation-meta span{display:block;color:#6b7280;font-size:12px}.navigation-meta strong{display:block;margin-top:3px;font-size:18px}.navigation-map{width:100%;height:260px;border:1px solid #e5e7eb;border-radius:16px;background:#f3f4f6}.navigation-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.navigation-actions button{margin:0}.navigation-actions #navigationArrived{grid-column:1/-1}@media(max-width:420px){main{max-width:none;width:calc(100% - 20px)!important;padding:10px 0 110px}.bottom-bar{width:calc(100% - 12px);bottom:6px;padding:6px}.bottom-bar button{min-height:56px}.navigation-map{height:220px}.maneuver-panel>span{width:64px;height:64px;font-size:44px}.maneuver-panel strong{font-size:20px}.navigation-actions{grid-template-columns:1fr}.navigation-actions #navigationArrived{grid-column:auto}}
+
 .navigation-map{position:relative;overflow:hidden;height:340px;width:100%;border:1px solid #dce5dc;border-radius:14px;background:#eef0ec}.route-tiles,.route-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.route-tiles img{position:absolute;width:256px;height:256px;max-width:none}.route-line{stroke:#205ecb;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;fill:none}.route-target{fill:#b72c31;stroke:#fff;stroke-width:3}.route-position{fill:#1760c9;stroke:#fff;stroke-width:3}.route-attribution{position:absolute;bottom:0;right:0;font-size:10px;background:#fff;color:#164b76;padding:3px}
+
+
+/* Ruhige Aktionsflächen: gleiche Bedienbarkeit, weniger visuelles Gewicht. */
+button.primary,button[type=submit],.auth-card button.primary{
+ background:#875441;color:#fff;border:1px solid #875441;border-radius:11px;
+ box-shadow:none;font-weight:650;min-height:44px;padding:10px 14px
+}
+button.primary:hover:not(:disabled),button[type=submit]:hover:not(:disabled),.auth-card button.primary:hover:not(:disabled){background:#704332;border-color:#704332}
+button.secondary,.auth-card button.secondary,.location-actions .map-link,.order-actions .map-link{
+ background:#fff!important;color:#374151;border:1px solid #d5dad8;border-radius:11px;
+ box-shadow:none;font-weight:600;min-height:44px;padding:10px 13px
+}
+button.secondary:hover:not(:disabled),.location-actions .map-link:hover,.order-actions .map-link:hover{background:#f4f4f2!important}
+.order-actions>*{flex:1 1 124px;min-width:0}
+.order-actions>a{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+.delivery-feedback{padding:10px 12px;border-radius:12px;gap:8px}
+.feedback-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.feedback-choice{width:100%;min-width:0;min-height:44px;padding:8px 10px;border-radius:10px;font-weight:600;background:#fff;color:#374151}
+.feedback-choice.selected.good{background:#e8f3ec;color:#24613c;border-color:#a1c8b0}
+.feedback-choice.selected.bad{background:#f9eae8;color:#8f3838;border-color:#e5b3ad}
+.feedback-status{font-size:13px;line-height:1.35}
+header{gap:9px}
+header>span{background:#fff0e5;color:#90482f;padding:4px 9px;border-radius:999px;font-size:13px;font-weight:650}
+.bell{flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0;margin-left:auto;display:grid;place-items:center;line-height:1;font-size:21px;color:#374151;background:#fff;border:1px solid #e6dcd5;box-shadow:none}
+.bell .badge{top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;line-height:18px;font-size:10px;color:#fff;background:#b94336}
+.bottom-bar{grid-template-columns:repeat(5,minmax(0,1fr));bottom:calc(6px + env(safe-area-inset-bottom,0px));gap:3px;padding:6px;border-radius:18px}
+.bottom-bar button{width:100%;min-width:0;min-height:52px;padding:5px 1px;border-radius:12px;font-weight:650;font-size:11px;line-height:1.2;color:#64706c}
+.bottom-bar button span{font-size:19px;line-height:1.3}
+.bottom-bar button.active{background:#faeee6;color:#89452e;box-shadow:inset 0 -2px #b4775b}
+.bottom-bar em{top:0;right:4px;min-width:16px;height:16px;padding:0 4px;font-size:10px;line-height:16px;background:#a65d43}
+@media(max-width:360px){.bottom-bar button{font-size:10px}.bottom-bar button span{font-size:18px}}
+body:has(.bottom-bar:not([hidden])){padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))}
+@media(max-width:420px){main{padding-bottom:16px}}
