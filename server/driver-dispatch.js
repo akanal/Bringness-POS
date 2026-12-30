@@ -58,6 +58,15 @@ async function currentDriver(db,sessionToken){
  WHERE s.token_hash=$1 AND s.expires_at>now() AND d.active=true FOR SHARE OF d,s`,[hash(sessionToken)])).rows[0];
  if(!driver)fail('Bitte anmelden',401);return driver;
 }
+// Only the driver's own business profile is shown on the home screen.
+export async function driverHome(db,sessionToken){
+ const driver=await currentDriver(db,sessionToken);
+ const business=(await db.query('SELECT name FROM restaurants WHERE id=$1',[driver.restaurant_id])).rows[0];
+ const hasCatalog=(await db.query("SELECT to_regclass('pos_delivery_catalog') AS name")).rows[0]?.name;
+ const settings=hasCatalog?(await db.query('SELECT settings FROM pos_delivery_catalog WHERE restaurant_id=$1',[driver.restaurant_id])).rows[0]?.settings:null;
+ const logo=typeof settings?.logo==='string'&&settings.logo.length<=200000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(settings.logo)?settings.logo:null;
+ return {name:business?.name||'Dein Betrieb',address:typeof settings?.deliveryArea?.address==='string'?settings.deliveryArea.address.slice(0,240):null,logo};
+}
 export async function myDriverOrders(db,sessionToken){
  const driver=await currentDriver(db,sessionToken);
  const assigned=(await db.query(`SELECT o.id,o.pickup_number AS number,a.state,a.revision,a.contact_outcome,a.contact_tone,(${online}) AS paid,o.qr_ready_at IS NOT NULL AS ready,
