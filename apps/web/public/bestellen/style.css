@@ -712,7 +712,22 @@ body[data-category]:not([data-category=essen]) #restaurantHighlights .highlight-
     max-width:100%;
   }
   .search-page:not(.storefront-page) #restaurantToolbar label {min-width:0;max-width:100%}
-  .search-page:not(.storefront-page) #restaurantControls .detail-filter-group {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .search-page:not(.storefront-page) #restaurantControls .detail-filter-group {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    min-inline-size:0;
+    max-inline-size:100%;
+  }
+  /* WebKit lays out a floated, width:100% legend as a separate fieldset box,
+     which overflows at 320px. Let the native legend size to its own text. */
+  .search-page:not(.storefront-page) #restaurantControls .detail-filter-group legend {
+    float:none;
+    width:auto;
+    min-inline-size:0;
+    max-inline-size:100%;
+    box-sizing:border-box;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
   .search-page:not(.storefront-page) #restaurantControls .detail-filter-group label {margin-inline:0;overflow-wrap:anywhere}
   .search-page:not(.storefront-page) #restaurantControls .detail-filter-group input {flex:none}
   .search-page:not(.storefront-page) #restaurantHighlights .highlight-main {min-width:0;max-width:100%;overflow-wrap:anywhere}

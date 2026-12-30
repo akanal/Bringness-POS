@@ -51,6 +51,7 @@ try {
    assert(rail.topSpread<2,'All categories are on the same row at '+mobileWidth+'px');
    if(rail.overflowsPage)console.error('Overflow at '+mobileWidth+'px',await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth,boxes:[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+2&&!e.closest('.shop-categories,#restaurants');}).slice(0,20).map(e=>({tag:e.tagName,id:e.id,cls:String(e.className),right:Math.round(e.getBoundingClientRect().right)}))})));
    assert(!rail.overflowsPage,'The category rail does not widen the page at '+mobileWidth+'px');
+   assert(await page.locator('#restaurantControls .detail-filter-group legend').evaluateAll(nodes=>nodes.filter(e=>e.getBoundingClientRect().width).every(e=>{const r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return r.left>=p.left-2&&r.right<=p.right+2;})),'Filter legends stay inside their fieldsets at '+mobileWidth+'px');
    if(mobileWidth<=600) assert(rail.overflow>0,'Category rail is scrollable at '+mobileWidth+'px');
    if(rail.overflow>2) {
     await page.locator('.shop-categories [data-category=mode]').evaluate(el=>el.scrollIntoView({block:'nearest',inline:'end'}));
