@@ -440,8 +440,26 @@
     invite.textContent='Einladung senden';form.append(name,email,invite);
     const list=document.createElement('div'),reload=document.createElement('button');reload.type='button';reload.textContent='Aktualisieren';
     const current=()=>dialog.isConnected&&restaurant.value===restaurantId&&token()===session;
+    const locations=document.createElement('div'),reports=document.createElement('div');
+    function renderTracking(data){
+      locations.replaceChildren();reports.replaceChildren();
+      for(const driver of data.drivers||[]){
+        const row=document.createElement('p');row.textContent=driver.display_name+' · ';
+        const p=driver.location;
+        if(p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)){
+          const link=document.createElement('a');link.textContent='Standort anzeigen ('+new Date(p.updatedAt).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+')';link.href='https://www.openstreetmap.org/?mlat='+p.latitude+'&mlon='+p.longitude+'#map=16/'+p.latitude+'/'+p.longitude;link.target='_blank';link.rel='noopener noreferrer';row.append(link);
+        }else row.append('Kein aktueller Standort geteilt.');
+        locations.append(row);
+      }
+      if(data.feedback?.length){
+        const title=document.createElement('h3');title.textContent='Rückmeldungen zu Lieferungen';reports.append(title);
+        const outcomes={present:'Kunde angetroffen',absent:'Kunde nicht angetroffen',unreachable:'Kunde nicht erreichbar',agreed_handover:'Vereinbarte Übergabe'},tones={friendly:'Freundlich',neutral:'Neutral',difficult:'Schwierige Übergabe'};
+        for(const entry of data.feedback){const row=document.createElement('p');row.textContent=['Bestellung '+entry.number,entry.display_name,outcomes[entry.contact_outcome],tones[entry.contact_tone]].filter(Boolean).join(' · ');reports.append(row);}
+      }
+    }
+
     async function request(action,body={}){if(!current())throw Error('Betrieb hat sich geändert.');const response=await fetch('/api/v1/driver/'+action,{method:'POST',headers:{authorization:'Bearer '+session,'content-type':'application/json'},body:JSON.stringify({restaurantId,...body})});const result=await response.json();if(!response.ok)throw Error(result.error);if(!current())throw Error('Betrieb hat sich geändert.');return result;}
-    async function refresh(){list.replaceChildren();try{const data=await request('overview');
+    async function refresh(){list.replaceChildren();try{const data=await request('overview');renderTracking(data);
       for(const driver of data.drivers){
         const revoke=document.createElement('button');revoke.type='button';revoke.textContent=driver.display_name+' · Zugang sperren';
         revoke.onclick=async()=>{
@@ -455,7 +473,7 @@
       }
       for(const order of data.orders){const row=document.createElement('div'),label=document.createElement('strong');label.textContent=order.collection?'Zahlungslink · '+(order.cents/100).toFixed(2)+' € · '+order.id+' · noch kein Küchenauftrag':(order.paid?'Bezahlt · Lieferung ':'Testbestellung ')+(order.number??order.id);row.append(label);if(order.driver_id){const info=document.createElement('p');info.textContent=(data.drivers.find(d=>d.id===order.driver_id)?.display_name||'Fahrer nicht aktiv')+' · '+({assigned:'Zugewiesen',accepted:'Angenommen',dispatched:'Unterwegs',delivered:'Zugestellt'}[order.state]||'');row.append(info);}if(!data.drivers.some(d=>d.id===order.driver_id)){const select=document.createElement('select');select.setAttribute('aria-label','Fahrer auswählen');select.add(new Option('Fahrer auswählen',''));for(const d of data.drivers)select.add(new Option(d.display_name,d.id));const b=document.createElement('button');b.type='button';b.textContent='Zuweisen';b.onclick=async()=>{if(!select.value)return;b.disabled=true;try{await request(order.collection?'collect':'assign',{orderId:order.id,driverId:select.value});await refresh();}catch(e){status.textContent=e.message;b.disabled=false;}};row.append(select,b);}list.append(row);}if(!data.orders.length)list.append('Keine offenen Lieferungen.');;}catch(e){status.textContent=e.message;}}
     form.onsubmit=async e=>{e.preventDefault();if(invite.disabled)return;invite.disabled=true;try{await request('invite',{name:name.value,email:email.value});status.textContent='Einladung zur Mail-Warteschlange hinzugefügt.';form.reset();}catch(e){status.textContent=e.message;}finally{invite.disabled=false;}};
-    reload.onclick=refresh;dialog.append(heading,form,reload,list,status,close);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();await refresh();
+    reload.onclick=refresh;dialog.append(heading,form,reload,locations,list,reports,status,close);document.body.append(dialog);const poll=setInterval(async()=>{if(!current()||!dialog.open){clearInterval(poll);return;}try{renderTracking(await request('overview'));}catch{}},15000);dialog.addEventListener('close',()=>{clearInterval(poll);dialog.remove();},{once:true});dialog.showModal();await refresh();
   }
   window.bnRenderPosDeliveryCatalog = area => {
     if (!area || area.querySelector('[data-pos-delivery-catalog]')) return;
