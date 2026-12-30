@@ -17,7 +17,7 @@ export function parseDriverLocation(body) {
   return { latitude, longitude, accuracy };
 }
 
-async function ensureDriverLocations(db) {
+export async function ensureDriverLocations(db) {
   await db.query(`CREATE TABLE IF NOT EXISTS driver_locations (
     driver_id uuid PRIMARY KEY REFERENCES driver_accounts(id) ON DELETE CASCADE,
     restaurant_id uuid NOT NULL,
@@ -33,7 +33,7 @@ export async function driverHistory(db, token, limit = 50) {
   if(!driver)throw Object.assign(Error('Bitte anmelden'),{status:401});
   const capped = Math.min(100, Math.max(1, Number(limit) || 50));
   const result = await db.query(
-    `SELECT a.order_id AS id,o.pickup_number AS number,a.state,a.updated_at AS delivered_at,
+    `SELECT a.order_id AS id,o.pickup_number AS number,a.state,a.updated_at AS delivered_at,a.contact_outcome,a.contact_tone,
        coalesce(${confirmedPayment()},false) AS paid,
        o.source='shop_pickup_test' AND o.status='test_paid' AS test,
        CASE WHEN i.id IS NOT NULL THEN jsonb_build_array(i.quote#>>'{address,recipient}',i.quote#>>'{address,street}',i.quote->>'postcode',i.quote#>>'{address,city}') END AS destination
