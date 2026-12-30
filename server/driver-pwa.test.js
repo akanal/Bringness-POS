@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const dir=path.join(path.dirname(fileURLToPath(import.meta.url)),'..','apps/web/public/fahrer');
 const read=f=>fs.readFileSync(path.join(dir,f),'utf8');
-test('Fahrer-PWA installierbar und Cache-Version aktualisiert',()=>{const m=JSON.parse(read('manifest.webmanifest'));assert.equal(m.id,'/fahrer/');assert.equal(m.scope,'/fahrer/');assert.equal(m.display,'standalone');assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='192x192'));assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='512x512'));assert.match(read('sw.js'),/fetch/);assert.match(read('index.html'),/installApp/);const js=read('install.js');assert.match(js,/beforeinstallprompt/);assert.match(js,/serviceWorker/);assert.match(js,/activate\|login/);assert.match(read('sw.js'),/bringness-fahrer-design-20261230-v16/);assert.match(read('sw.js'),/app\.js\?v=fahrer-design-20261230-v16/);assert.match(read('sw.js'),/preferences\.js\?v=fahrer-design-20261230-v16/);assert.match(read('sw.js'),/navigation\.js\?v=fahrer-design-20261230-v16/);assert.match(read('index.html'),/Glocke &amp; Signale/);assert.match(read('index.html'),/Neue Aufträge ansehen/);assert.match(read('index.html'),/Navigation zum Ziel/);assert.match(read('index.html'),/Fingerabdruck\/Gesicht/);assert.doesNotMatch(read('index.html'),/<section[^>]*>[\s\S]*?Auftragssignale/)});
+test('Fahrer-PWA installierbar und Cache-Version aktualisiert',()=>{const m=JSON.parse(read('manifest.webmanifest'));assert.equal(m.id,'/fahrer/');assert.equal(m.scope,'/fahrer/');assert.equal(m.display,'standalone');assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='192x192'));assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='512x512'));assert.match(read('sw.js'),/fetch/);assert.match(read('index.html'),/installApp/);const js=read('install.js');assert.match(js,/beforeinstallprompt/);assert.match(js,/serviceWorker/);assert.match(js,/activate\|login/);assert.match(read('sw.js'),/bringness-fahrer-tourplan-20261230-v17/);assert.match(read('sw.js'),/app\.js\?v=fahrer-tourplan-20261230-v17/);assert.match(read('sw.js'),/preferences\.js\?v=fahrer-tourplan-20261230-v17/);assert.match(read('sw.js'),/navigation\.js\?v=fahrer-tourplan-20261230-v17/);assert.match(read('index.html'),/Glocke &amp; Signale/);assert.match(read('index.html'),/Neue Aufträge ansehen/);assert.match(read('index.html'),/Tourenplan/);assert.match(read('index.html'),/Fingerabdruck\/Gesicht/);assert.doesNotMatch(read('index.html'),/<section[^>]*>[\s\S]*?Auftragssignale/)});
 
 test('Fahrerprofil trennt Signale von Profil und bindet eigenen Dienstplan ein',()=>{
  const html=read('index.html'),app=read('app.js'),http=fs.readFileSync(path.join(dir,'../../../../server/driver-http.js'),'utf8');
@@ -15,7 +15,7 @@ test('Fahrerprofil trennt Signale von Profil und bindet eigenen Dienstplan ein',
  for(const id of ['profileEmail','profileBusiness','profileResetPassword','profileRefresh','profileLogout','driverSchedule','profileInstallApp','setupPasskey'])assert(profile.includes('id="'+id+'"'));
  assert.match(profile,/Meine Dienstzeiten/);assert.match(profile,/Geplante Dienste/);assert.match(profile,/keine Meldung an deinen Betrieb/);
  assert.match(html,/id="appSettingsTitle"/);
- assert.match(html,/id="scheduleTitle"/); assert.doesNotMatch(html,/profile-avatar/); assert.doesNotMatch(html,/food-logo/); assert.match(html,/brand-logo[^>]*\/fahrer\/icon\.svg/); assert.match(html,/profile-dropdown/); assert.match(html,/id="profileConnectionStatus"/); assert.match(html,/id="driverHealthStatus"/); assert.match(html,/Krankschreibung/); assert.match(html,/Urlaub/);
+ assert.match(html,/id="scheduleTitle"/); assert.doesNotMatch(html,/profile-avatar/); assert.doesNotMatch(html,/food-logo/); assert.match(html,/brand-wordmark[^>]*\/assets\/bringness-logo\.png/); assert.match(html,/profile-dropdown/); assert.match(html,/id="profileConnectionStatus"/); assert.match(html,/id="driverHealthStatus"/); assert.match(html,/Krankschreibung/); assert.match(html,/Urlaub/);
  assert.doesNotMatch(html,/Meine Signale|Auftragssignale/);
  assert.match(app,/signalView/);
  assert.match(app,/newOrdersLink/);
@@ -43,7 +43,7 @@ test('Fahrer-Design hält Glocke, fünf feste Navigationstabs und kompakte Rück
  assert.match(css,/\.bottom-bar\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
  assert.match(css,/\.bell\{[^}]*margin-left:auto/);
  assert.match(css,/\.bell \.badge\{[^}]*min-width:18px/);
- assert.match(css,/\.feedback-buttons\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.delivery-feedback select\{/);
  assert.match(css,/\.route-line\{[^}]*stroke:/);
  const nav=html.match(/<nav class="bottom-bar"[\s\S]*?<\/nav>/)?.[0];
  assert.equal((nav.match(/data-view=/g)||[]).length,5);
@@ -52,3 +52,5 @@ test('Fahrer-Design hält Glocke, fünf feste Navigationstabs und kompakte Rück
  assert.ok(sw.includes('/fahrer/style.css?v='+version));
  assert.ok(install.includes('/fahrer/sw.js?v='+version));
 });
+
+test('Tourenplan hat Original-Logo, Karte und keine Werbegrafik oder große Pfeilanzeige',()=>{const html=read('index.html'),app=read('app.js');assert.doesNotMatch(html,/<section class="hero"/);assert.doesNotMatch(html,/id="navigationArrow"/);assert.match(html,/id="navigationStops"/);assert.match(app,/route-marker-label/);assert.match(app,/Kunde nicht angetroffen/);assert.match(app,/request\('tour'/);});
