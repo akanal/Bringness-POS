@@ -19,6 +19,8 @@ await db.exec(`
   CREATE TABLE orders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),restaurant_id uuid,source text,status text,
     created_at timestamptz DEFAULT now(),total_cents int,guest_request_id uuid,qr_service_mode text);
   CREATE TABLE restaurants(id uuid PRIMARY KEY,company_id uuid,name text);
+  CREATE TABLE company_billing_profiles(company_id uuid PRIMARY KEY,company_name text,street text,postal_code text,city text,country text,vat_id text,document_details jsonb);
+
   CREATE TABLE categories(id uuid PRIMARY KEY,restaurant_id uuid,name text,active boolean,sort_order int);
   CREATE TABLE products(id uuid PRIMARY KEY,restaurant_id uuid,category_id uuid,name text,description text,
     price_cents int,tax_rate numeric,active boolean,ai_stock_available boolean,image_url text);
@@ -67,12 +69,26 @@ assert.deepEqual((await call(publicUrl+'delivery')).restaurants,[]);
 assert.equal((await call(privateUrl)).settings.enabled,false);
 const picture = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aAyoAAAAASUVORK5CYII=';
 assert.equal((await call(privateUrl,{...config,cover:'https://example.com/image.jpg'})).status,400);
-assert.equal((await call(privateUrl,{...config,cover:picture,logo:picture})).version,1);
+assert.equal((await call(privateUrl,{...config,cover:picture,logo:picture})).status,422);
+await db.query("INSERT INTO company_billing_profiles VALUES ($1,'Test Firma','Testweg 5','10551','Berlin','Deutschland','DE123456789',$2),($3,'Fremdfirma','Fremdweg 3','12345','Berlin','Deutschland','DE987654321','{}')",[companyId,{email:'test-shop@example.test',phone:'030 1234567',iban:'private-bank',taxNumber:'private-tax'},other]);
+assert.equal((await call(privateUrl,{...config,cover:picture,logo:picture})).status,422);
+const supplement={operatorName:'Test Inhaber',legalForm:'Einzelunternehmen'};
+assert.equal((await call(privateUrl,{...config,cover:picture,logo:picture,imprintSupplement:supplement})).version,1);
 assert.deepEqual((await call(privateUrl)).settings.cover,picture);
 assert.equal((await call(privateUrl,config)).status,409);
 await db.query('UPDATE products SET image_url=$2 WHERE id=$1',[first,picture]);
 await db.query("INSERT INTO product_allergens VALUES ($1,'milk')",[first]);
 const delivery = (await call(publicUrl+'delivery')).restaurants[0];
+const ownImprint=(await call(publicUrl+'delivery')).restaurants[0].imprint;
+assert.equal(ownImprint.details.businessName,'Test Firma');
+assert.equal(ownImprint.details.email,'test-shop@example.test');
+assert.equal(ownImprint.coreComplete,true);
+assert(!JSON.stringify(ownImprint).includes('private-'));
+assert(!JSON.stringify(ownImprint).includes('Fremdfirma'));
+assert.equal((await call('/api/v1/delivery-catalog?category=essen&mode=delivery&browse=1')).restaurants[0].imprint,undefined);
+assert.equal((await call(privateUrl)).imprint.details.businessName,'Test Firma');
+await db.query("UPDATE company_billing_profiles SET street='Neuer Testweg 6' WHERE company_id=$1",[companyId]);
+assert.equal((await call(publicUrl+'delivery')).restaurants[0].imprint.details.street,'Neuer Testweg 6');
 assert.equal(delivery.onlineCheckout,false);
 assert.equal(delivery.onlinePaymentMode,null);
 await db.query("INSERT INTO delivery_online_release(restaurant_id,company_id,connection_id,merchant_id,profile_id,active,mode) VALUES($1,$2,$3,'org_fixture','pfl_fixture',true,'test')",[restaurantId,companyId,randomUUID()]);

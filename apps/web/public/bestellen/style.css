@@ -377,6 +377,11 @@ main > section[aria-labelledby="results-heading"] {
 #storefrontMenu li > span { justify-self: end; white-space: nowrap; }
 #storefrontOperator { margin-top: 32px; border-top: 1px solid #ead9cb; padding-top: 16px; }
 #storefrontOperator address { font-style: normal; white-space: pre-line; overflow-wrap: anywhere; }
+#storefrontOperator h2 {font-size:1rem;margin:0 0 .6rem}
+#storefrontOperator p {margin:.5rem 0;font-size:.85rem;color:#59695e}
+#storefrontOperator a,.delivery-legal-footer a {color:#31574b}
+.delivery-legal-footer {box-sizing:border-box;max-width:1440px;margin:0 auto;padding:18px clamp(16px,4vw,48px);border-top:1px solid #e1e7df;color:#59695e;background:#fff;display:flex;flex-wrap:wrap;gap:12px 24px;font-size:.85rem}
+.delivery-legal-footer a {text-decoration:underline;text-underline-offset:3px}
 #storefront h1 { font-size: clamp(2rem, 5vw, 3.5rem); margin: 20px 0 8px; color: inherit; }
 #storefrontMenu ul { list-style: none; padding: 0; display: grid; gap: 12px; }
 #storefrontMenu li {
@@ -694,7 +699,25 @@ body[data-category]:not([data-category=essen]) #restaurantHighlights .highlight-
     clip-path:inset(50%);
     white-space:nowrap;
   }
-  .search-page:not(.storefront-page) .restaurant-list {min-width:0}
+  /* WebKit must not size the outer grid from the rail or search/filter min-content. */
+  .search-page:not(.storefront-page) .shop-categories {contain:inline-size}
+  .search-page:not(.storefront-page) .result-layout,
+  .search-page:not(.storefront-page) .result-layout:has(#restaurantControls[hidden]) {
+    grid-template-columns:minmax(0,1fr);
+    min-width:0;
+  }
+  .search-page:not(.storefront-page) :is(.restaurant-list,#restaurantControls,#restaurantToolbar,#restaurantHighlights,.restaurant-query,.search-with-button) {
+    box-sizing:border-box;
+    min-width:0;
+    max-width:100%;
+  }
+  .search-page:not(.storefront-page) #restaurantToolbar label {min-width:0;max-width:100%}
+  .search-page:not(.storefront-page) #restaurantControls .detail-filter-group {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .search-page:not(.storefront-page) #restaurantControls .detail-filter-group label {margin-inline:0;overflow-wrap:anywhere}
+  .search-page:not(.storefront-page) #restaurantControls .detail-filter-group input {flex:none}
+  .search-page:not(.storefront-page) #restaurantHighlights .highlight-main {min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .search-page:not(.storefront-page) .results-header-actions {min-width:0;max-width:100%}
+  .search-page:not(.storefront-page) #locationSummary {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .search-page:not(.storefront-page) #restaurantHighlights {margin-top:0;margin-bottom:12px}
   .search-page:not(.storefront-page) #restaurantControls:not([hidden]) {margin-top:4px}
 }
@@ -797,7 +820,6 @@ body[data-category=save-taste] [hidden] {display:none!important}
 }
 
 .pickup-order-confirmed.storefront-page .shop-layout,
-.pickup-order-confirmed #storefrontOperator,
 .order-completion-back[hidden] {display:none}
 .pickup-order-confirmed #testTracking {
   position:relative;

@@ -12,7 +12,7 @@
     })();
   </script>
   <style>html.results-entry .intro,html.results-entry header nav[aria-label=Kasse]{display:none}html:not(.results-entry) .shop-categories{display:none}</style>
-  <link rel="stylesheet" href="/bestellen/style.css?v=mobile-discovery-20261230">
+  <link rel="stylesheet" href="/bestellen/style.css?v=mobile-discovery-20261230-r2">
   <link rel="stylesheet" href="/bestellen/checkout-review.css?v=20261229-checkout">
   <link rel="stylesheet" href="/bestellen/storefront.css?v=20261229-address-once">
 
@@ -210,8 +210,9 @@
         <p id="basketMessage" role="status"></p>
       </aside>
       <footer id="storefrontOperator" hidden>
-        <h2>Betreiberinformationen</h2>
-        <address id="storefrontContact"></address>
+        <h2>Impressum des Händlers</h2>
+        <address id="storefrontContact" translate="no"></address>
+        <p id="storefrontImprintMissing" hidden>Die Anbieterangaben sind noch nicht vollständig hinterlegt.</p>
       </footer>
     </section>
       <dialog id="customerLogin" class="order-completion" aria-labelledby="customerLoginHeading">
@@ -289,6 +290,10 @@
   </div>
 </section>
   </main>
+<footer class="delivery-legal-footer" aria-label="Rechtliches zum Bringness-Lieferdienst">
+  <a href="/bestellen/impressum.html">Impressum Bringness-Lieferdienst</a>
+  <a href="/rechtliches/datenschutz/">Datenschutz</a>
+</footer>
 <script>
   // Keep the visual, reading and keyboard order aligned on the mobile directory.
   // Move the existing elements, preserving all listeners, filter values and desktop layout.
@@ -323,7 +328,7 @@
     narrow.addEventListener('change', arrange);
   })();
 </script>
-<script src="/bestellen/preview.js?v=20261230-driver-tracking" defer></script>
+<script src="/bestellen/preview.js?v=merchant-imprint-20261230" defer></script>
 <script src="/bestellen/address-search.js?v=20261229-address-once" defer></script>
 <script src="/bestellen/language.js?v=pages-1-5-i18n-20261215" defer></script>
 <section id="orderingCookieNotice" hidden aria-labelledby="cookieNoticeTitle">

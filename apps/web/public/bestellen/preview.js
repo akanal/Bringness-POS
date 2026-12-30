@@ -87,6 +87,7 @@ async function renderStorefront(restaurant, mode, postcode) {
   categories.hidden = true;
   document.getElementById('storefrontContact').replaceChildren();
   document.getElementById('storefrontOperator').hidden = true;
+  document.getElementById('storefrontImprintMissing').hidden = true;
   document.getElementById('storefrontCover').hidden = true;
   document.getElementById('storefrontMenuHeading').hidden = true;
   updateStorefrontModes(restaurant, mode, postcode);
@@ -155,13 +156,30 @@ async function renderStorefront(restaurant, mode, postcode) {
     cover.parentElement.hidden = !coverSource && !profile.logo;
 
     const contact = document.getElementById('storefrontContact');
-    for (const value of [profile.operator, profile.address, profile.phone, profile.email]) {
-      if (!value) continue;
-      const line = document.createElement('div');
-      line.textContent = value;
+    const imprint = restaurant.imprint?.details ?? {};
+    // Never use the platform's identity or account data as a fallback for the merchant.
+    const addLine=(label,value)=>{
+      if(typeof value !== 'string'||!value.trim())return;
+      const line=document.createElement('div');
+      line.textContent=(label?label+': ':'')+value;
       contact.append(line);
-    }
-    document.getElementById('storefrontOperator').hidden = !contact.childElementCount;
+    };
+    addLine('',imprint.businessName);
+    addLine('Inhaber / rechtlicher Anbieter',imprint.operatorName);
+    addLine('Rechtsform',imprint.legalForm);
+    addLine('Vertretungsberechtigt',imprint.representative);
+    addLine('',imprint.street);
+    addLine('',[imprint.postalCode,imprint.city].filter(Boolean).join(' '));
+    addLine('',imprint.country);
+    addLine('Telefon',imprint.phone);
+    addLine('E-Mail',imprint.email);
+    addLine('USt-IdNr.',imprint.vatId);
+    addLine('Registergericht',imprint.registerCourt);
+    addLine('Registernummer',imprint.registerNumber);
+    addLine('Aufsichtsbehörde',imprint.supervisoryAuthority);
+    addLine('Wirtschafts-Identifikationsnummer',imprint.economicId);
+    document.getElementById('storefrontImprintMissing').hidden = restaurant.imprint?.coreComplete === true;
+    document.getElementById('storefrontOperator').hidden = false;
 
     if (!Array.isArray(menu)) throw Error('menu');
     status.textContent = menu.length ? '' : samples.includes(restaurant) ? 'Für den Testbetrieb ist noch keine Speisekarte im POS-Lieferdienst veröffentlicht.' : (foodShop ? 'Derzeit sind keine Gerichte verfügbar.' : 'Derzeit sind keine Artikel verfügbar.');
