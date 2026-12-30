@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const dir=path.join(path.dirname(fileURLToPath(import.meta.url)),'..','apps/web/public/fahrer');
 const read=f=>fs.readFileSync(path.join(dir,f),'utf8');
-test('Fahrer-PWA installierbar und Cache-Version aktualisiert',()=>{const m=JSON.parse(read('manifest.webmanifest'));assert.equal(m.id,'/fahrer/');assert.equal(m.scope,'/fahrer/');assert.equal(m.display,'standalone');assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='192x192'));assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='512x512'));assert.match(read('sw.js'),/fetch/);assert.match(read('index.html'),/installApp/);const js=read('install.js');assert.match(js,/beforeinstallprompt/);assert.match(js,/serviceWorker/);assert.match(js,/activate\|login/);assert.match(read('sw.js'),/bringness-fahrer-reliable-route-20261229-v15/);assert.match(read('sw.js'),/app\.js\?v=fahrer-reliable-route-20261229-v15/);assert.match(read('sw.js'),/preferences\.js\?v=fahrer-reliable-route-20261229-v15/);assert.match(read('sw.js'),/navigation\.js\?v=fahrer-reliable-route-20261229-v15/);assert.match(read('index.html'),/Glocke &amp; Signale/);assert.match(read('index.html'),/Neue Aufträge ansehen/);assert.match(read('index.html'),/Navigation zum Ziel/);assert.match(read('index.html'),/Fingerabdruck\/Gesicht/);assert.doesNotMatch(read('index.html'),/<section[^>]*>[\s\S]*?Auftragssignale/)});
+test('Fahrer-PWA installierbar und Cache-Version aktualisiert',()=>{const m=JSON.parse(read('manifest.webmanifest'));assert.equal(m.id,'/fahrer/');assert.equal(m.scope,'/fahrer/');assert.equal(m.display,'standalone');assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='192x192'));assert.ok(m.icons.some(i=>i.type==='image/png'&&i.sizes==='512x512'));assert.match(read('sw.js'),/fetch/);assert.match(read('index.html'),/installApp/);const js=read('install.js');assert.match(js,/beforeinstallprompt/);assert.match(js,/serviceWorker/);assert.match(js,/activate\|login/);assert.match(read('sw.js'),/bringness-fahrer-design-20261230-v16/);assert.match(read('sw.js'),/app\.js\?v=fahrer-design-20261230-v16/);assert.match(read('sw.js'),/preferences\.js\?v=fahrer-design-20261230-v16/);assert.match(read('sw.js'),/navigation\.js\?v=fahrer-design-20261230-v16/);assert.match(read('index.html'),/Glocke &amp; Signale/);assert.match(read('index.html'),/Neue Aufträge ansehen/);assert.match(read('index.html'),/Navigation zum Ziel/);assert.match(read('index.html'),/Fingerabdruck\/Gesicht/);assert.doesNotMatch(read('index.html'),/<section[^>]*>[\s\S]*?Auftragssignale/)});
 
 test('Fahrerprofil trennt Signale von Profil und bindet eigenen Dienstplan ein',()=>{
  const html=read('index.html'),app=read('app.js'),http=fs.readFileSync(path.join(dir,'../../../../server/driver-http.js'),'utf8');
@@ -35,4 +35,20 @@ test('Touren nach nächster Entfernung mit manuellem Vorrang und echter Kartenpr
  const fit=nav.fitRoute([origin,near.destinationPoint,far.destinationPoint],320,340);
  for(const point of [origin,near.destinationPoint,far.destinationPoint]){const p=nav.project(point,fit.zoom);assert(p.x-fit.x>=0&&p.x-fit.x<=320);assert(p.y-fit.y>=0&&p.y-fit.y<=340);}
  assert.match(read('app.js'),/route-line/);
+});
+
+test('Fahrer-Design hält Glocke, fünf feste Navigationstabs und kompakte Rückmeldungen beim Update',()=>{
+ const css=read('style.css'),html=read('index.html'),sw=read('sw.js'),install=read('install.js');
+ assert.match(css,/\.bottom-bar\{[^}]*position:fixed/);
+ assert.match(css,/\.bottom-bar\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.bell\{[^}]*margin-left:auto/);
+ assert.match(css,/\.bell \.badge\{[^}]*min-width:18px/);
+ assert.match(css,/\.feedback-buttons\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.route-line\{[^}]*stroke:/);
+ const nav=html.match(/<nav class="bottom-bar"[\s\S]*?<\/nav>/)?.[0];
+ assert.equal((nav.match(/data-view=/g)||[]).length,5);
+ const version=html.match(/\/fahrer\/style\.css\?v=([^"]+)/)?.[1];
+ assert.ok(version);
+ assert.ok(sw.includes('/fahrer/style.css?v='+version));
+ assert.ok(install.includes('/fahrer/sw.js?v='+version));
 });
