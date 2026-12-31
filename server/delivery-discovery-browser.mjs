@@ -106,14 +106,44 @@ try {
    console.log('Fashion page',await page.locator('body').innerText());throw error;
   }
   assert.equal(await page.locator('#storefrontMenu').getAttribute('data-layout'),'grid');
-  assert(await page.locator('#storefrontOperator').isVisible());
-  assert.match(await page.locator('#storefrontOperator').innerText(),/Impressum des Händlers/);
-  assert.match(await page.locator('#storefrontContact').innerText(),/Mode Testfirma <b>nur Text<\/b>/);
-  assert.equal(await page.locator('#storefrontContact b').count(),0,'merchant data is rendered as text');
-  assert.match(await page.locator('#storefrontContact').innerText(),/mode@example.test/);
-  assert.equal(await page.locator('#storefrontImprintMissing').isVisible(),false);
-  assert.equal(await page.locator('.delivery-legal-footer a').first().getAttribute('href'),'/bestellen/impressum.html');
+  const merchant=page.locator('#storefrontOperator'),summary=merchant.locator('summary'),footer=page.locator('.delivery-legal-footer');
+  assert(await merchant.isVisible());
+  assert.equal(await summary.innerText(),'Impressum des Händlers');
+  assert.equal(await merchant.evaluate(e=>e.open),false,'Merchant information starts collapsed');
+  assert.equal(await page.locator('#storefrontContact').isVisible(),false,'Merchant address is not a permanent block');
+  assert.equal(await footer.getByText('Impressum Bringness-Lieferdienst',{exact:true}).getAttribute('href'),'/bestellen/impressum.html');
+  assert.equal(await footer.getByText('Datenschutz',{exact:true}).getAttribute('href'),'/rechtliches/datenschutz/');
+  for(const footerWidth of [320,390,768,1440]) {
+   await page.setViewportSize({width:footerWidth,height:900});
+   const collapsed=await merchant.boundingBox();
+   assert(collapsed.height>=44&&collapsed.height<=60,'Compact 44px merchant target at '+footerWidth+'px');
+   const targets=await footer.locator('summary, a').evaluateAll(nodes=>nodes.map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height,font:parseFloat(getComputedStyle(e).fontSize)}}));
+   assert(targets.every(r=>r.left>=-1&&r.right<=footerWidth+1&&r.height>=43&&r.font>=13&&r.font<=15),'Small, legible, contained footer links at '+footerWidth+'px');
+   await summary.focus();await summary.press('Enter');
+   assert.equal(await merchant.evaluate(e=>e.open),true,'Keyboard opens merchant details');
+   assert(await page.locator('#storefrontContact').isVisible());
+   assert.match(await page.locator('#storefrontContact').innerText(),/Mode Testfirma <b>nur Text<\/b>/);
+   assert.equal(await page.locator('#storefrontContact b').count(),0,'merchant data is rendered as text');
+   assert.match(await page.locator('#storefrontContact').innerText(),/mode@example.test/);
+   assert.equal(await page.locator('#storefrontImprintMissing').isVisible(),false);
+   const expanded=await footer.boundingBox();assert(expanded.x>=-1&&expanded.x+expanded.width<=footerWidth+1,'Expanded footer does not overflow');
+   if(footerWidth===390&&process.env.DISCOVERY_FOOTER_SCREENSHOT)await footer.screenshot({path:process.env.DISCOVERY_FOOTER_SCREENSHOT+'-open.png'});
+   await summary.click();assert.equal(await merchant.evaluate(e=>e.open),false,'Pointer closes merchant details');
+   if(footerWidth===390&&process.env.DISCOVERY_FOOTER_SCREENSHOT)await footer.screenshot({path:process.env.DISCOVERY_FOOTER_SCREENSHOT+'-closed.png'});
+  }
+  await page.setViewportSize({width,height:900});
   assert(await page.evaluate(()=>document.getElementById('storefrontOperator').getBoundingClientRect().top>=document.querySelector('.shop-layout').getBoundingClientRect().bottom-2));
+  // The existing compact mobile shop header hides its language selector.
+  // Use the visible desktop selector, then verify the persisted language on mobile.
+  await page.setViewportSize({width:1440,height:900});
+  await page.locator('#languageSelect').selectOption('en');
+  await page.setViewportSize({width,height:900});
+  assert.equal(await summary.innerText(),'Merchant legal notice');
+  await summary.click();assert.match(await page.locator('#storefrontContact').innerText(),/Mode Testfirma <b>nur Text<\/b>/);
+  await summary.click();
+  await page.setViewportSize({width:1440,height:900});
+  await page.locator('#languageSelect').selectOption('de');
+  await page.setViewportSize({width,height:900});
 
   for(const entry of ['.fashion-product-photo','.fashion-product-name','.fashion-product-open']) {
    await page.locator(entry).first().click();await page.locator('#fashionProduct').waitFor();
@@ -130,6 +160,18 @@ try {
   await page.locator('#fashionOrders').click();
   await page.waitForFunction(()=>document.getElementById('customerLogin')?.open);
   assert.equal(await page.locator('#customerLogin form[method=dialog] button').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)','Close button is not orange');
+  await page.goto(origin+'/bestellen/?category=mode&mode=pickup&restaurant=44444444-4444-4444-8444-444444444444');
+  await page.locator('#storefrontOperator:not([hidden])').waitFor();
+  assert.equal(await merchant.evaluate(e=>e.open),false);
+  await summary.click();assert(await page.locator('#storefrontImprintMissing').isVisible());
+  assert.equal(await page.locator('#storefrontContact').innerText(),'','No previous merchant data in the incomplete shop');
+  await footer.getByText('Impressum Bringness-Lieferdienst',{exact:true}).click();
+  await page.locator('#delivery-imprint-heading').waitFor();
+  assert.match(await page.locator('main').innerText(),/Betreiberangaben noch nicht freigegeben/);
+  assert.equal(await page.locator('#storefrontContact').count(),0,'Platform legal page has no merchant address');
+  assert(await page.locator('#delivery-imprint-heading').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)<=24));
+  await page.getByText('Zurück zum Lieferdienst',{exact:true}).click();
+  assert.equal(await page.locator('#storefrontOperator').isVisible(),false,'Directory has only platform legal links');
   await page.goto(origin+'/bestellen/?login=1');
   await page.waitForFunction(()=>document.getElementById('customerLogin')?.open);
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);

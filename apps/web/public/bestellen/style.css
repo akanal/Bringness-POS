@@ -375,13 +375,35 @@ main > section[aria-labelledby="results-heading"] {
 #storefrontCategories a { color: #693118; background: #fff0de; border-radius: 20px; padding: 8px 14px; }
 #storefrontMenu p { grid-column: 1 / -1; margin: 0; }
 #storefrontMenu li > span { justify-self: end; white-space: nowrap; }
-#storefrontOperator { margin-top: 32px; border-top: 1px solid #ead9cb; padding-top: 16px; }
-#storefrontOperator address { font-style: normal; white-space: pre-line; overflow-wrap: anywhere; }
-#storefrontOperator h2 {font-size:1rem;margin:0 0 .6rem}
-#storefrontOperator p {margin:.5rem 0;font-size:.85rem;color:#59695e}
-#storefrontOperator a,.delivery-legal-footer a {color:#31574b}
-.delivery-legal-footer {box-sizing:border-box;max-width:1440px;margin:0 auto;padding:18px clamp(16px,4vw,48px);border-top:1px solid #e1e7df;color:#59695e;background:#fff;display:flex;flex-wrap:wrap;gap:12px 24px;font-size:.85rem}
-.delivery-legal-footer a {text-decoration:underline;text-underline-offset:3px}
+/* Quiet, independent delivery footer. A native disclosure keeps merchant details
+   a single activation away without a prominent legal block in the shop. */
+.delivery-legal-footer {box-sizing:border-box;border-block-start:1px solid #dfe7df;background:#f4f7f3;color:#53645a;font-size:.875rem;line-height:1.55;padding:8px clamp(16px,4vw,48px)}
+.delivery-legal-inner {max-width:90rem;margin:auto;display:flex;align-items:flex-start;flex-wrap:wrap;gap:4px 28px;min-width:0}
+#storefrontOperator {flex:1 1 17rem;min-width:0;max-width:42rem;margin:0;padding:0;border:0}
+#storefrontOperator[hidden] {display:none!important}
+#storefrontOperator summary,.delivery-legal-links a {box-sizing:border-box;min-height:44px;display:flex;align-items:center;color:#31574b;font-size:inherit;font-weight:450;text-decoration:none;overflow-wrap:anywhere;line-height:1.45}
+#storefrontOperator summary {cursor:pointer;list-style:none;justify-content:space-between;gap:12px;padding:8px 2px}
+#storefrontOperator summary::-webkit-details-marker {display:none}
+#storefrontOperator summary::after {content:"";flex:none;width:7px;height:7px;border-inline-end:1.5px solid currentColor;border-block-end:1.5px solid currentColor;transform:rotate(45deg);margin-inline-end:4px;margin-block-start:-4px}
+#storefrontOperator[open] summary::after {transform:rotate(225deg);margin-block-start:4px}
+#storefrontOperator summary:hover,.delivery-legal-links a:hover {text-decoration:underline;text-underline-offset:3px}
+.delivery-merchant-details {padding:2px 2px 12px;color:#42574a;overflow-wrap:anywhere;min-width:0}
+#storefrontOperator address {margin:0;font:inherit;white-space:pre-line;overflow-wrap:anywhere}
+#storefrontOperator p {margin:8px 0 0;font:inherit;color:#59695e}
+.delivery-legal-links {display:flex;flex-wrap:wrap;gap:0 24px;min-width:0}
+.delivery-legal-links a {padding:8px 2px}
+.delivery-legal-inner:has(#storefrontOperator:not([hidden])) .delivery-legal-links {margin-inline-start:auto}
+.delivery-imprint-main {box-sizing:border-box;max-width:44rem;margin:0 auto;padding:24px clamp(16px,4vw,32px) 32px;color:#42574a;font-size:.9rem;line-height:1.65;overflow-wrap:anywhere}
+.delivery-imprint-main h1 {font-size:clamp(1.2rem,4vw,1.5rem);line-height:1.3;letter-spacing:normal;max-width:none;color:#294a36;font-weight:650;margin:0 0 16px}
+.delivery-imprint-main p {margin:0 0 12px}
+.delivery-imprint-main a {color:#31574b;text-underline-offset:3px;display:inline-flex;align-items:center;min-height:44px}
+@media (max-width:700px) {
+  .delivery-legal-footer {padding-block:6px}
+  .delivery-legal-inner {display:block}
+  #storefrontOperator {max-width:none;border-block-end:1px solid #e0e8df}
+  .delivery-legal-links {display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+  .storefront-page:has(#demoBasket:not([hidden]) #finishDemo:not([hidden]),#shopMobileBasket:not([hidden])) .delivery-legal-footer {padding-block-end:calc(68px + env(safe-area-inset-bottom,0px))}
+}
 #storefront h1 { font-size: clamp(2rem, 5vw, 3.5rem); margin: 20px 0 8px; color: inherit; }
 #storefrontMenu ul { list-style: none; padding: 0; display: grid; gap: 12px; }
 #storefrontMenu li {

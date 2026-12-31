@@ -86,7 +86,9 @@ async function renderStorefront(restaurant, mode, postcode) {
   categories.replaceChildren();
   categories.hidden = true;
   document.getElementById('storefrontContact').replaceChildren();
-  document.getElementById('storefrontOperator').hidden = true;
+  const operatorFooter = document.getElementById('storefrontOperator');
+  operatorFooter.open = false;
+  operatorFooter.hidden = true;
   document.getElementById('storefrontImprintMissing').hidden = true;
   document.getElementById('storefrontCover').hidden = true;
   document.getElementById('storefrontMenuHeading').hidden = true;
