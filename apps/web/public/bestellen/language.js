@@ -1094,6 +1094,14 @@
     "Đến nhận"
   ]
 });
+  Object.assign(additions, {
+    'Impressum des Händlers':['Merchant legal notice','Satıcı künyesi','البيانات القانونية للتاجر','Dane prawne sprzedawcy','Юридическая информация продавца','Юридична інформація продавця','Mentions légales du commerçant','Aviso legal del comercio','Note legali del venditore','اطلاعات حقوقی فروشنده','Thông tin pháp lý của người bán'],
+    'Impressum Bringness-Lieferdienst':['Bringness delivery legal notice','Bringness teslimat hizmeti künyesi','البيانات القانونية لخدمة توصيل Bringness','Dane prawne usługi dostawy Bringness','Юридическая информация службы доставки Bringness','Юридична інформація служби доставки Bringness','Mentions légales de Bringness Livraison','Aviso legal de reparto Bringness','Note legali del servizio di consegna Bringness','اطلاعات حقوقی سرویس تحویل Bringness','Thông tin pháp lý dịch vụ giao hàng Bringness'],
+    'Datenschutz':['Privacy','Gizlilik','الخصوصية','Prywatność','Конфиденциальность','Конфіденційність','Confidentialité','Privacidad','Privacy','حریم خصوصی','Quyền riêng tư'],
+    'Rechtliche Informationen':['Legal information','Yasal bilgiler','المعلومات القانونية','Informacje prawne','Юридическая информация','Юридична інформація','Informations légales','Información legal','Informazioni legali','اطلاعات حقوقی','Thông tin pháp lý'],
+    'Rechtliches zum Bringness-Lieferdienst':['Bringness delivery legal information','Bringness teslimat hizmeti yasal bilgileri','المعلومات القانونية لخدمة توصيل Bringness','Informacje prawne usługi dostawy Bringness','Юридическая информация службы доставки Bringness','Юридична інформація служби доставки Bringness','Informations légales de Bringness Livraison','Información legal de reparto Bringness','Informazioni legali del servizio di consegna Bringness','اطلاعات حقوقی سرویس تحویل Bringness','Thông tin pháp lý dịch vụ giao hàng Bringness'],
+    'Die Anbieterangaben sind noch nicht vollständig hinterlegt.':['The provider’s details are not yet complete.','Sağlayıcının bilgileri henüz tam değil.','بيانات مقدم الخدمة غير مكتملة بعد.','Dane usługodawcy nie są jeszcze kompletne.','Данные поставщика пока неполные.','Дані постачальника ще неповні.','Les informations du prestataire sont encore incomplètes.','Los datos del proveedor aún están incompletos.','I dati del fornitore non sono ancora completi.','اطلاعات ارائه‌دهنده هنوز کامل نیست.','Thông tin của nhà cung cấp chưa đầy đủ.']
+  });
   for (const [source,values] of Object.entries(additions)) {
     if (sources.includes(source)) { const i = sources.indexOf(source); codes.slice(1).forEach((code,j)=>{rows[code][i]=values[j]}); continue; }
     sources.push(source);
@@ -1118,7 +1126,7 @@
   try { const saved = localStorage.getItem(key); if (codes.includes(saved)) language = saved; } catch {}
   const originals = new WeakMap();
   const dictionary = new Map(sources.map((s,i)=>[s,i]));
-  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount,.restaurant-closed-badge,#restaurants .restaurant-shop-link p,#storefrontFavorite,#storefrontTerms,#shopOpeningNotice,#storefrontMenuHeading,.shop-search,.shop-menu-tools,#shopSearchEmpty,#demoBasket,#orderReview,#testTracking,#customerLogin,#customerProfile,#orderHistory,#customerTools,#storefrontOperator,#orderingCookieNotice,.fashion-availability,.fashion-details > button,.shop-product-tax';
+  const scope = 'header,.intro,.shop-categories,#restaurantDiscovery,#restaurantControls,#restaurantToolbar,#restaurantHighlights,#results-heading,#status,#restaurantCount,.restaurant-closed-badge,#restaurants .restaurant-shop-link p,#storefrontFavorite,#storefrontTerms,#shopOpeningNotice,#storefrontMenuHeading,.shop-search,.shop-menu-tools,#shopSearchEmpty,#demoBasket,#orderReview,#testTracking,#customerLogin,#customerProfile,#orderHistory,#customerTools,.delivery-legal-footer,#orderingCookieNotice,.fashion-availability,.fashion-details > button,.shop-product-tax';
   // Never translate merchant/customer data via the UI dictionary.
   const originalContent = '#storefrontName,#shopOffer,#storefrontCategories,#storefrontMenu .shop-product-description,#storefrontMenu .shop-product-name,#basketItems,#basketRestaurant,#orderReviewItems,#orderReviewShop,#pickupConfirmationShop,#confirmationItems,#orderHistoryList,#customerProfileList,#storefrontContact,#orderReviewAddress,.fashion-details h2,.fashion-details > p:not(.fashion-availability)';
   const resultLabels = {
