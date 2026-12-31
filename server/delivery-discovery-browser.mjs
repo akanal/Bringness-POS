@@ -133,10 +133,17 @@ try {
   }
   await page.setViewportSize({width,height:900});
   assert(await page.evaluate(()=>document.getElementById('storefrontOperator').getBoundingClientRect().top>=document.querySelector('.shop-layout').getBoundingClientRect().bottom-2));
+  // The existing compact mobile shop header hides its language selector.
+  // Use the visible desktop selector, then verify the persisted language on mobile.
+  await page.setViewportSize({width:1440,height:900});
   await page.locator('#languageSelect').selectOption('en');
+  await page.setViewportSize({width,height:900});
   assert.equal(await summary.innerText(),'Merchant legal notice');
   await summary.click();assert.match(await page.locator('#storefrontContact').innerText(),/Mode Testfirma <b>nur Text<\/b>/);
-  await summary.click();await page.locator('#languageSelect').selectOption('de');
+  await summary.click();
+  await page.setViewportSize({width:1440,height:900});
+  await page.locator('#languageSelect').selectOption('de');
+  await page.setViewportSize({width,height:900});
 
   for(const entry of ['.fashion-product-photo','.fashion-product-name','.fashion-product-open']) {
    await page.locator(entry).first().click();await page.locator('#fashionProduct').waitFor();
