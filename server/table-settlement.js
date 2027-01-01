@@ -1,3 +1,4 @@
+import {requireNewPosPayment} from './pos-operating-mode.js';
 import {migratePartialSettlement} from './partial-settlement.js';
 import {readJsonObject} from './http-body.js';
 import crypto from 'node:crypto';
@@ -34,6 +35,7 @@ export function createTableSettlement(pool){return async(req,res)=>{
   if(!table)fail(404,'Tisch nicht gefunden');
   const previous=(await client.query('SELECT fingerprint,response FROM pos_table_settlements WHERE company_id=$1 AND request_key=$2',[user.company_id,requestKey])).rows[0];
   if(previous){if(previous.fingerprint!==fingerprint)fail(409,'Zahlungskennung bereits für andere Daten verwendet');await client.query('COMMIT');return send(200,{...previous.response,replayed:true});}
+  await requireNewPosPayment(client,table.restaurant_id,user.company_id);
   const orders=(await client.query("SELECT id,total_cents FROM orders WHERE table_id=$1 AND restaurant_id=$2 AND status NOT IN ('paid','cancelled') ORDER BY id FOR UPDATE",[tableId,table.restaurant_id])).rows;
   if(JSON.stringify(orders.map(o=>o.id).sort())!==JSON.stringify(orderIds))fail(409,'Offene Bestellungen haben sich geändert. Tisch erneut prüfen.','SETTLEMENT_CHANGED');
   if((await client.query('SELECT 1 FROM pos_partial_allocations WHERE order_id=ANY($1::uuid[]) LIMIT 1',[orderIds])).rows.length)fail(409,'Teilzahlung vorhanden. Bitte Teilzahlungen / Restbetrag öffnen.','PARTIAL_SETTLEMENT_REQUIRED');
