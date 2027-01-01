@@ -9,7 +9,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: brew install xcodegen
       - run: swift apps/ios/generate-app-icon.swift apps/ios/BringnessPOS/Assets.xcassets/AppIcon.appiconset
       - run: xcodegen generate --spec apps/ios/project.yml
