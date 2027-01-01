@@ -1,3 +1,4 @@
+import {migratePosOperatingMode,requireNewPosPayment} from './pos-operating-mode.js';
 import {migrateProviderSettings,providerSettings,terminalAllowed} from './pos-provider-settings.js';
 import {requiresStockWorkflow} from './direct-sale-availability.js';
 import {terminalFor,terminalStep,migrateTerminal} from './pos-mollie-terminal.js';
@@ -21,6 +22,7 @@ const pool = new Pool({
 });
 
 export async function migratePaymentCheckout(db=pool){
+ await migratePosOperatingMode(db);
  await migrateProviderSettings(db);await migrateTerminal(db);await migrateTrade(db);await migrateParkedBons(db);await migrateCustomerDelivery(db);await migrateCashClosing(db);await migrateDeposit(db);
  await db.query(`CREATE TABLE IF NOT EXISTS pos_checkout_requests(
   company_id uuid NOT NULL REFERENCES companies(id),request_key uuid NOT NULL,
@@ -175,6 +177,7 @@ return async function handlePaymentCheckout(req, res) {
       send(res,200,{status:'unconfirmed',requestKey,restaurantId});
       return true;
     }
+    await requireNewPosPayment(client,restaurantId,actor.company_id);
     if(!await readPosBaseAccess(client,actor.company_id))reject(402,'Bitte zuerst eine gültige Grundkassenlizenz aktivieren.');
     let tradeMode='quantity';if(trade){const setting=(await client.query('SELECT pos_trade_enabled,pos_trade_discount_mode FROM restaurants WHERE id=$1 AND company_id=$2',[restaurantId,actor.company_id])).rows[0];if(!setting?.pos_trade_enabled)reject(409,'Händleroption ausgeschaltet. In den Einstellungen aktivieren; bei unklarem Zahlungsergebnis dieselbe Kennung abgleichen.');tradeMode=setting.pos_trade_discount_mode;if((body.tradeDiscountMode??'quantity')!==tradeMode)reject(400,'Rabattart wurde vom R.O. geändert. Händlerbetrag neu prüfen und erneut bestätigen.');if(discount&&(tradeMode!=='percent'||discount.kind!=='percent'))reject(400,'Die aktuelle Händlereinstellung erlaubt diesen zusätzlichen Rabatt nicht. Mengenrabatt und Prozentrabatt werden nicht kombiniert.');}
     if(trade&&recipient.merchantId){

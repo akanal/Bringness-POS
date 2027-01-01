@@ -1,3 +1,4 @@
+import {requireNewPosPayment} from './pos-operating-mode.js';
 import crypto from 'node:crypto';
 import {readJsonObject} from './http-body.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,6 +53,7 @@ export function createPartialSettlement(pool){return async(req,res)=>{
  fingerprint=crypto.createHash('sha256').update(JSON.stringify({tableId:table.id,expectedRemainingCents:b.expectedRemainingCents,items:b.items||null,amountCents:b.amountCents||null,method:'cash'})).digest('hex');
  const old=(await c.query('SELECT fingerprint,response FROM pos_partial_requests WHERE company_id=$1 AND request_key=$2',[actor.company_id,b.requestKey])).rows[0];if(old){if(old.fingerprint!==fingerprint)throw Object.assign(Error('Kennung wurde bereits anders verwendet'),{status:409,collision:true});await c.query('COMMIT');return send(200,{...old.response,replayed:true});}
  definitive=true;
+ await requireNewPosPayment(c,table.restaurant_id,actor.company_id);
  }
  const orders=(await c.query("SELECT id,total_cents,status FROM orders WHERE table_id=$1 AND restaurant_id=$2 AND status NOT IN ('paid','cancelled') ORDER BY id FOR UPDATE",[table.id,table.restaurant_id])).rows;
  const ids=orders.map(o=>o.id);

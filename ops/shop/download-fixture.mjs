@@ -1,3 +1,4 @@
+import './historical-download-clock.mjs';
 import crypto from 'node:crypto';
 import {fixture} from './fixture.mjs';
 import {payment} from './provider-fixture.mjs';

@@ -1,3 +1,4 @@
+import './historical-download-clock.mjs';
 import {Readable} from 'node:stream';
 import {acceptFixtureDownloadConsent} from './accept-download-consent-fixture.mjs';
 import {test} from 'node:test';import assert from 'node:assert/strict';import crypto from 'node:crypto';import http from 'node:http';

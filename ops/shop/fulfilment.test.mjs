@@ -1,3 +1,4 @@
+import './historical-download-clock.mjs';
 import {acceptFixtureDownloadConsent} from './accept-download-consent-fixture.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';

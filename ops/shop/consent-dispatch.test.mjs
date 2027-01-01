@@ -1,3 +1,4 @@
+import './historical-download-clock.mjs';
 import {test} from 'node:test';import assert from 'node:assert/strict';import crypto from 'node:crypto';
 import {fixture} from './fixture.mjs';import {downloadFixture} from './download-fixture.mjs';import {payment} from './provider-fixture.mjs';
 import {migrateShopDrafts,saveShopDraft} from '../../server/shop-drafts.js';import {migrateShopCheckouts,prepareShopCheckout} from '../../server/shop-checkout-orders.js';import {dispatchPreparedShopCheckout} from '../../server/shop-checkout-dispatch.js';import {downloadConsentDigest} from '../../server/shop-download-consent.js';

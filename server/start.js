@@ -1,3 +1,4 @@
+import {createPosOperatingMode,migratePosOperatingModeGuards} from './pos-operating-mode.js';
 import {initializeEInvoiceRuntime,eInvoiceRuntimeStatus} from './einvoice-runtime.js';
 import {createEInvoices,migrateEInvoices} from './einvoice.js';
 import {createStorefrontSeo} from './storefront-seo.js';
@@ -172,6 +173,7 @@ const handleOnlineRegisters=createOnlineRegisters(platformGatewayPool);
 const handlePosDiagnosticReports=createPosDiagnosticReports(platformGatewayPool,{publicOrigin:process.env.PUBLIC_BASE_URL||'https://bringness.de'});
 const handleDeliveryAccounting=createDeliveryAccounting(platformGatewayPool);
 const handlePosMarketplaces=createPosMarketplaces(platformGatewayPool);
+const handlePosOperatingMode=createPosOperatingMode(platformGatewayPool);
 const handlePosSetup=createPosSetup(platformGatewayPool,{fiscalStatus:async(...args)=>{try{return await readFiscalSetupStatus(...args);}catch{return{connection:'not_connected',status:'not_configured',code:'TSE_NOT_CONFIGURED',message:'Keine zertifizierte TSE angeschlossen',receiptLabel:'Nicht TSE-signiert',salesSigningActive:false};}}});
 const handlePlaceTerminology=createPlaceTerminology(platformGatewayPool);
 const handleMenuImport=createMenuImport(platformGatewayPool);
@@ -260,6 +262,7 @@ http.createServer = function patchedCreateServer(listener) {
       if (await handlePlatformAiGateway(req,res)) return;
       if (appMode!=='ai' && await handleDeliveryAccounting(req,res)) return;
       if (appMode!=='ai' && await handlePosMarketplaces(req,res)) return;
+      if (appMode!=='ai' && await handlePosOperatingMode(req,res)) return;
       if (await handlePosSetup(req,res)) return;
       if (await handlePlaceTerminology(req,res)) return;
       if (await handleMenuImport(req,res)) return;
@@ -330,7 +333,7 @@ fs.createReadStream = function patchedCreateReadStream(filePath, options) {
         if (!html.includes('/pos/numpad.js')) html = html.replace("</body>", '<script src="/pos/numpad.js"></script></body>');
         if (!html.includes('/pos/delivery-online-settings.js')) html = html.replace("</body>", '<script src="/pos/delivery-online-settings.js?v=delivery-checkout-20261215"></script></body>');
         if (!html.includes('/pos/settlement-flow.js')) html = html.replace("</body>", '<script src="/pos/settlement-flow.js?v=partial-payments-20261113"></script></body>');
-        if (!html.includes('/pos/payment-flow.js')) html = html.replace("</body>", '<script src="/pos/payment-flow.js?v=terminal-20261216"></script></body>');
+        if (!html.includes('/pos/payment-flow.js')) html = html.replace("</body>", '<script src="/pos/payment-flow.js?v=pos-rufbetrieb-20270101"></script></body>');
         if (!html.includes('/pos/tax-export.js')) html = html.replace("</body>", '<script src="/pos/accounting-export.js?v=20261118"></script><script src="/pos/tax-export.js?v=20261118"></script></body>');
         if (!html.includes('/pos/availability.js')) html = html.replace("</body>", '<script src="/pos/availability.js?v=time24-development-20261021"></script></body>');
         if (!html.includes('/pos/restaurant-owner.js')) html = html.replace("</body>", '<script src="/pos/restaurant-owner.js?v=quiet-team-20261112"></script></body>');
@@ -343,7 +346,7 @@ fs.createReadStream = function patchedCreateReadStream(filePath, options) {
       if (normalized.endsWith("/apps/web/public/tisch/index.html")) {
         if (!html.includes('/tisch/push.js')) html = html.replace('</body>', '<script src="/tisch/push.js?v=guest-3"></script></body>');
         if (!html.includes("/tisch/collection.js")) html = html.replace("</body>", '<script src="/tisch/collection.js?v=guest-1"></script></body>');
-        if (!html.includes('/tisch/guest-enhancements.js')) html = html.replace("</body>", '<script src="/tisch/guest-enhancements.js?v=guest-1"></script></body>');
+        if (!html.includes('/tisch/guest-enhancements.js')) html = html.replace("</body>", '<script src="/tisch/guest-enhancements.js?v=pos-rufbetrieb-20270101"></script></body>');
       }
       if (normalized.endsWith("/apps/web/public/service/index.html")) {
         if (!html.includes('/service/duty-planning.js')) html = html.replace('</body>', '<script src="/service/duty-planning.js?v=home-20261222"></script></body>');
@@ -411,6 +414,7 @@ async function migrateWithRetry(){
       await migratePaymentCheckout(platformGatewayPool);
       await migrateTableSettlement(platformGatewayPool);
       await migrateCashReversal(platformGatewayPool);
+      if(appMode!=='ai')await migratePosOperatingModeGuards(platformGatewayPool);
       await migrateBillingMail(platformGatewayPool);
       await migrateMerchantCustomerNumbers(platformGatewayPool);
       await migrateStaffInvitations();

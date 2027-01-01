@@ -71,8 +71,9 @@ export function createQrService(pool) {
       const c=await pool.connect();
       try{
         await c.query("BEGIN");
-        const r=await c.query("SELECT qr_service_mode FROM restaurants WHERE id=$1 AND company_id=$2 FOR UPDATE",[setting[1],u.company_id]);
+        const r=await c.query("SELECT qr_service_mode,to_jsonb(restaurants)->>'pos_operating_mode' operating_mode FROM restaurants WHERE id=$1 AND company_id=$2 FOR UPDATE",[setting[1],u.company_id]);
         if(!r.rowCount){await c.query("ROLLBACK");return send(res,404,{error:"Betrieb nicht gefunden"})}
+        if(r.rows[0].operating_mode==='call_only'&&b.mode!=='pickup'){await c.query("ROLLBACK");return send(res,409,{error:"Rufbetrieb nutzt das Tresen-System. Kein Wechsel in die Abrechnung ohne TSE."})}
         if(r.rows[0].qr_service_mode!==b.mode) {
           if(!await orderingModuleAccess(c,u.company_id,b.mode)){await c.query('ROLLBACK');return send(res,402,{error:'Bitte zuerst das passende QR-System und das Tischsystem buchen'})}
           const open=await c.query("SELECT 1 FROM orders WHERE restaurant_id=$1 AND source='qr' AND status<>'cancelled' AND (status<>'paid' OR (qr_service_mode='pickup' AND qr_ready_at IS NULL)) LIMIT 1",[setting[1]]);
@@ -86,14 +87,15 @@ export function createQrService(pool) {
       const c=await pool.connect();
       try{
         await c.query("BEGIN");
-        const q=await c.query("SELECT o.id,to_jsonb(o)->>'pickup_number' pickup_number,o.restaurant_id,o.table_id,o.status,o.qr_service_mode,o.qr_ready_at,o.pickup_collected_at,o.source,"+qrPickupEligible+" AS can_pickup FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 AND r.company_id=$2 AND o.source IN ('qr','shop_pickup_test') FOR UPDATE OF o",[ready[1],u.company_id]);
+        const q=await c.query("SELECT o.id,to_jsonb(o)->>'pickup_number' pickup_number,o.restaurant_id,o.table_id,o.status,o.qr_service_mode,o.qr_ready_at,o.pickup_collected_at,o.source,coalesce((to_jsonb(o)->>'operational_call')::boolean,false) operational_call,"+qrPickupEligible+" AS can_pickup FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 AND r.company_id=$2 AND o.source IN ('qr','shop_pickup_test') FOR UPDATE OF o",[ready[1],u.company_id]);
         if(!q.rowCount){await c.query("ROLLBACK");return send(res,404,{error:"Bestellung nicht gefunden"})}
         const o=q.rows[0];
         if((o.source==="shop_pickup_test"&&u.role==="waiter")||!await allowed(c,u,o.restaurant_id,o.table_id)){await c.query("ROLLBACK");return send(res,403,{error:"Kein Zugriff auf diese Bestellung"})}
         if((!o.can_pickup&&o.qr_service_mode!=="pickup"&&o.source!=="shop_pickup_test")||o.status==="cancelled"){await c.query("ROLLBACK");return send(res,409,{error:"Keine abholbare Tresenbestellung"})}
         if(ready[2]==='collected'){
           if(!o.qr_ready_at&&!o.pickup_collected_at){await c.query('ROLLBACK');return send(res,409,{error:'Bestellung ist noch nicht abholbereit'})}
-          await c.query('UPDATE orders SET pickup_collected_at=coalesce(pickup_collected_at,now()) WHERE id=$1',[o.id]);
+          if(o.operational_call)await c.query("UPDATE orders SET pickup_collected_at=coalesce(pickup_collected_at,now()),status='served',closed_at=coalesce(closed_at,now()) WHERE id=$1",[o.id]);
+          else await c.query('UPDATE orders SET pickup_collected_at=coalesce(pickup_collected_at,now()) WHERE id=$1',[o.id]);
         }else{
           if(o.pickup_collected_at){await c.query('ROLLBACK');return send(res,409,{error:'Bestellung wurde bereits abgeholt'})}
           await c.query("UPDATE orders SET qr_ready_at=coalesce(qr_ready_at,now()) WHERE id=$1",[o.id]);
@@ -105,10 +107,10 @@ export function createQrService(pool) {
     if(!uuid.test(rid||""))return send(res,400,{error:"Betrieb ungültig"});
     const r=await pool.query("SELECT qr_service_mode FROM restaurants WHERE id=$1 AND company_id=$2",[rid,u.company_id]);
     if(!r.rowCount||!await allowed(pool,u,rid))return send(res,403,{error:"Kein Zugriff auf diesen Betrieb"});
-    const q=await pool.query(`SELECT o.id,to_jsonb(o)->>'pickup_number' pickup_number,o.source,o.status,o.table_id,t.name table_name,t.area table_area,o.created_at,o.total_cents,o.qr_service_mode,o.qr_ready_at,o.pickup_collected_at,
+    const q=await pool.query(`SELECT o.id,to_jsonb(o)->>'pickup_number' pickup_number,o.source,o.status,o.table_id,t.name table_name,t.area table_area,o.created_at,o.total_cents,o.qr_service_mode,o.qr_ready_at,o.pickup_collected_at,coalesce((to_jsonb(o)->>'operational_call')::boolean,false) operational_call,
       (SELECT coalesce(json_agg(json_build_object('name',i.product_name_snapshot,'quantity',i.quantity,'note',i.guest_note,'extras',i.extras_snapshot) ORDER BY i.id),'[]'::json) FROM order_items i WHERE i.order_id=o.id) items
       FROM orders o JOIN dining_tables t ON t.id=o.table_id
-      WHERE o.restaurant_id=$1 AND o.source='qr' AND o.status<>'cancelled'
+      WHERE o.restaurant_id=$1 AND o.source='qr' AND o.status<>'cancelled' AND NOT (coalesce((to_jsonb(o)->>'operational_call')::boolean,false) AND o.pickup_collected_at IS NOT NULL)
       AND ${displayQueue?"("+qrPickupEligible+") AND o.qr_ready_at>now()-interval '8 minutes' AND o.pickup_collected_at IS NULL AND (to_jsonb(o)->>'pickup_display_hidden_at') IS NULL AND o.status<>'served'":"(o.status<>'paid' OR (o.qr_service_mode='pickup' AND o.qr_ready_at IS NULL))"}
       AND ($2::text<>'waiter' OR EXISTS(SELECT 1 FROM employees e WHERE (e.id=t.waiter_employee_id OR e.id=ANY(t.waiter_employee_ids)) AND e.user_id=$3 AND e.active=true))
       ORDER BY o.created_at,o.id`,[rid,u.role,u.id]);
