@@ -12,6 +12,7 @@
     if(busy){button.disabled=true;return;}
     try{
       const raw=localStorage.getItem(storageKey(rid));let pending;try{pending=raw?JSON.parse(raw):null}catch{button.disabled=false;return;}
+      if(window.bnPosPaymentLocked?.(rid)){button.disabled=!pending;if(status)status.textContent=pending?'Rufbetrieb: nur vorhandenen Zahlungsstatus abgleichen.':'Zahlung gesperrt – produktive TSE fehlt.';return;}
       if(pending&&!(pending.correctable&&cart.length)){button.disabled=false;return;}
       if(!cart.length){button.disabled=true;return;}
       if(window.bnDepositLocked?.(rid)){button.disabled=true;if(status)status.textContent=window.bnDepositStatus?.(rid)||'Pfanddaten werden geladen. Bitte kurz warten.';return;}
@@ -33,6 +34,7 @@
     }catch{
       status.textContent='Zahlungsspeicher nicht verfügbar oder ungültig. Keine neue Zahlung ausgelöst. Bitte vorhandene Belege prüfen und Speicherzugriff wiederherstellen.';return;
     }
+    if(window.bnPosPaymentLocked?.(restaurantId)){if(!pending){status.textContent='Zahlung gesperrt – produktive TSE fehlt.';return;}lookupOnly=true;}
     if(lookupOnly&&(!pending||pending.correctable))return;
     if(!pending&&!cart.length)return;
     const resuming=!!pending;

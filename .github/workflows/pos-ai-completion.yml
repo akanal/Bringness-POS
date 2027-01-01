@@ -51,6 +51,10 @@ jobs:
       - run: node server/ai-tests/app-invitation-share.mjs
       - run: node server/ai-tests/pos-ean.mjs
       - run: node server/ai-tests/pos-delivery-catalog.mjs
+      - name: Operational call-only mode and fiscal guards (PostgreSQL 16)
+        run: node server/ai-tests/pos-operating-mode.mjs
+        env:
+          POS_OPERATING_MODE_TEST_DATABASE_URL: postgres://device_test:device_test@localhost:5432/bringness_device_test
       - name: Durable delivery push and merchant access on PostgreSQL 16
         run: node server/ai-tests/delivery-order-push-postgres.mjs
         env:
