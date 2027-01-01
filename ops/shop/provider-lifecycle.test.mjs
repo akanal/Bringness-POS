@@ -1,3 +1,4 @@
+import './historical-download-clock.mjs';
 import {acceptFixtureDownloadConsent} from './accept-download-consent-fixture.mjs';
 import {test} from 'node:test';import assert from 'node:assert/strict';import crypto from 'node:crypto';import http from 'node:http';
 import {fixture} from './fixture.mjs';import {createShopRuntime} from '../../server/shop-http.js';import {saveShopDraft} from '../../server/shop-drafts.js';import {prepareShopCheckout} from '../../server/shop-checkout-orders.js';import {dispatchPreparedShopCheckout} from '../../server/shop-checkout-dispatch.js';import {createShopMollieTestAdapter} from '../../server/shop-mollie-test-adapter.js';import {migrateShopPaymentStatus,reconcileShopTestPayment} from '../../server/shop-payment-status.js';

@@ -1,3 +1,4 @@
+import './historical-download-clock.mjs';
 import {dependency} from './dependency.mjs';
 import {test} from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {createRequire} from 'node:module';import {shopPreview} from '../../server/shop-preview-policy.js';
 const require=createRequire(import.meta.url);const {JSDOM}=require(dependency('jsdom','SHOP_JSDOM_PATH'));
