@@ -35,7 +35,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node --test server/ai-auto-procurement.test.js
       - name: Package tested offline demo for private review
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bringness-static-demo-review
           path: apps/web/public/demo/index.html

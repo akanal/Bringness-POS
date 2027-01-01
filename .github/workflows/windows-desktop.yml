@@ -64,7 +64,7 @@ jobs:
           prerelease: true
           make_latest: false
           files: apps/desktop/dist/*.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Bringness-POS-Windows-signed-${{ steps.signature.outputs.signed }}
           path: apps/desktop/dist/*.exe
